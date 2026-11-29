@@ -62,11 +62,11 @@ func (s *Store) ImportSQLite(ctx context.Context, path string) error {
 		{"executions", []string{"key", "state", "version"}},
 	}
 	for _, table := range tables {
-		var count int64
-		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM camp_control."+table.name).Scan(&count); err != nil {
+		var nonempty bool
+		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM camp_control."+table.name+")").Scan(&nonempty); err != nil {
 			return sqldb.SafeError(err)
 		}
-		if count != 0 {
+		if nonempty {
 			return errors.New("destination control database is not empty")
 		}
 	}
@@ -85,6 +85,17 @@ func (s *Store) importTable(ctx context.Context, source, target *sql.Tx, name st
 	}
 	defer rows.Close()
 	var count int64
+	batch := make([]goqu.Record, 0, 128)
+	batchBytes := 0
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		_, err := sqldb.Exec(ctx, target, s.db.Insert(name).Rows(batch))
+		batch = batch[:0]
+		batchBytes = 0
+		return err
+	}
 	for rows.Next() {
 		values := make([]any, len(columns))
 		ptrs := make([]any, len(columns))
@@ -100,18 +111,27 @@ func (s *Store) importTable(ctx context.Context, source, target *sql.Tx, name st
 			if raw, ok := v.([]byte); ok {
 				v = string(raw)
 			}
+			if text, ok := v.(string); ok {
+				batchBytes += len(text)
+			}
 			record[column] = v
 		}
 		if err := validateImportState(name, record); err != nil {
 			return err
 		}
-		if _, err = sqldb.Exec(ctx, target, s.db.Insert(name).Rows(record)); err != nil {
-			return err
+		batch = append(batch, record)
+		if len(batch) >= 128 || batchBytes >= 1<<20 {
+			if err = flush(); err != nil {
+				return err
+			}
 		}
 		count++
 	}
 	if err = rows.Err(); err != nil {
 		return sqldb.SafeError(err)
+	}
+	if err = flush(); err != nil {
+		return err
 	}
 	var imported int64
 	if err = target.QueryRowContext(ctx, "SELECT count(*) FROM camp_control."+name).Scan(&imported); err != nil {

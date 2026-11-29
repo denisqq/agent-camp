@@ -2,6 +2,7 @@ package index
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 
@@ -105,5 +106,54 @@ func TestPostgresSyncFailurePreservesPublishedProjection(t *testing.T) {
 	hits, water, err := idx.Query(ctx, "alice", "search", "original", 10)
 	if err != nil || len(hits) != 1 || water != snap.Commit {
 		t.Fatal(hits, water, err)
+	}
+}
+
+func TestPostgresUpgradeUsesOrderedGrepIndex(t *testing.T) {
+	ctx := context.Background()
+	dsn := testdb.Postgres(t)
+	idx, err := OpenPostgres(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restore the previous PR schema and exercise its actual upgrade path.
+	if _, err = idx.db.ExecContext(ctx, `DROP INDEX camp_index.documents_path; CREATE INDEX documents_path ON camp_index.documents(space,path); UPDATE camp_index.camp_schema_version SET version=1`); err != nil {
+		idx.Close()
+		t.Fatal(err)
+	}
+	idx.Close()
+	idx, err = OpenPostgres(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idx.Close()
+	tx, err := idx.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	// Make the index candidate visible even on this tiny empty fixture. The test
+	// checks whether ordering can be satisfied, not the planner's size estimates.
+	if _, err = tx.ExecContext(ctx, `SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.QueryContext(ctx, "EXPLAIN "+postgresGrepSQL, "s", "needle", 21, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var line string
+		if err = rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan += line + "\n"
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "Index Scan using documents_path") || strings.Contains(plan, "Sort") {
+		t.Fatal(plan)
 	}
 }

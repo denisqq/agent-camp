@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"sync"
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
@@ -36,7 +35,11 @@ CREATE INDEX IF NOT EXISTS documents_path ON documents(space,path);`
 		ddl += `ALTER TABLE documents ADD COLUMN search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple'::regconfig, content)) STORED;
 CREATE INDEX documents_search ON documents USING GIN(search_vector);`
 	}
-	if err = db.Init(ctx, ddl); err != nil {
+	migration := postgresIndexMigration
+	if driver == "sqlite" {
+		migration = sqliteIndexMigration
+	}
+	if err = db.Init(ctx, ddl, migration); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -44,8 +47,12 @@ CREATE INDEX documents_search ON documents USING GIN(search_vector);`
 }
 func (i *Index) Close() error { return i.db.Close() }
 func (i *Index) Sync(ctx context.Context, s *camp.Store, space string) error {
-	i.mu.Lock()
-	defer i.mu.Unlock()
+	// SQLite has one writer; PostgreSQL serializes each space via its checkpoint
+	// row, allowing unrelated spaces to sync concurrently.
+	if i.db.Driver == "sqlite" {
+		i.mu.Lock()
+		defer i.mu.Unlock()
+	}
 	// The first write obtains the SQLite writer lock; PostgreSQL additionally
 	// locks the checkpoint row. Select HEAD only after serialization so an older
 	// sync cannot overwrite a newer projection.
@@ -89,27 +96,37 @@ func (i *Index) Sync(ctx context.Context, s *camp.Store, space string) error {
 		}
 	}
 	if full {
-		if _, err = sqldb.Exec(ctx, tx, i.db.Delete("documents").Where(goqu.C("space").Eq(space))); err != nil {
-			return err
-		}
 		if i.db.Driver == "sqlite" {
-			if _, err = tx.ExecContext(ctx, "DELETE FROM text_index WHERE space=?", space); err != nil {
+			if _, err = tx.ExecContext(ctx, "DELETE FROM text_index WHERE rowid IN (SELECT doc_rowid FROM documents WHERE space=?)", space); err != nil {
 				return err
 			}
 		}
+		if _, err = sqldb.Exec(ctx, tx, i.db.Delete("documents").Where(goqu.C("space").Eq(space))); err != nil {
+			return err
+		}
 		cursor := ""
 		for {
-			records, next, err := s.List(ctx, head, "/", cursor, 32)
+			records, next, err := s.List(ctx, head, "/", cursor, 128)
 			if err != nil {
 				return err
 			}
 			revisions := make([]camp.Revision, 0, len(records))
+			bytes := 0
 			for _, rec := range records {
 				rev, err := s.ReadRevision(ctx, space, rec.Revision)
 				if err != nil {
 					return err
 				}
 				revisions = append(revisions, rev)
+				bytes += len(rev.Content)
+				if bytes >= 1<<20 {
+					if err = i.apply(ctx, tx, space, revisions); err != nil {
+						return err
+					}
+					clear(revisions)
+					revisions = revisions[:0]
+					bytes = 0
+				}
 			}
 			if err = i.apply(ctx, tx, space, revisions); err != nil {
 				return err
@@ -120,16 +137,28 @@ func (i *Index) Sync(ctx context.Context, s *camp.Store, space string) error {
 			cursor = next
 		}
 	} else {
+		batch := make([]camp.Revision, 0, 128)
+		bytes := 0
 		for n := len(chain) - 1; n >= 0; n-- {
 			for _, id := range chain[n].Changes {
 				rev, err := s.ReadRevision(ctx, space, id)
 				if err != nil {
 					return err
 				}
-				if err = i.apply(ctx, tx, space, []camp.Revision{rev}); err != nil {
-					return err
+				batch = append(batch, rev)
+				bytes += len(rev.Content)
+				if len(batch) >= 128 || bytes >= 1<<20 {
+					if err = i.apply(ctx, tx, space, batch); err != nil {
+						return err
+					}
+					clear(batch)
+					batch = batch[:0]
+					bytes = 0
 				}
 			}
+		}
+		if err = i.apply(ctx, tx, space, batch); err != nil {
+			return err
 		}
 	}
 	if _, err = sqldb.Exec(ctx, tx, i.db.Update("checkpoint").Set(goqu.Record{"commit_id": head.Commit}).Where(goqu.C("space").Eq(space))); err != nil {
@@ -138,28 +167,13 @@ func (i *Index) Sync(ctx context.Context, s *camp.Store, space string) error {
 	return sqldb.SafeError(tx.Commit())
 }
 func (i *Index) apply(ctx context.Context, tx *sql.Tx, space string, revisions []camp.Revision) error {
-	for _, rev := range revisions {
-		if _, err := sqldb.Exec(ctx, tx, i.db.Delete("documents").Where(goqu.C("space").Eq(space), goqu.C("id").Eq(rev.RecordID))); err != nil {
-			return err
-		}
-		if i.db.Driver == "sqlite" {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM text_index WHERE space=? AND id=?", space, rev.RecordID); err != nil {
-				return err
-			}
-		}
-		if rev.Deleted {
-			continue
-		}
-		if _, err := sqldb.Exec(ctx, tx, i.db.Insert("documents").Rows(goqu.Record{"space": space, "id": rev.RecordID, "revision": rev.ID, "path": rev.Path, "content": rev.Content})); err != nil {
-			return err
-		}
-		if i.db.Driver == "sqlite" {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO text_index(space,id,content) VALUES(?,?,?)", space, rev.RecordID, rev.Content); err != nil {
-				return err
-			}
-		}
+	if len(revisions) == 0 {
+		return nil
 	}
-	return nil
+	if i.db.Driver == "postgres" {
+		return i.applyPostgres(ctx, tx, space, revisions)
+	}
+	return applySQLite(ctx, tx, space, revisions)
 }
 
 // Query is the first-page convenience API for internal callers.
@@ -203,11 +217,8 @@ func (i *Index) QueryPage(ctx context.Context, space, mode, query string, offset
 	var rows *sql.Rows
 	if i.db.Driver == "postgres" {
 		rows, err = postgresQuery(ctx, tx, space, mode, query, offset, limit)
-	} else if mode == "grep" {
-		rows, err = tx.QueryContext(ctx, `SELECT id,revision,path,substr(content,max(1,instr(content,?)-80),240) FROM documents WHERE space=? AND instr(content,?)>0 ORDER BY path,id LIMIT ? OFFSET ?`, query, space, query, limit+1, offset)
 	} else {
-		phrase := `"` + strings.ReplaceAll(query, `"`, `""`) + `"`
-		rows, err = tx.QueryContext(ctx, `SELECT d.id,d.revision,d.path,snippet(text_index,2,'','', ' … ',32) FROM text_index JOIN documents d ON d.space=text_index.space AND d.id=text_index.id WHERE text_index MATCH ? AND text_index.space=? ORDER BY rank,d.path,d.id LIMIT ? OFFSET ?`, phrase, space, limit+1, offset)
+		rows, err = sqliteQuery(ctx, tx, space, mode, query, offset, limit)
 	}
 	if err != nil {
 		return page, sqldb.SafeError(err)

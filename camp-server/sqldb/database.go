@@ -71,8 +71,8 @@ func Open(ctx context.Context, driver, source, schema string) (*DB, error) {
 	return out, nil
 }
 
-// Init serializes PostgreSQL schema setup and commits it as a single migration.
-func (d *DB) Init(ctx context.Context, ddl string) error {
+// Init applies ordered schema migrations atomically, serialized across PostgreSQL connections.
+func (d *DB) Init(ctx context.Context, migrations ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, err := d.BeginTx(ctx, nil)
@@ -99,14 +99,16 @@ func (d *DB) Init(ctx context.Context, ddl string) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return SafeError(err)
 	}
-	if version > 1 {
+	if version > len(migrations) {
 		return errors.New("database schema requires a newer Camp version")
 	}
-	if version == 0 {
-		if _, err = tx.ExecContext(ctx, ddl); err != nil {
+	for next := version; next < len(migrations); next++ {
+		if _, err = tx.ExecContext(ctx, migrations[next]); err != nil {
 			return SafeError(err)
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO camp_schema_version(id,version) VALUES(1,1)"); err != nil {
+		// Both dialects support this parameter-free upsert; only internal
+		// migration numbers enter the SQL, never connection or document data.
+		if _, err = tx.ExecContext(ctx, fmt.Sprintf("INSERT INTO camp_schema_version(id,version) VALUES(1,%d) ON CONFLICT(id) DO UPDATE SET version=excluded.version", next+1)); err != nil {
 			return SafeError(err)
 		}
 	}

@@ -276,3 +276,13 @@ CAMP_TEST_DATABASE_URL='postgres://camp:camp-test-only@localhost:55432/camp?sslm
 
 The example `examples/compose/postgres.yaml` runs a source-built Camp with
 PostgreSQL; document storage still follows Camp's file/S3 configuration.
+
+### SQL projection scale checks
+
+The index upgrades its disposable SQL schema transactionally. SQLite upgrades
+rebuild FTS rowids; leave enough temporary disk space and time for that step.
+PostgreSQL uses a path index matching bytewise query ordering and batches
+projection writes. A literal `grep` with few matches can still scan a space,
+while common full-text terms require ranking many candidates. See the
+[100,000-document scale review](evaluations/sql-projection-scale.md) for measured
+plans, limitations and the opt-in scale check.
