@@ -14,7 +14,7 @@ import (
 
 // Client identifies a supported agent client.
 type Client struct {
-	// Key: "claude-code", "claude-desktop", "codex", "cursor".
+	// Key is one of the names returned by ClientKeys.
 	Key string
 }
 
@@ -42,7 +42,11 @@ var (
 	ClaudeDesktop    = Client{"claude-desktop"}
 	Codex            = Client{"codex"}
 	Cursor           = Client{"cursor"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor}
+	Hermes           = Client{"hermes"}
+	Gemini           = Client{"gemini"}
+	OpenCode         = Client{"opencode"}
+	OpenCodeV2       = Client{"opencode-v2"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -74,4 +78,24 @@ func installClaudeDesktop(profile profiles.Profile, serverName string) (InstallR
 	path := filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
 	entry, _ := json.MarshalIndent(map[string]any{serverName: bridgeServer(profile)}, "", "  ")
 	return InstallResult{State: "configured", Detail: fmt.Sprintf("merge into %s:\n%s", path, entry)}, nil
+}
+
+// ClientKeys returns the names accepted by setup and connect.
+func ClientKeys() []string {
+	keys := make([]string, 0, len(SupportedClients))
+	for _, client := range SupportedClients {
+		keys = append(keys, client.Key)
+	}
+	return keys
+}
+func KnownClient(key string) bool {
+	for _, client := range SupportedClients {
+		if client.Key == key {
+			return true
+		}
+	}
+	return false
+}
+func nativeClient(client Client) bool {
+	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2
 }

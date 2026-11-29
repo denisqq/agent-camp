@@ -15,6 +15,9 @@ type clientLocations struct{ config, skill, bootstrap, script installTarget }
 
 func installLocations(client Client, scope Scope) (clientLocations, error) {
 	var locations clientLocations
+	if nativeClient(client) {
+		return nativeLocations(client, scope)
+	}
 	if client != ClaudeCode && client != Codex && client != Cursor {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}

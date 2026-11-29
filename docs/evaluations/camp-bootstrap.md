@@ -87,3 +87,45 @@ Fresh review found an additional Codex merge case: inline/dotted server entries
 under `[mcp_servers]` could be duplicated into invalid TOML. Three regression
 forms failed before the fix; unsupported representations are now refused before
 any writes, with instructions to merge manually.
+
+## Additional harnesses (2026-11-29)
+
+The `hermes`, `gemini`, `opencode`, and `opencode-v2` adapters use the same
+private bridge profile, workflow skill, managed instructions and offline preview
+contract as existing adapters. Hermes requires an initialized profile and rejects
+project scope. The two OpenCode keys deliberately select incompatible schemas.
+
+Native probes used disposable home/configuration directories under `/tmp`, a
+freshly built Camp CLI, Node 24.15.0, Gemini CLI npm package 0.71.1 and OpenCode
+npm package 1.19.6. No real user configuration or model credentials were changed.
+
+- `gemini --version`: 0.71.1. `gemini skills list` discovered and enabled
+  `using-agent-camp` at the generated user skill path. `gemini mcp list` parsed
+  the exact Camp launcher and bridge arguments. The untrusted probe directory
+  suppressed MCP execution, as expected; this is parser evidence, not a live
+  Camp connection or model behavior check.
+- `opencode --version`: 1.19.6. `opencode debug config` read the generated V1
+  MCP command array. `opencode debug skill` returned the `using-agent-camp` entry with the
+  generated skill path. Startup instructions were verified against the pinned
+  loader source; no model session was used to measure compliance.
+- Installed Hermes source-runtime functions `load_config_readonly`,
+  `load_soul_md`, and `find_all_skills` loaded the generated MCP entry, retained
+  the probe identity plus Camp bootstrap, and found `using-agent-camp`.
+  Python distribution metadata reports 0.0.0, so no release-version compatibility
+  is inferred from this probe. v0.23.5 was the documentation research baseline.
+- OpenCode V2 is covered by schema/configuration fixtures only. No pinned V2
+  binary was executed. Do not infer a minimum or all-future-versions guarantee.
+
+Regression coverage includes idempotent installs, foreign settings/comments,
+YAML/JSONC ambiguity rejection, custom Gemini home/context, inherited context
+filename in project scope, system policy rejection, literal interpolation
+hazards, effective OpenCode fallback instructions, preview privacy/no writes,
+multiple OpenCode config rejection, unsupported Hermes scope/identity and symlink
+preflight. Actual model compliance remains unmeasured.
+
+Final verification for this change: `go build ./...`, `go test -count=1 ./...`
+with `CAMP_TEST_PYTHON=runner/.venv/bin/python`, client `go test -race -count=1
+./camp-cli/...`, `go vet ./...`, and dependency-boundary checks passed. A fresh
+review and scoped re-reviews found no remaining actionable findings after the
+context-preservation and policy fixes. Native V2 and model compliance remain
+unverified as stated above.

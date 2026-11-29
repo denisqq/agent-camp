@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/camp-cli/guide"
@@ -16,7 +17,7 @@ import (
 func connectCmd() *cobra.Command {
 	var url, profileName, name string
 	var printOnly, project bool
-	cmd := &cobra.Command{Use: "connect <claude-code|claude-desktop|codex|cursor|generic>", Short: "Connect Camp and install client-wide startup instructions", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic>", ValidArgs: append(clients.ClientKeys(), "generic"), Short: "Connect Camp and install client-wide startup instructions", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return connectWithScope(cmd.OutOrStdout(), args[0], url, profileName, name, printOnly, project)
 	}}
 	cmd.Flags().StringVar(&url, "url", env("CAMP_MCP_URL", "http://127.0.0.1:8090"), "camp server URL")

@@ -146,7 +146,7 @@ of stored grants; it is not a public SDK name or an alias for `camp_sdk`.
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, or `cursor`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -157,6 +157,38 @@ Reload the client to load the integration.
 | Claude Code | `~/.claude.json` | `~/.claude/settings.json` SessionStart hook and `~/.claude/skills/using-agent-camp` |
 | Codex | `~/.codex/config.toml` | Effective nonempty `~/.codex/AGENTS.override.md` or `AGENTS.md`, plus `~/.agents/skills/using-agent-camp` |
 | Cursor | `~/.cursor/mcp.json` | `~/.cursor/hooks.json` sessionStart hook, owned script under `~/.cursor/hooks/`, and `~/.cursor/skills/using-agent-camp` |
+
+Additional native adapters:
+
+| Client | Default connection | Startup and skill |
+|---|---|---|
+| Hermes | `$HERMES_HOME/config.yaml` (default `~/.hermes`) | Managed block in existing `SOUL.md`; `skills/using-agent-camp` |
+| Gemini CLI | `~/.gemini/settings.json` | Effective `~/.gemini/GEMINI.md`; `.gemini/skills/using-agent-camp` |
+| OpenCode 1/2 | `~/.config/opencode/opencode.jsonc` or existing supported config | `AGENTS.md` in config directory, or existing effective fallback instructions; `skills/using-agent-camp` |
+
+Hermes requires an initialized profile with nonempty `SOUL.md`. Its MCP config is
+profile-wide, so `--project` fails before writes. Explicit absolute `HERMES_HOME`
+selects the intended profile; Camp does not switch Hermes profiles.
+
+Gemini honors absolute `GEMINI_CLI_HOME` as the home containing `.gemini`.
+A single custom `context.fileName` is honored; filename arrays, interpolated
+filenames, and system context/skills/admin policies require manual configuration.
+Launcher paths containing dollar signs are rejected because Gemini interpolates
+settings values. Gemini may suppress even user MCP servers in untrusted folders;
+normal client trust rules apply. Camp does not grant trust or tool permissions.
+
+OpenCode honors absolute `XDG_CONFIG_HOME` and `OPENCODE_CONFIG_DIR`. Use
+`opencode` for the V1 `mcp.NAME` schema and `opencode-v2` for V2
+`mcp.servers.NAME`. Existing JSONC comments are retained. Multiple effective
+configuration files, `OPENCODE_CONFIG`/`OPENCODE_CONFIG_CONTENT` overrides,
+wrong schema, and disabled instruction discovery require manual configuration.
+When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
+fallback receives the managed block so installing Camp does not hide its rules.
+
+To remove these integrations, remove the named MCP entry, the
+`using-agent-camp` skill directory, and only the managed instruction block
+between the Camp markers. Keep the surrounding identity/instructions and all
+foreign settings. Exact paths appear in the install output and `--print`.
 
 Absolute `CLAUDE_CONFIG_DIR` and `CODEX_HOME` values select custom client profiles.
 For Claude, the MCP file, settings, and skill use the custom directory. For

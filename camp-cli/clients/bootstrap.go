@@ -81,6 +81,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		return plan, err
 	}
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
+		if nativeClient(client) {
+			return mergeNativeServer(old, client, name, profile)
+		}
 		if client == Codex {
 			return mergeCodexServer(old, name, profile)
 		}
@@ -103,6 +106,14 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
+	case Hermes, Gemini, OpenCode, OpenCodeV2:
+		if err = plan.addFile(locations.bootstrap, 0644, func(old []byte) ([]byte, error) { return mergeManagedBlock(old, []byte(guide.Bootstrap)) }); err != nil {
+			return installation{}, err
+		}
+		mode = "user-rule"
+		if scope.Project {
+			mode = "project-rule"
+		}
 	case Codex:
 		target, err := effectiveInstructionTarget(locations.bootstrap)
 		if err != nil {

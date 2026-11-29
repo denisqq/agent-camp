@@ -47,7 +47,7 @@ func setupCmd() *cobra.Command {
 			clientList := splitClients(clients)
 			for _, c := range clientList {
 				if !knownClient(c) {
-					return fmt.Errorf("unknown client %q (supported: claude-code, claude-desktop, codex, cursor)", c)
+					return fmt.Errorf("unknown client %q (supported: %s)", c, supportedClientNames())
 				}
 			}
 			return setupRun(cmd.Context(), serverAddr, name, clientList, jsonOut, startService)
@@ -55,7 +55,7 @@ func setupCmd() *cobra.Command {
 	}
 	c.Flags().String("server", "", "connect to an existing Camp server instead of a local instance")
 	c.Flags().String("name", "", "agent display name (default: hostname)")
-	c.Flags().String("clients", "", "comma-separated clients to integrate (claude-code,codex,cursor)")
+	c.Flags().String("clients", "", "comma-separated clients to integrate ("+supportedClientNames()+")")
 	c.Flags().Bool("json", false, "machine-readable result")
 	c.Flags().Bool("service", true, "start the local camp-server after setup")
 	c.AddCommand(setupStorageCmd(), setupAgentsCmd())
@@ -229,13 +229,8 @@ func makeToken() string {
 	return hex.EncodeToString(raw)
 }
 
-func knownClient(key string) bool {
-	switch key {
-	case "claude-code", "claude-desktop", "codex", "cursor":
-		return true
-	}
-	return false
-}
+func knownClient(key string) bool  { return clients.KnownClient(key) }
+func supportedClientNames() string { return strings.Join(clients.ClientKeys(), ",") }
 
 // cliClientInstaller bridges setup to clientconfig.
 type cliClientInstaller struct{}
@@ -312,7 +307,7 @@ func setupAgentsCmd() *cobra.Command {
 			return setupRun(cmd.Context(), "", "", clientList, false, false)
 		},
 	}
-	c.Flags().StringVar(&clients, "clients", "", "comma-separated clients (claude-code,codex,cursor)")
+	c.Flags().StringVar(&clients, "clients", "", "comma-separated clients ("+supportedClientNames()+")")
 	return c
 }
 
