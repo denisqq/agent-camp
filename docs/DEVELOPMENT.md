@@ -152,6 +152,20 @@ Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
 Reload the client to load the integration.
 
+`camp connect codex claude-code gemini --profile remote` installs several
+harnesses against the same existing profile. Comma-separated names also work;
+duplicates are installed once. Unknown names and conflicting OpenCode schemas
+are rejected before writes, then all selected configurations are preflighted.
+Filesystem/concurrent-edit failures during application report which clients
+already completed. `--print` produces one JSON object with a `clients` array;
+each item has `client` and `preview` (the usual single-client preview object).
+Each preview is evaluated independently against the current files. When clients
+share project instruction files, earlier installations can create a higher-priority
+instruction file that a later installation then uses; application rechecks each
+client against those current files.
+A single-client call retains its original output format. `--project`, `--name`
+and `--profile` apply to all selected clients.
+
 | Client | Default connection | Default startup delivery |
 |---|---|---|
 | Claude Code | `~/.claude.json` | `~/.claude/settings.json` SessionStart hook and `~/.claude/skills/using-agent-camp` |

@@ -1,6 +1,7 @@
 package campcli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,8 +18,8 @@ import (
 func connectCmd() *cobra.Command {
 	var url, profileName, name string
 	var printOnly, project bool
-	cmd := &cobra.Command{Use: "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic>", ValidArgs: append(clients.ClientKeys(), "generic"), Short: "Connect Camp and install client-wide startup instructions", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return connectWithScope(cmd.OutOrStdout(), args[0], url, profileName, name, printOnly, project)
+	cmd := &cobra.Command{Use: "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic> [client...]", ValidArgs: append(clients.ClientKeys(), "generic"), Short: "Connect one or more agent clients to Camp", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		return connectMultiple(cmd.OutOrStdout(), args, url, profileName, name, printOnly, project)
 	}}
 	cmd.Flags().StringVar(&url, "url", env("CAMP_MCP_URL", "http://127.0.0.1:8090"), "camp server URL")
 	cmd.Flags().StringVar(&profileName, "profile", "local", "private profile name")
@@ -26,6 +27,63 @@ func connectCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&printOnly, "print", false, "preview Camp-owned changes without writing or exposing existing settings")
 	cmd.Flags().BoolVar(&project, "project", false, "limit integration and startup instructions to the current directory")
 	return cmd
+}
+
+// Preflight every requested harness before applying any edits. Installations
+// revalidate their files immediately before writing; filesystem failures may
+// still leave completed harnesses installed and are reported with that context.
+func connectMultiple(out io.Writer, args []string, url, profileName, name string, printOnly, project bool) error {
+	keys := []string{}
+	seen := map[string]bool{}
+	for _, arg := range args {
+		for _, key := range strings.Split(arg, ",") {
+			key = strings.TrimSpace(key)
+			if key == "" {
+				return fmt.Errorf("empty client name")
+			}
+			if key != "generic" && !clients.KnownClient(key) {
+				return fmt.Errorf("unknown client %q (supported: %s,generic)", key, supportedClientNames())
+			}
+			if !seen[key] {
+				keys = append(keys, key)
+				seen[key] = true
+			}
+		}
+	}
+	if seen["opencode"] && seen["opencode-v2"] {
+		return fmt.Errorf("choose opencode or opencode-v2 for the installed OpenCode version, not both")
+	}
+	if len(keys) == 1 {
+		return connectWithScope(out, keys[0], url, profileName, name, printOnly, project)
+	}
+	type clientPreview struct {
+		Client  string          `json:"client"`
+		Preview json.RawMessage `json:"preview"`
+	}
+	previews := make([]clientPreview, 0, len(keys))
+	for _, key := range keys {
+		var preview bytes.Buffer
+		if err := connectWithScope(&preview, key, url, profileName, name, true, project); err != nil {
+			return fmt.Errorf("%s preflight: %w", key, err)
+		}
+		previews = append(previews, clientPreview{key, json.RawMessage(preview.Bytes())})
+	}
+	if printOnly {
+		encoder := json.NewEncoder(out)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(struct {
+			Clients []clientPreview `json:"clients"`
+		}{previews})
+	}
+	completed := []string{}
+	for _, key := range keys {
+		fmt.Fprintf(out, "Connecting %s\n", key)
+		if err := connectWithScope(out, key, url, profileName, name, false, project); err != nil {
+			return fmt.Errorf("%s installation failed (completed clients: %v): %w", key, completed, err)
+		}
+		completed = append(completed, key)
+	}
+	return nil
 }
 
 func connectRun(clientKey, url, profileName, name string, printOnly bool) error {

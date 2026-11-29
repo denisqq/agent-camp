@@ -92,3 +92,108 @@ func TestAdditionalHarnessConnectPreview(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectMultipleInstallsAndDeduplicates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "codex,claude-code", "codex", "--profile", "remote"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".codex/config.toml", ".claude.json", ".agents/skills/using-agent-camp/SKILL.md", ".claude/skills/using-agent-camp/SKILL.md"} {
+		if _, err := os.Stat(filepath.Join(home, rel)); err != nil {
+			t.Fatal(rel, err)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(home, ".codex/config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(body, []byte(`"remote"`)) {
+		t.Fatal("profile not forwarded", string(body))
+	}
+	if bytes.Count(out.Bytes(), []byte("updated "+filepath.Join(home, ".codex/config.toml"))) != 1 {
+		t.Fatal("duplicate installation", out.String())
+	}
+}
+
+func TestConnectMultiplePreflightsBeforeWrites(t *testing.T) {
+	for _, last := range []string{"unknown-client", "claude-code"} {
+		t.Run(last, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("CODEX_HOME", "")
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			if last == "claude-code" {
+				if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{broken`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root := NewRoot()
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs([]string{"connect", "codex", last})
+			if err := root.Execute(); err == nil {
+				t.Fatal("accepted invalid final client")
+			}
+			if _, err := os.Stat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
+				t.Fatal("earlier client partially installed")
+			}
+		})
+	}
+}
+
+func TestConnectMultiplePreviewIsSingleJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "codex", "claude-code", "--print"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var preview struct {
+		Clients []struct {
+			Client  string
+			Preview json.RawMessage
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Clients) != 2 || preview.Clients[0].Client != "codex" || preview.Clients[1].Client != "claude-code" {
+		t.Fatal(out.String())
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatal("preview wrote", entries)
+	}
+}
+
+func TestConnectRejectsMixedOpenCodeSchemas(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := NewRoot()
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"connect", "opencode", "opencode-v2"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("accepted incompatible schemas for one harness")
+	}
+	entries, _ := os.ReadDir(home)
+	if len(entries) != 0 {
+		t.Fatal("wrote before rejecting incompatible schemas")
+	}
+}

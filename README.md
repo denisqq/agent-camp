@@ -106,10 +106,24 @@ See [development](docs/DEVELOPMENT.md) for checks, configuration, and runtime te
 
 ## Supported agent harnesses
 
-Connect an existing Camp profile with `camp connect <client>`, or select clients
+Connect an existing Camp profile with `camp connect <client> [client...]`, or select clients
 at setup: `camp setup --clients codex,claude-code,hermes,gemini,opencode`.
 Full integrations install the MCP bridge, the Camp workflow skill, and startup
 instructions. Reload the harness afterward.
+
+Connect several local harnesses to one existing remote profile:
+
+```bash
+camp connect codex claude-code hermes --profile remote
+# Comma-separated names also work:
+camp connect codex,claude-code,gemini --profile remote
+```
+
+All selected configurations are validated before writing; duplicates are ignored.
+`--print` returns one JSON object containing all client previews. A later filesystem
+error can still leave earlier installations completed; the error names them.
+Choose either `opencode` or `opencode-v2` for your installed version.
+
 
 | Harness | CLI key | Version evidence | Scope and integration |
 |---|---|---|---|
