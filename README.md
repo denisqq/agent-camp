@@ -123,6 +123,8 @@ All selected configurations are validated before writing; duplicates are ignored
 `--print` returns one JSON object containing all client previews. A later filesystem
 error can still leave earlier installations completed; the error names them.
 Choose either `opencode` or `opencode-v2` for your installed version.
+In project scope, Codex uses `AGENTS.override.md` when creating `AGENTS.md`
+would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 
 
 | Harness | CLI key | Version evidence | Scope and integration |

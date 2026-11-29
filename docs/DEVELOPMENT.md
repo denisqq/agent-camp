@@ -159,10 +159,11 @@ are rejected before writes, then all selected configurations are preflighted.
 Filesystem/concurrent-edit failures during application report which clients
 already completed. `--print` produces one JSON object with a `clients` array;
 each item has `client` and `preview` (the usual single-client preview object).
-Each preview is evaluated independently against the current files. When clients
-share project instruction files, earlier installations can create a higher-priority
-instruction file that a later installation then uses; application rechecks each
-client against those current files.
+Each preview is evaluated independently against the current files; application
+rechecks each client before writing. In project scope, if `AGENTS.md` is absent
+but `CLAUDE.md` or `CONTEXT.md` exists, Codex uses `AGENTS.override.md`. This keeps
+OpenCode's existing fallback instructions visible regardless of install order,
+including separate connect calls.
 A single-client call retains its original output format. `--project`, `--name`
 and `--profile` apply to all selected clients.
 

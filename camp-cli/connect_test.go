@@ -197,3 +197,58 @@ func TestConnectRejectsMixedOpenCodeSchemas(t *testing.T) {
 		t.Fatal("wrote before rejecting incompatible schemas")
 	}
 }
+
+func TestConnectMultiplePreservesProjectFallbackInstructions(t *testing.T) {
+	for _, fallback := range []string{"CLAUDE.md", "CONTEXT.md"} {
+		for _, order := range [][]string{{"codex", "opencode"}, {"opencode", "codex"}} {
+			for _, mode := range []string{"batch", "separate"} {
+				t.Run(fallback+"/"+order[0]+"/"+mode, func(t *testing.T) {
+					t.Setenv("HOME", t.TempDir())
+					for _, key := range []string{"CODEX_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"} {
+						t.Setenv(key, "")
+					}
+					project := t.TempDir()
+					t.Chdir(project)
+					const rules = "Private project rule: run custom validation.\n"
+					if err := os.WriteFile(filepath.Join(project, fallback), []byte(rules), 0600); err != nil {
+						t.Fatal(err)
+					}
+					var preview bytes.Buffer
+					if err := connectMultiple(&preview, order, "http://localhost:8090", "local", "agent-camp", true, true); err != nil {
+						t.Fatal(err)
+					}
+					if bytes.Contains(preview.Bytes(), []byte(rules)) || !bytes.Contains(preview.Bytes(), []byte("AGENTS.override.md")) {
+						t.Fatal("preview must show the override without leaking existing rules")
+					}
+					entries, err := os.ReadDir(project)
+					if err != nil || len(entries) != 1 {
+						t.Fatal("preview wrote files", entries, err)
+					}
+					batches := [][]string{order}
+					if mode == "separate" {
+						batches = [][]string{{order[0]}, {order[1]}}
+					}
+					for i := 0; i < 2; i++ {
+						for _, batch := range batches {
+							if err := connectMultiple(&bytes.Buffer{}, batch, "http://localhost:8090", "local", "agent-camp", false, true); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					if _, err := os.Stat(filepath.Join(project, "AGENTS.md")); !os.IsNotExist(err) {
+						t.Fatal("created AGENTS.md which shadows OpenCode fallback", err)
+					}
+					for _, file := range []string{fallback, "AGENTS.override.md"} {
+						body, err := os.ReadFile(filepath.Join(project, file))
+						if err != nil || bytes.Count(body, []byte("<!-- camp:bootstrap:start -->")) != 1 {
+							t.Fatal("missing or duplicated bootstrap", file, err)
+						}
+						if file == fallback && !bytes.Contains(body, []byte(rules)) {
+							t.Fatal("lost existing project rules")
+						}
+					}
+				})
+			}
+		}
+	}
+}

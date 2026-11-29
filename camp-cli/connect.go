@@ -18,9 +18,15 @@ import (
 func connectCmd() *cobra.Command {
 	var url, profileName, name string
 	var printOnly, project bool
-	cmd := &cobra.Command{Use: "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic> [client...]", ValidArgs: append(clients.ClientKeys(), "generic"), Short: "Connect one or more agent clients to Camp", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return connectMultiple(cmd.OutOrStdout(), args, url, profileName, name, printOnly, project)
-	}}
+	cmd := &cobra.Command{
+		Use:       "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic> [client...]",
+		ValidArgs: append(clients.ClientKeys(), "generic"),
+		Short:     "Connect one or more agent clients to Camp",
+		Args:      cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return connectMultiple(cmd.OutOrStdout(), args, url, profileName, name, printOnly, project)
+		},
+	}
 	cmd.Flags().StringVar(&url, "url", env("CAMP_MCP_URL", "http://127.0.0.1:8090"), "camp server URL")
 	cmd.Flags().StringVar(&profileName, "profile", "local", "private profile name")
 	cmd.Flags().StringVar(&name, "name", "agent-camp", "server name in client configs")
@@ -33,25 +39,9 @@ func connectCmd() *cobra.Command {
 // revalidate their files immediately before writing; filesystem failures may
 // still leave completed harnesses installed and are reported with that context.
 func connectMultiple(out io.Writer, args []string, url, profileName, name string, printOnly, project bool) error {
-	keys := []string{}
-	seen := map[string]bool{}
-	for _, arg := range args {
-		for _, key := range strings.Split(arg, ",") {
-			key = strings.TrimSpace(key)
-			if key == "" {
-				return fmt.Errorf("empty client name")
-			}
-			if key != "generic" && !clients.KnownClient(key) {
-				return fmt.Errorf("unknown client %q (supported: %s,generic)", key, supportedClientNames())
-			}
-			if !seen[key] {
-				keys = append(keys, key)
-				seen[key] = true
-			}
-		}
-	}
-	if seen["opencode"] && seen["opencode-v2"] {
-		return fmt.Errorf("choose opencode or opencode-v2 for the installed OpenCode version, not both")
+	keys, err := parseConnectClients(args)
+	if err != nil {
+		return err
 	}
 	if len(keys) == 1 {
 		return connectWithScope(out, keys[0], url, profileName, name, printOnly, project)
@@ -84,6 +74,31 @@ func connectMultiple(out io.Writer, args []string, url, profileName, name string
 		completed = append(completed, key)
 	}
 	return nil
+}
+
+// parseConnectClients validates and deduplicates names while preserving order.
+func parseConnectClients(args []string) ([]string, error) {
+	keys := []string{}
+	seen := map[string]bool{}
+	for _, arg := range args {
+		for _, key := range strings.Split(arg, ",") {
+			key = strings.TrimSpace(key)
+			if key == "" {
+				return nil, fmt.Errorf("empty client name")
+			}
+			if key != "generic" && !clients.KnownClient(key) {
+				return nil, fmt.Errorf("unknown client %q (supported: %s,generic)", key, supportedClientNames())
+			}
+			if !seen[key] {
+				keys = append(keys, key)
+				seen[key] = true
+			}
+		}
+	}
+	if seen["opencode"] && seen["opencode-v2"] {
+		return nil, fmt.Errorf("choose opencode or opencode-v2 for the installed OpenCode version, not both")
+	}
+	return keys, nil
 }
 
 func connectRun(clientKey, url, profileName, name string, printOnly bool) error {
