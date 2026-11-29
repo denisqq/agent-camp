@@ -1,0 +1,41 @@
+# Source-built example; configure object storage separately as usual.
+# Supply CAMP_POSTGRES_PASSWORD and CAMP_DATABASE_URL through your environment.
+# The URL must connect to host "postgres", database/user "camp" and use the
+# same password (URL-encoded). The database port is not published to the host.
+#
+# docker compose -f examples/compose/postgres.yaml run --rm camp setup
+# docker compose -f examples/compose/postgres.yaml up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: camp
+      POSTGRES_DB: camp
+      POSTGRES_PASSWORD: ${CAMP_POSTGRES_PASSWORD:?Set CAMP_POSTGRES_PASSWORD}
+    volumes:
+      - camp-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U camp -d camp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  camp:
+    build:
+      context: ../..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - camp-config:/config
+      - camp-data:/data
+    environment:
+      CAMP_CONFIG: /config/camp.json
+      CAMP_DATABASE_DRIVER: postgres
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:?Set a PostgreSQL URL for host postgres}
+    command: ["serve"]
+volumes:
+  camp-config:
+  camp-data:
+  camp-postgres:

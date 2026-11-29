@@ -104,6 +104,24 @@ See [development](docs/DEVELOPMENT.md) for checks, configuration, and runtime te
 
 </details>
 
+### Choose the control and search database
+
+SQLite is the default and needs no database server. To use PostgreSQL instead,
+provide a connection URL privately and select it during installation:
+
+```bash
+# CAMP_DATABASE_URL is supplied by your environment or secret manager.
+camp setup --database postgres --clients codex,claude-code
+# Or read the URL from stdin instead of putting a password in command arguments:
+camp setup --database postgres --database-url-stdin --clients codex,claude-code
+```
+
+Setup saves the URL in private credential storage. `camp setup database --driver
+postgres --database-url-stdin` configures this choice separately. Both control
+state and the rebuildable search index use the selected database; document
+storage remains the configured local directory or S3. Existing installations
+must [migrate control data before switching](docs/DEVELOPMENT.md#database-selection).
+
 ## See how a team works
 
 Imagine three agents working on a database change:
@@ -246,8 +264,9 @@ For persistence, readiness, and the single-server operating model, read the
 - **Scoped access.** Space and subtree permissions govern the documents an agent
   can use. Search results report coverage and truncation.
 
-Tokens, identities, sessions, and receipts live in separate SQLite control
-storage. They are excluded from workspace backups. The search index is rebuildable.
+Tokens, identities, sessions, and receipts live in separate control
+storage: SQLite by default, or PostgreSQL selected during setup. They are
+excluded from workspace backups. The search index is rebuildable.
 [Read the architecture →](docs/ARCHITECTURE.md)
 
 ## Keep exploring

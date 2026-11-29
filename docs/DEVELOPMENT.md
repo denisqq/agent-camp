@@ -86,7 +86,7 @@ for the storage setup contract this serves.
 
 ## Agent registration
 
-Control SQLite now also stores Camp-local users and their agents
+The selected control database also stores Camp-local users and their agents
 (`internal/camp/identity.go`, `internal/control/identity.go`). A credential
 may carry `agent_id`; authentication then requires that agent and its owner
 to be active. Legacy principals (including `brain-curator` grants) are
@@ -193,3 +193,86 @@ review them explicitly if switching profiles.
 See the [validation and support matrix](evaluations/camp-bootstrap.md). User-level
 Cursor hooks apply to local clients; cloud agents do not load your local home
 directory, so use project or managed configuration there.
+
+## Database selection
+
+SQLite is the default. PostgreSQL 16+ is supported for control state and search;
+use a separate existing database per installation. The configured role needs
+permission to create the `camp_control` and `camp_index` schemas, tables and
+indexes. Camp runs versioned, transactional initialization; it does not create
+the database. Each schema has a pool of at most eight connections. Initial
+connection attempts are bounded to ten seconds; schema initialization to thirty.
+
+Select during initial installation:
+
+```bash
+camp setup --database sqlite
+# Supply CAMP_DATABASE_URL through your environment or secret manager:
+camp setup --database postgres
+# Alternatively paste/provide the URL on stdin and end input:
+camp setup --database postgres --database-url-stdin
+```
+
+Server-only installations accept the same `--database` and
+`--database-url-stdin` flags on `camp-server setup`. To configure the database
+separately, use `camp setup database --driver postgres --database-url-stdin`.
+Setup stores the entire URL privately, saving only its credential reference in
+configuration. Protect that private credential directory alongside other Camp
+credentials. Use `sslmode=verify-full` and an appropriate trust root for remote
+PostgreSQL connections. Database URLs must percent-encode reserved characters
+in usernames/passwords.
+
+```json
+{"database":{"driver":"postgres","credentials_ref":"database-<generated-id>"}}
+```
+
+`CAMP_DATABASE_DRIVER` overrides the saved backend, and `CAMP_DATABASE_URL`
+overrides its private connection reference. Neither variable changes document
+storage. `camp config` never emits the URL. PostgreSQL mode opens no SQLite
+control/index files and does not fall back to SQLite on a connection failure.
+When relying exclusively on environment settings, supply them on every start.
+
+### Move an existing SQLite installation
+
+Backend selection alone does **not** migrate existing identities or receipts.
+Setup refuses to switch an existing control database until you acknowledge a
+completed offline migration with `camp setup database --migrated`.
+The supported import is offline, one-way SQLite to an empty PostgreSQL control
+schema:
+
+1. Finish outstanding runs and stop the source and destination Camp servers.
+   Back up the SQLite control database with a SQLite-aware backup or a consistent
+   stopped copy including any WAL data. Back up workspace objects separately.
+2. Set `CAMP_DATABASE_DRIVER=postgres` and `CAMP_DATABASE_URL` to the destination
+   for the migration process; leave the persistent configuration unchanged.
+3. Run `camp-server migrate-control --offline --from-sqlite /path/control.sqlite`.
+   The import preserves users, agents, token hashes, session versions and receipts.
+   It refuses a nonempty destination and active/pending runs. Failure rolls back
+   all imported rows; the source and active configuration are never changed.
+4. Persist the new choice with `camp setup database --migrated --driver postgres` (while the
+   destination URL remains in the environment), then run `camp-server index` to
+   rebuild search from the existing document store.
+5. Start Camp and check `camp doctor --write`. The existing admin and agent
+   credentials remain valid; do not bootstrap a fresh identity database instead
+   of importing an existing one.
+
+A workspace backup excludes the control database. Back up PostgreSQL control
+state separately. The search schema is rebuildable. Switching back to the old
+SQLite file after writes to PostgreSQL loses those newer operational updates;
+there is no automatic reverse migration.
+
+### PostgreSQL tests
+
+Set `CAMP_TEST_DATABASE_URL` to a disposable PostgreSQL database URL whose role
+can create/drop databases. Each integration fixture creates its own randomly
+named database and removes only that database. The control and index contract
+suites run for both SQLite and PostgreSQL, including search ACL filtering,
+restart/rebuild, optimistic updates and import rollback. PostgreSQL cases skip
+when the variable is absent; CI supplies it and runs the complete matrix.
+
+```bash
+CAMP_TEST_DATABASE_URL='postgres://camp:camp-test-only@localhost:55432/camp?sslmode=disable' go test -count=1 ./...
+```
+
+The example `examples/compose/postgres.yaml` runs a source-built Camp with
+PostgreSQL; document storage still follows Camp's file/S3 configuration.

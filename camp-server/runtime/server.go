@@ -22,6 +22,7 @@ import (
 	"github.com/denisqq/agent-camp/camp-server/objectstore"
 	"github.com/denisqq/agent-camp/camp-server/runner"
 	"github.com/denisqq/agent-camp/internal/config"
+	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
 // Engine bundles one open server instance.
@@ -75,19 +76,35 @@ func Open(ctx context.Context, cfg config.Config) (*Engine, error) {
 		return nil, err
 	}
 	store := camp.NewStore(objects)
-	// The control plane (credentials, sessions, receipts) is operational
-	// state: its own SQLite file, never part of workspace memory.
-	ctl, err := control.Open(cfg.ControlPath)
-	if err != nil {
-		return nil, err
+	var ctl *control.Store
+	var idx *index.Index
+	switch cfg.Database.Driver {
+	case "postgres":
+		source, e := credstore.DatabaseURL(cfg.Database)
+		if e != nil {
+			return nil, e
+		}
+		ctl, err = control.OpenPostgres(ctx, source)
+		if err == nil {
+			idx, err = index.OpenPostgres(ctx, source)
+		}
+	case "", "sqlite":
+		for _, path := range []string{cfg.ControlPath, cfg.IndexPath} {
+			if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				return nil, err
+			}
+		}
+		ctl, err = control.Open(cfg.ControlPath)
+		if err == nil {
+			idx, err = index.Open(cfg.IndexPath)
+		}
+	default:
+		return nil, errors.New("database driver must be sqlite or postgres")
 	}
-	if err := os.MkdirAll(filepath.Dir(cfg.IndexPath), 0o700); err != nil {
-		ctl.Close()
-		return nil, err
-	}
-	idx, err := index.Open(cfg.IndexPath)
 	if err != nil {
-		ctl.Close()
+		if ctl != nil {
+			ctl.Close()
+		}
 		return nil, err
 	}
 	auth := camp.NewAuth(ctl)

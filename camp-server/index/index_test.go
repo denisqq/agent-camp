@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/denisqq/agent-camp/camp-server/camp"
-	"github.com/denisqq/agent-camp/camp-server/teststore"
 	"path/filepath"
 	"testing"
+
+	"github.com/denisqq/agent-camp/camp-server/camp"
+	"github.com/denisqq/agent-camp/camp-server/testdb"
+	"github.com/denisqq/agent-camp/camp-server/teststore"
 )
 
-func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
+func checkIndexIncrementalReopenAndRebuild(t *testing.T, open func(string) (*Index, error)) {
 	ctx := context.Background()
 	s := camp.NewStore(teststore.New())
 	snap, err := s.CreateSpace(ctx, camp.Space{ID: "alice", Owner: "alice", Kind: "personal"})
@@ -22,7 +24,7 @@ func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "index.sqlite")
-	idx, err := Open(file)
+	idx, err := open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,7 @@ func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
 		t.Fatal("stale content", hits, err)
 	}
 	idx.Close()
-	idx, err = Open(file)
+	idx, err = open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +61,7 @@ func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
 	if err != nil || len(hits) != 1 || water != snap.Commit {
 		t.Fatal("restart lost index", err)
 	}
-	fresh, err := Open(filepath.Join(t.TempDir(), "rebuilt.sqlite"))
+	fresh, err := open(filepath.Join(t.TempDir(), "rebuilt.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +75,7 @@ func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
 	}
 }
 
-func TestSearchPagesCoverAllMatchesAndFenceIndexChanges(t *testing.T) {
+func checkSearchPagesCoverAllMatchesAndFenceIndexChanges(t *testing.T, open func(string) (*Index, error)) {
 	ctx := context.Background()
 	s := camp.NewStore(teststore.New())
 	snap, _ := s.CreateSpace(ctx, camp.Space{ID: "alice", Kind: "personal", Owner: "alice"})
@@ -87,7 +89,7 @@ func TestSearchPagesCoverAllMatchesAndFenceIndexChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx, err := Open(filepath.Join(t.TempDir(), "index.sqlite"))
+	idx, err := open(filepath.Join(t.TempDir(), "index.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +135,8 @@ func TestSearchPagesCoverAllMatchesAndFenceIndexChanges(t *testing.T) {
 	}
 }
 
-func TestSearchCursorRejectsLostIndex(t *testing.T) {
-	idx, err := Open(filepath.Join(t.TempDir(), "index.sqlite"))
+func checkSearchCursorRejectsLostIndex(t *testing.T, open func(string) (*Index, error)) {
+	idx, err := open(filepath.Join(t.TempDir(), "index.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +146,7 @@ func TestSearchCursorRejectsLostIndex(t *testing.T) {
 	}
 }
 
-func TestReviewHiddenSearchCount(t *testing.T) {
+func checkReviewHiddenSearchCount(t *testing.T, open func(string) (*Index, error)) {
 	ctx := context.Background()
 	s := camp.NewStore(teststore.New())
 	snap, err := s.CreateSpace(ctx, camp.Space{ID: "alice", Kind: "personal", Owner: "alice"})
@@ -159,7 +161,7 @@ func TestReviewHiddenSearchCount(t *testing.T) {
 	if _, err = s.Commit(ctx, snap, revs, "seed", camp.Receipt{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	idx, err := Open(filepath.Join(t.TempDir(), "index.sqlite"))
+	idx, err := open(filepath.Join(t.TempDir(), "index.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,4 +265,33 @@ func TestReviewHiddenSearchCount(t *testing.T) {
 		}
 	}
 
+}
+
+func TestIndexIncrementalReopenAndRebuild(t *testing.T) {
+	runIndexBackends(t, checkIndexIncrementalReopenAndRebuild)
+}
+
+func TestSearchPagesCoverAllMatchesAndFenceIndexChanges(t *testing.T) {
+	runIndexBackends(t, checkSearchPagesCoverAllMatchesAndFenceIndexChanges)
+}
+
+func TestSearchCursorRejectsLostIndex(t *testing.T) {
+	runIndexBackends(t, checkSearchCursorRejectsLostIndex)
+}
+
+func TestReviewHiddenSearchCount(t *testing.T) { runIndexBackends(t, checkReviewHiddenSearchCount) }
+
+func runIndexBackends(t *testing.T, test func(*testing.T, func(string) (*Index, error))) {
+	t.Run("sqlite", func(t *testing.T) { test(t, Open) })
+	t.Run("postgres", func(t *testing.T) {
+		sources := map[string]string{}
+		test(t, func(path string) (*Index, error) {
+			dsn := sources[path]
+			if dsn == "" {
+				dsn = testdb.Postgres(t)
+				sources[path] = dsn
+			}
+			return OpenPostgres(context.Background(), dsn)
+		})
+	})
 }
