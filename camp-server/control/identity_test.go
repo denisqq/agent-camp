@@ -10,9 +10,9 @@ import (
 	"github.com/denisqq/agent-camp/camp-server/camp"
 )
 
-func openTestStore(t *testing.T) *Store {
+func openTestStore(t *testing.T, open func(string) (*Store, error)) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "control.sqlite"))
+	s, err := open(filepath.Join(t.TempDir(), "control.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,9 +20,9 @@ func openTestStore(t *testing.T) *Store {
 	return s
 }
 
-func TestUserOwnsMultipleAgents(t *testing.T) {
+func checkUserOwnsMultipleAgents(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := openTestStore(t)
+	s := openTestStore(t, open)
 	user := camp.User{ID: "user-1", DisplayName: "alice", CreatedAt: time.Now()}
 	if err := s.CreateUser(ctx, user); err != nil {
 		t.Fatal(err)
@@ -55,9 +55,9 @@ func TestUserOwnsMultipleAgents(t *testing.T) {
 	}
 }
 
-func TestNamesDoNotMergeUsers(t *testing.T) {
+func checkNamesDoNotMergeUsers(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := openTestStore(t)
+	s := openTestStore(t, open)
 	for _, id := range []string{"user-1", "user-2"} {
 		if err := s.CreateUser(ctx, camp.User{ID: id, DisplayName: "same-laptop-name", CreatedAt: time.Now()}); err != nil {
 			t.Fatal(err)
@@ -75,10 +75,10 @@ func TestNamesDoNotMergeUsers(t *testing.T) {
 	}
 }
 
-func TestIdentityUpgradePreservesExistingPrincipals(t *testing.T) {
+func checkIdentityUpgradePreservesExistingPrincipals(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "control.sqlite")
-	s, err := Open(path)
+	s, err := open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestIdentityUpgradePreservesExistingPrincipals(t *testing.T) {
 
 	// Reopen on the same file: additive migrations must keep the legacy
 	// subject and its grants working.
-	s2, err := Open(path)
+	s2, err := open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,18 +108,18 @@ func TestIdentityUpgradePreservesExistingPrincipals(t *testing.T) {
 	}
 }
 
-func TestAgentRequiresExistingOwner(t *testing.T) {
+func checkAgentRequiresExistingOwner(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := openTestStore(t)
+	s := openTestStore(t, open)
 	agent := camp.Agent{ID: "agent-orphan", OwnerUserID: "user-missing", CreatedAt: time.Now(), Status: "active"}
 	if err := s.CreateAgent(ctx, agent); err == nil {
 		t.Fatal("agent without owner must be rejected")
 	}
 }
 
-func TestIdentityRecordsExcludedFromWorkspaceBackup(t *testing.T) {
+func checkIdentityRecordsExcludedFromWorkspaceBackup(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := openTestStore(t)
+	s := openTestStore(t, open)
 	if err := s.CreateUser(ctx, camp.User{ID: "user-backup", DisplayName: "backup-probe", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +135,8 @@ func TestIdentityRecordsExcludedFromWorkspaceBackup(t *testing.T) {
 	}
 }
 
-func TestDuplicateIdentityReturnsConflictWithoutReplacing(t *testing.T) {
-	s := openTestStore(t)
+func checkDuplicateIdentityReturnsConflictWithoutReplacing(t *testing.T, open func(string) (*Store, error)) {
+	s := openTestStore(t, open)
 	ctx := context.Background()
 	original := camp.User{ID: "owner", DisplayName: "original"}
 	if err := s.CreateUser(ctx, original); err != nil {
@@ -156,4 +156,24 @@ func TestDuplicateIdentityReturnsConflictWithoutReplacing(t *testing.T) {
 	if err := s.CreateAgent(ctx, a); !errors.Is(err, camp.ErrConflict) {
 		t.Fatalf("duplicate agent: %v", err)
 	}
+}
+
+func TestUserOwnsMultipleAgents(t *testing.T) { runControlBackends(t, checkUserOwnsMultipleAgents) }
+
+func TestNamesDoNotMergeUsers(t *testing.T) { runControlBackends(t, checkNamesDoNotMergeUsers) }
+
+func TestIdentityUpgradePreservesExistingPrincipals(t *testing.T) {
+	runControlBackends(t, checkIdentityUpgradePreservesExistingPrincipals)
+}
+
+func TestAgentRequiresExistingOwner(t *testing.T) {
+	runControlBackends(t, checkAgentRequiresExistingOwner)
+}
+
+func TestIdentityRecordsExcludedFromWorkspaceBackup(t *testing.T) {
+	runControlBackends(t, checkIdentityRecordsExcludedFromWorkspaceBackup)
+}
+
+func TestDuplicateIdentityReturnsConflictWithoutReplacing(t *testing.T) {
+	runControlBackends(t, checkDuplicateIdentityReturnsConflictWithoutReplacing)
 }

@@ -37,7 +37,7 @@ just <recipe>                      # see justfile
 | Path | What lives here |
 |---|---|
 | `camp-cli/` | the camp client (cobra): setup/register/bridge/doctor/connect, status/up/down; `clients/` client-integration adapters, `guide/` embedded workflow skill, `cmd/camp/` binary entry |
-| `camp-server/` | the server tree: `runtime/` (engine wiring: serve/mcp/index/bootstrap), engine packages (`camp` store/sessions/broker, `api` HTTP+MCP, `control` SQLite, `filestore`/`objectstore`, `index`, `runner`, `tree`), `cmd/camp-server/` binary entry |
+| `camp-server/` | the server tree: `runtime/` (engine wiring: serve/mcp/index/bootstrap), engine packages (`camp` store/sessions/broker, `api` HTTP+MCP, `control` SQLite/PostgreSQL, `filestore`/`objectstore`, `index`, `runner`, `tree`), `cmd/camp-server/` binary entry |
 | `installer/` | installer: `setup` (onboarding orchestration), `profiles` (named server connections), `localservice` (child camp-server management), `runtimepack` (verified server runtime packs), `npm/` launcher |
 | `internal/config`, `internal/credstore` | shared by both binaries: camp.json loader, private credential store |
 | `runner/camp_runner.py` | the sandbox: Monty process + `camp_sdk` exposed to agent code |
@@ -73,7 +73,7 @@ that way (`go list -deps` is the check).
 5. **Access fails closed**: unknown/invalid access metadata means denied, not
    open. Space owner/admin always pass; shared spaces have fixed policy.
 6. **Control plane ≠ memory**: tokens/sessions/receipts live in
-   `internal/control` SQLite and must never appear in workspace backups
+   the control database (SQLite or PostgreSQL) and must never appear in workspace backups
    (`backup.go` walks space roots only).
 7. **One format, two modes**: filestore and S3 share the key layout and
    conditional-write contract; anything written into one must be expressible

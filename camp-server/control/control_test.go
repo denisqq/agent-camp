@@ -3,13 +3,14 @@ package control
 import (
 	"context"
 	"errors"
-	"github.com/denisqq/agent-camp/camp-server/camp"
 	"testing"
+
+	"github.com/denisqq/agent-camp/camp-server/camp"
 )
 
-func setup(t *testing.T) *Store {
+func setup(t *testing.T, open func(string) (*Store, error)) *Store {
 	t.Helper()
-	s, err := Open(t.TempDir() + "/control.sqlite")
+	s, err := open(t.TempDir() + "/control.sqlite")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,10 +18,10 @@ func setup(t *testing.T) *Store {
 	return s
 }
 
-func TestPrincipalsRoundTrip(t *testing.T) {
+func checkPrincipalsRoundTrip(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := setup(t)
-	p := camp.Principal{Subject: "agent-one", Role: "author", TokenHash: "a" + string(make([]byte, 63))}
+	s := setup(t, open)
+	p := camp.Principal{Subject: "agent-one", Role: "author", TokenHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	if _, err := s.Principal(ctx, p.TokenHash); !errors.Is(err, camp.ErrNotFound) {
 		t.Fatal(err)
 	}
@@ -33,9 +34,9 @@ func TestPrincipalsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSessionAndExecutionConcurrencyTags(t *testing.T) {
+func checkSessionAndExecutionConcurrencyTags(t *testing.T, open func(string) (*Store, error)) {
 	ctx := context.Background()
-	s := setup(t)
+	s := setup(t, open)
 	st := camp.SessionState{ID: "sess", Principal: "hash", Primary: "workspace"}
 	tag, err := s.SaveSession(ctx, &st, "")
 	if err != nil || tag != "1" {
@@ -65,4 +66,10 @@ func TestSessionAndExecutionConcurrencyTags(t *testing.T) {
 	if err = s.SaveExecution(ctx, "executions/sess/op", camp.ExecutionState{Receipt: camp.Receipt{Status: "completed"}}, etag); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPrincipalsRoundTrip(t *testing.T) { runControlBackends(t, checkPrincipalsRoundTrip) }
+
+func TestSessionAndExecutionConcurrencyTags(t *testing.T) {
+	runControlBackends(t, checkSessionAndExecutionConcurrencyTags)
 }

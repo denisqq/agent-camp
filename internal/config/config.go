@@ -39,6 +39,14 @@ type Storage struct {
 	SecretKey string `json:"-"`
 }
 
+// Database selects the control and search backend. Connection strings are
+// resolved from the environment or a private credential reference, never JSON.
+type Database struct {
+	Driver         string `json:"driver"`
+	CredentialsRef string `json:"credentials_ref,omitempty"`
+	URL            string `json:"-"`
+}
+
 // Server holds listener settings.
 type Server struct {
 	Listen string `json:"listen"`
@@ -61,6 +69,7 @@ type fileFormat struct {
 	SchemaVersion int          `json:"schema_version"`
 	Server        Server       `json:"server"`
 	Storage       Storage      `json:"storage"`
+	Database      Database     `json:"database"`
 	Runner        Runner       `json:"runner,omitempty"`
 	Registration  Registration `json:"registration"`
 }
@@ -70,6 +79,7 @@ type Config struct {
 	SchemaVersion int
 	Listen        string
 	Storage       Storage
+	Database      Database
 	// DataRoot is the parent of Storage.Root; control and index files live
 	// there by default.
 	DataRoot    string
@@ -89,14 +99,16 @@ type Config struct {
 
 // Overrides carries explicit CLI values; empty strings are ignored.
 type Overrides struct {
-	Listen       string
-	StorageMode  string
-	StorageRoot  string
-	ControlPath  string
-	IndexPath    string
-	RunnerPython string
-	RunnerScript string
-	RunnerMonty  string
+	DatabaseDriver string
+	DatabaseURL    string
+	Listen         string
+	StorageMode    string
+	StorageRoot    string
+	ControlPath    string
+	IndexPath      string
+	RunnerPython   string
+	RunnerScript   string
+	RunnerMonty    string
 }
 
 // Defaults returns the default configuration rooted at dataRoot (typically
@@ -104,6 +116,7 @@ type Overrides struct {
 func Defaults(dataRoot string) Config {
 	return Config{
 		SchemaVersion: SchemaVersion,
+		Database:      Database{Driver: "sqlite"},
 		Listen:        "127.0.0.1:8090",
 		Storage:       Storage{Mode: "file", Root: filepath.Join(dataRoot, "objects")},
 		DataRoot:      dataRoot,
@@ -151,6 +164,10 @@ func Load(path string, o Overrides) (Config, error) {
 		if ff.SchemaVersion > SchemaVersion {
 			return Config{}, fmt.Errorf("configuration %s was written by a newer Camp (schema %d > %d); upgrade camp", path, ff.SchemaVersion, SchemaVersion)
 		}
+		if ff.Database.Driver != "" {
+			cfg.Database.Driver = ff.Database.Driver
+		}
+		cfg.Database.CredentialsRef = ff.Database.CredentialsRef
 		if ff.Server.Listen != "" {
 			cfg.Listen = ff.Server.Listen
 		}
@@ -185,6 +202,10 @@ func Load(path string, o Overrides) (Config, error) {
 
 	// Environment overrides (automation interface).
 	env := func(key string) string { return os.Getenv(key) }
+	if v := env("CAMP_DATABASE_DRIVER"); v != "" {
+		cfg.Database.Driver = v
+	}
+	cfg.Database.URL = env("CAMP_DATABASE_URL")
 	if v := env("CAMP_LISTEN"); v != "" {
 		cfg.Listen = v
 	}
@@ -218,6 +239,12 @@ func Load(path string, o Overrides) (Config, error) {
 	}
 
 	// CLI overrides win over everything.
+	if o.DatabaseDriver != "" {
+		cfg.Database.Driver = o.DatabaseDriver
+	}
+	if o.DatabaseURL != "" {
+		cfg.Database.URL = o.DatabaseURL
+	}
 	if o.Listen != "" {
 		cfg.Listen = o.Listen
 	}
@@ -281,6 +308,19 @@ func Load(path string, o Overrides) (Config, error) {
 }
 
 func (c Config) validate() error {
+	switch c.Database.Driver {
+	case "", "sqlite", "postgres":
+	default:
+		return errors.New("camp setup database: database.driver must be sqlite or postgres")
+	}
+	if ref := c.Database.CredentialsRef; ref != "" {
+		for _, r := range ref {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return errors.New("database.credentials_ref may only contain letters, digits, hyphens and underscores")
+			}
+		}
+	}
+
 	switch c.Storage.Mode {
 	case "file":
 	case "s3":
@@ -334,6 +374,7 @@ func Save(path string, cfg Config) error {
 		return p
 	}
 	ff := fileFormat{
+		Database:      Database{Driver: cfg.Database.Driver, CredentialsRef: cfg.Database.CredentialsRef},
 		SchemaVersion: SchemaVersion,
 		Server:        Server{Listen: cfg.Listen},
 		Storage: Storage{

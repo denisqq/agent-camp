@@ -14,22 +14,26 @@ import (
 	"strings"
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
-
-	_ "modernc.org/sqlite"
+	"github.com/denisqq/agent-camp/camp-server/sqldb"
+	"github.com/doug-martin/goqu/v9"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct{ db *sqldb.DB }
 
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
+	return open(context.Background(), "sqlite", path)
+}
+func OpenPostgres(ctx context.Context, dsn string) (*Store, error) {
+	return open(ctx, "postgres", dsn)
+}
+func open(ctx context.Context, driver, source string) (*Store, error) {
+	db, err := sqldb.Open(ctx, driver, source, "camp_control")
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
-CREATE TABLE IF NOT EXISTS principals(hash TEXT PRIMARY KEY, principal TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, state TEXT NOT NULL, version INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS executions(key TEXT PRIMARY KEY, state TEXT NOT NULL, version INTEGER NOT NULL);` + identitySchema)
+	err = db.Init(ctx, `CREATE TABLE IF NOT EXISTS principals(hash TEXT PRIMARY KEY, principal TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, state TEXT NOT NULL, version BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS executions(key TEXT PRIMARY KEY, state TEXT NOT NULL, version BIGINT NOT NULL);`+identitySchema)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -38,11 +42,22 @@ CREATE TABLE IF NOT EXISTS executions(key TEXT PRIMARY KEY, state TEXT NOT NULL,
 }
 func (s *Store) Close() error { return s.db.Close() }
 
+func affected(result sql.Result, missing error) error {
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return missing
+	}
+	return nil
+}
+
 // Principals implement camp.PrincipalStore.
 
 func (s *Store) Principal(ctx context.Context, key string) (camp.Principal, error) {
 	var raw string
-	if err := s.db.QueryRowContext(ctx, "SELECT principal FROM principals WHERE hash=?", key).Scan(&raw); err != nil {
+	if err := s.db.Row(ctx, s.db.From("principals").Select("principal").Where(goqu.C("hash").Eq(key))).Scan(&raw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return camp.Principal{}, camp.ErrNotFound
 		}
@@ -59,7 +74,7 @@ func (s *Store) SavePrincipal(ctx context.Context, p camp.Principal) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO principals(hash, principal) VALUES(?,?) ON CONFLICT(hash) DO UPDATE SET principal=excluded.principal", p.TokenHash, raw)
+	_, err = s.db.Exec(ctx, s.db.Insert("principals").Rows(goqu.Record{"hash": p.TokenHash, "principal": string(raw)}).OnConflict(goqu.DoUpdate("hash", goqu.Record{"principal": goqu.I("excluded.principal")})))
 	return err
 }
 
@@ -69,7 +84,7 @@ func (s *Store) SavePrincipal(ctx context.Context, p camp.Principal) error {
 func (s *Store) Session(ctx context.Context, id string) (camp.SessionState, string, error) {
 	var raw string
 	var version int64
-	if err := s.db.QueryRowContext(ctx, "SELECT state, version FROM sessions WHERE id=?", id).Scan(&raw, &version); err != nil {
+	if err := s.db.Row(ctx, s.db.From("sessions").Select("state", "version").Where(goqu.C("id").Eq(id))).Scan(&raw, &version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return camp.SessionState{}, "", camp.ErrNotFound
 		}
@@ -87,28 +102,28 @@ func (s *Store) SaveSession(ctx context.Context, st *camp.SessionState, expect s
 		return "", err
 	}
 	if expect == "" {
-		res, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO sessions(id, state, version) VALUES(?,?,1)", st.ID, raw)
+		res, err := s.db.Exec(ctx, s.db.Insert("sessions").Rows(goqu.Record{"id": st.ID, "state": string(raw), "version": 1}).OnConflict(goqu.DoNothing()))
 		if err != nil {
 			return "", err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return "", camp.ErrConflict
+		if err := affected(res, camp.ErrConflict); err != nil {
+			return "", err
 		}
 		return versionTag(1), nil
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE sessions SET state=?, version=version+1 WHERE id=? AND version=?", raw, st.ID, tagVersion(expect))
+	res, err := s.db.Exec(ctx, s.db.Update("sessions").Set(goqu.Record{"state": string(raw), "version": goqu.L("version + 1")}).Where(goqu.C("id").Eq(st.ID), goqu.C("version").Eq(tagVersion(expect))))
 	if err != nil {
 		return "", err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return "", camp.ErrConflict
+	if err := affected(res, camp.ErrConflict); err != nil {
+		return "", err
 	}
 	return versionTag(tagVersion(expect) + 1), nil
 }
 func (s *Store) Execution(ctx context.Context, key string) (camp.ExecutionState, string, error) {
 	var raw string
 	var version int64
-	if err := s.db.QueryRowContext(ctx, "SELECT state, version FROM executions WHERE key=?", key).Scan(&raw, &version); err != nil {
+	if err := s.db.Row(ctx, s.db.From("executions").Select("state", "version").Where(goqu.C("key").Eq(key))).Scan(&raw, &version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return camp.ExecutionState{}, "", camp.ErrNotFound
 		}
@@ -125,12 +140,12 @@ func (s *Store) CreateExecution(ctx context.Context, key string, x camp.Executio
 	if err != nil {
 		return "", err
 	}
-	res, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO executions(key, state, version) VALUES(?,?,1)", key, raw)
+	res, err := s.db.Exec(ctx, s.db.Insert("executions").Rows(goqu.Record{"key": key, "state": string(raw), "version": 1}).OnConflict(goqu.DoNothing()))
 	if err != nil {
 		return "", err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return "", camp.ErrConflict
+	if err := affected(res, camp.ErrConflict); err != nil {
+		return "", err
 	}
 	return versionTag(1), nil
 }
@@ -139,14 +154,11 @@ func (s *Store) SaveExecution(ctx context.Context, key string, x camp.ExecutionS
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE executions SET state=?, version=version+1 WHERE key=? AND version=?", raw, key, tagVersion(expect))
+	res, err := s.db.Exec(ctx, s.db.Update("executions").Set(goqu.Record{"state": string(raw), "version": goqu.L("version + 1")}).Where(goqu.C("key").Eq(key), goqu.C("version").Eq(tagVersion(expect))))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return camp.ErrConflict
-	}
-	return nil
+	return affected(res, camp.ErrConflict)
 }
 func versionTag(v int64) string { return strconv.FormatInt(v, 10) }
 func tagVersion(tag string) int64 {

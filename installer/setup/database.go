@@ -1,0 +1,160 @@
+package setup
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/denisqq/agent-camp/internal/config"
+	"github.com/denisqq/agent-camp/internal/credstore"
+)
+
+// DatabaseSource reads a connection string without putting a password in argv.
+func DatabaseSource(stdin io.Reader, readStdin bool) (string, error) {
+	if !readStdin {
+		return os.Getenv("CAMP_DATABASE_URL"), nil
+	}
+	b, err := io.ReadAll(io.LimitReader(stdin, 65537))
+	if err != nil {
+		return "", errors.New("cannot read database connection settings")
+	}
+	if len(b) > 65536 {
+		return "", errors.New("database connection settings exceed 64 KiB")
+	}
+	source := strings.TrimSpace(string(b))
+	if source == "" {
+		return "", errors.New("database connection settings are empty")
+	}
+	return source, nil
+}
+
+// ConfigureDatabase persists a backend choice and stores the entire PostgreSQL
+// URL in private credential storage. A fresh reference avoids changing the old
+// connection if saving the configuration fails.
+func ConfigureDatabase(path, driver, source string) error {
+	return configureDatabase(path, driver, source, false)
+}
+
+// ConfigureMigratedDatabase selects a backend after the operator has completed
+// an offline migration. Ordinary setup never bootstraps a replacement database
+// for an installation with existing control state.
+func ConfigureMigratedDatabase(path, driver, source string) error {
+	return configureDatabase(path, driver, source, true)
+}
+
+func configureDatabase(path, driver, source string, migrated bool) error {
+	if driver == "" {
+		driver = os.Getenv("CAMP_DATABASE_DRIVER")
+		if driver == "" && source != "" {
+			driver = "postgres"
+		}
+	}
+	cfg, err := config.Load(path, config.Overrides{DatabaseDriver: driver})
+	if err != nil {
+		return err
+	}
+	if driver == "" {
+		driver = cfg.Database.Driver
+	}
+	if driver != "sqlite" && driver != "postgres" {
+		return errors.New("database driver must be sqlite or postgres")
+	}
+	if !migrated {
+		if err := checkDatabaseSwitch(path, cfg.ControlPath, driver); err != nil {
+			return err
+		}
+	}
+	cfg.Database.Driver = driver
+	if driver == "sqlite" {
+		cfg.Database.CredentialsRef = ""
+		cfg.Database.URL = ""
+		return config.Save(path, cfg)
+	}
+	if source == "" {
+		source = cfg.Database.URL
+	}
+	if source == "" {
+		if cfg.Database.CredentialsRef == "" {
+			return errors.New("PostgreSQL requires CAMP_DATABASE_URL or --database-url-stdin")
+		}
+		if _, err := (credstore.Store{Dir: credstore.DefaultDir()}).Load(cfg.Database.CredentialsRef); err != nil {
+			return errors.New("cannot read private database credentials")
+		}
+		return config.Save(path, cfg)
+	}
+	u, err := url.Parse(source)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return errors.New("database connection must be a postgres:// or postgresql:// URL")
+	}
+	store := credstore.Store{Dir: credstore.DefaultDir()}
+	if cfg.Database.CredentialsRef != "" {
+		if existing, err := store.Load(cfg.Database.CredentialsRef); err == nil && existing == source {
+			cfg.Database.URL = ""
+			return config.Save(path, cfg)
+		}
+	}
+	var nonce [12]byte
+	if _, err = rand.Read(nonce[:]); err != nil {
+		return err
+	}
+	ref := "database-" + hex.EncodeToString(nonce[:])
+	if err = store.Save(ref, source); err != nil {
+		return err
+	}
+	cfg.Database.CredentialsRef = ref
+	cfg.Database.URL = ""
+	if err = config.Save(path, cfg); err != nil {
+		_ = os.Remove(filepath.Join(store.Dir, ref+".json"))
+		return err
+	}
+	return nil
+}
+
+// checkDatabaseSwitch prevents setup from bootstrapping a replacement for
+// existing control state before an offline migration has completed.
+func checkDatabaseSwitch(path, controlPath, driver string) error {
+	previous, err := savedDatabaseDriver(path)
+	if err != nil || previous == driver {
+		return err
+	}
+	initialized := previous == "postgres"
+	if previous == "sqlite" {
+		info, err := os.Stat(controlPath)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		initialized = err == nil && info.Size() > 0
+	}
+	if initialized {
+		return errors.New("existing control database must be migrated first; after offline migration use camp setup database --migrated --driver " + driver)
+	}
+	return nil
+}
+
+// Read the saved choice without environment overrides: a migration's temporary
+// CAMP_DATABASE_DRIVER must not hide the installation's current backend.
+func savedDatabaseDriver(path string) (string, error) {
+	body, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "sqlite", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var saved struct {
+		Database config.Database `json:"database"`
+	}
+	if err = json.Unmarshal(body, &saved); err != nil {
+		return "", err
+	}
+	if saved.Database.Driver == "" {
+		return "sqlite", nil
+	}
+	return saved.Database.Driver, nil
+}

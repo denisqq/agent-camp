@@ -267,3 +267,23 @@ not an atomic snapshot across spaces: additions before an already-passed boundar
 may require a fresh traversal to discover. Closed-only registry windows advance
 with an empty visible page and a protected cursor. Complete pages do not imply
 anything about inaccessible spaces.
+
+## Search storage
+
+Control state and the rebuildable search projection use either SQLite or
+PostgreSQL, selected at installation. Documents, immutable revisions, and the
+conditional HEAD acceptance point remain in file/S3 object storage.
+
+`search` matches a phrase of words using SQLite FTS5 or PostgreSQL full-text
+search (`simple` configuration with a GIN index). PostgreSQL's configuration
+preserves short words and does not apply language-specific stemming. Tokenization,
+ranking, and snippets can differ between backends; identical ranking is not part
+of the API contract. `grep` remains a case-sensitive literal substring search,
+including punctuation and newlines. Neither mode is semantic/vector search.
+
+Projection changes and their watermark publish atomically. Each query reads its
+rows and watermark from one database snapshot; an outdated continuation watermark
+still produces a conflict. A failed sync preserves the previous completed index,
+whose watermark allows the engine to report staleness rather than completeness
+at a newer workspace snapshot. Existing authorization filtering applies equally
+to both backends.
