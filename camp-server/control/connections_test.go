@@ -59,8 +59,8 @@ func TestConnectionStoreContract(t *testing.T) {
 				t.Fatal("invitation used twice")
 			}
 			principal := camp.Principal{Subject: reserved.Agent.ID, AgentID: reserved.Agent.ID, TokenHash: reserved.CredentialHash, ParentHash: issuer.TokenHash, Role: "writer", Spaces: []string{"workspace"}, Scopes: []string{"read", "write", "propose"}, Expires: time.Now().Add(time.Hour)}
-			must(s.FinalizeClaim(ctx, reserved, principal))
-			must(s.FinalizeClaim(ctx, reserved, principal))
+			must(s.FinalizeClaim(ctx, reserved, principal, nil))
+			must(s.FinalizeClaim(ctx, reserved, principal, nil))
 			completed, err := s.Claim(ctx, claim.ID)
 			must(err)
 			if !completed.Completed {
@@ -72,7 +72,7 @@ func TestConnectionStoreContract(t *testing.T) {
 				t.Fatal(a)
 			}
 			must(s.RevokeInvitation(ctx, invite.ID))
-			if err = s.FinalizeClaim(ctx, reserved, principal); err == nil {
+			if err = s.FinalizeClaim(ctx, reserved, principal, nil); err == nil {
 				t.Fatal("revoked invite replayed")
 			}
 		})
@@ -80,7 +80,7 @@ func TestConnectionStoreContract(t *testing.T) {
 }
 
 func TestConnectionFinalizeRejectsPrincipalCollisionAndRevocation(t *testing.T) {
-	for _, scenario := range []string{"collision", "issuer-revoked", "owner-disabled", "invite-expired"} {
+	for _, scenario := range []string{"collision", "issuer-revoked", "owner-disabled", "invite-expired", "issuer-scopes", "issuer-spaces"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			s, err := Open(filepath.Join(t.TempDir(), "control.sqlite"))
@@ -105,6 +105,16 @@ func TestConnectionFinalizeRejectsPrincipalCollisionAndRevocation(t *testing.T) 
 			case "issuer-revoked":
 				issuer.Revoked = true
 				s.SavePrincipal(ctx, issuer)
+			case "issuer-scopes":
+				issuer.Scopes = []string{"read"}
+				if err = s.SavePrincipal(ctx, issuer); err != nil {
+					t.Fatal(err)
+				}
+			case "issuer-spaces":
+				issuer.Spaces = []string{"other"}
+				if err = s.SavePrincipal(ctx, issuer); err != nil {
+					t.Fatal(err)
+				}
 			case "owner-disabled":
 				owner.Disabled = true
 				s.SaveUser(ctx, owner)
@@ -115,7 +125,7 @@ func TestConnectionFinalizeRejectsPrincipalCollisionAndRevocation(t *testing.T) 
 				}
 			}
 			p := camp.Principal{TokenHash: c.CredentialHash, Subject: c.Agent.ID, AgentID: c.Agent.ID, ParentHash: issuer.TokenHash, Expires: time.Now().Add(time.Hour)}
-			if err = s.FinalizeClaim(ctx, c, p); err == nil {
+			if err = s.FinalizeClaim(ctx, c, p, nil); err == nil {
 				t.Fatal("activated unauthorized credential")
 			}
 			a, err := s.Agent(ctx, c.Agent.ID)

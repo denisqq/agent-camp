@@ -1,6 +1,6 @@
 # Unified Camp connection and device invitations
 
-Status: design approved by the user; implementation in progress.
+Status: design approved and implemented; verification and review recorded in the plan.
 
 ## Intent and selected approach
 
@@ -180,7 +180,8 @@ Exact same claim retries resume; changed fields fail. This path must not use
 display-name matching as an idempotency key. Insert principals only if their hash
 is absent; a proposed credential must never overwrite an existing principal or
 attach another agent to it, even on a malicious hash-collision attempt. Grant workspace access through
-the existing CAS Commit path. Only after that succeeds, finalize the principal,
+the existing CAS Commit path, using a stable claim operation/fingerprint so even
+concurrent or pending retries cannot restore an independently removed grant. Only after that succeeds, finalize the principal,
 agent activation, completed claim receipt and consumed invitation (when present)
 in one control transaction. Finalization rechecks the applicable admission policy,
 invitation state/expiry, current issuer authority and owner status; pending/revoked/expired claims never activate a credential. Concurrent

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/config"
 	"github.com/denisqq/agent-camp/internal/credstore"
@@ -40,6 +41,10 @@ func (f *fakeRegisterer) Register(ctx context.Context, server, name, clientLabel
 	return Registration{UserID: user, AgentID: agent, Token: "token-" + agent, Workspace: "workspace"}, nil
 }
 
+func (f *fakeRegisterer) Provision(ctx context.Context, server, token string, req connection.Request) (connection.Result, error) {
+	r, err := f.Register(ctx, server, req.Name, req.Client, token)
+	return connection.Result{UserID: r.UserID, AgentID: r.AgentID, Workspace: r.Workspace}, err
+}
 func (*fakeRegisterer) Verify(context.Context, string, string) error { return nil }
 
 type fakeInstaller struct {
@@ -137,8 +142,8 @@ func TestSetupResumesAfterClientConfigFailure(t *testing.T) {
 			calls++
 		}
 	}
-	if calls != 1 {
-		t.Fatalf("completed client reinstalled: %v", installer.calls)
+	if calls != 2 {
+		t.Fatalf("selected client was not reconciled: %v", installer.calls)
 	}
 }
 
@@ -232,6 +237,7 @@ func TestSetupServerSwitchResetsIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Different ports may host independent servers: register separately.
+	opts.Local = false
 	opts.Server = "http://127.0.0.1:9090"
 	same, err := Run(context.Background(), opts)
 	if err != nil {
@@ -255,6 +261,10 @@ func (*tokenRecorder) Verify(context.Context, string, string) error { return nil
 
 type tokenRecorder struct{ tokens []string }
 
+func (r *tokenRecorder) Provision(ctx context.Context, server, token string, req connection.Request) (connection.Result, error) {
+	reg, err := r.Register(ctx, server, req.Name, req.Client, token)
+	return connection.Result{UserID: reg.UserID, AgentID: reg.AgentID, Workspace: reg.Workspace}, err
+}
 func (r *tokenRecorder) Register(_ context.Context, server, name, label, token string) (Registration, error) {
 	r.tokens = append(r.tokens, token)
 	return Registration{UserID: "u", AgentID: "a", Token: "credential", Workspace: "project"}, nil
@@ -319,7 +329,14 @@ func TestExplicitRegistrationReplacesRevokedSetupCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.revoked = "token-" + first.AgentID
+	saved, e := connection.Resolve(opts.Server, "", "", false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r.revoked, e = (credstore.Store{Dir: credstore.DefaultDir()}).Load(saved.CredentialRef)
+	if e != nil {
+		t.Fatal(e)
+	}
 	if _, err := Run(context.Background(), opts); err == nil {
 		t.Fatal("revoked credential accepted")
 	}
@@ -330,6 +347,7 @@ func TestExplicitRegistrationReplacesRevokedSetupCredential(t *testing.T) {
 	if err := (profiles.Store{Dir: profiles.DefaultDir()}).Save(profiles.Profile{Name: "recovered", ServerURL: opts.Server, UserID: first.UserID, AgentID: "replacement", CredentialRef: "recovered"}); err != nil {
 		t.Fatal(err)
 	}
+	opts.Profile = "recovered"
 	result, err := Run(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)

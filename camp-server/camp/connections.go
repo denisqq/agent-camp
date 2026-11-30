@@ -58,5 +58,5 @@ type ConnectionStore interface {
 	RevokeInvitation(context.Context, string) error
 	Claim(context.Context, string) (ConnectionClaim, error)
 	ReserveClaim(context.Context, ConnectionClaim) (ConnectionClaim, error)
-	FinalizeClaim(context.Context, ConnectionClaim, Principal) error
+	FinalizeClaim(context.Context, ConnectionClaim, Principal, func() error) error
 }

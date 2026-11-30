@@ -3,8 +3,14 @@ package campcli
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/denisqq/agent-camp/installer/profiles"
+	"github.com/denisqq/agent-camp/internal/credstore"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -99,6 +105,16 @@ func TestConnectMultipleInstallsAndDeduplicates(t *testing.T) {
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("GEMINI_CLI_HOME", "")
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) }))
+	defer server.Close()
+	if err := (credstore.Store{Dir: filepath.Join(home, "private/credentials")}).Save("remote-token", "credential"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (profiles.Store{Dir: filepath.Join(home, "private/profiles")}).Save(profiles.Profile{Name: "remote", ServerURL: server.URL, CredentialRef: "remote-token"}); err != nil {
+		t.Fatal(err)
+	}
+
 	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
@@ -252,3 +268,70 @@ func TestConnectMultiplePreservesProjectFallbackInstructions(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectNewDeviceWithInvitation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/identity" {
+			w.Write([]byte(`{}`))
+			return
+		}
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if req["invitation"] != "invite.code" {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"invitation_required"}`))
+			return
+		}
+		calls.Add(1)
+		w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+	}))
+	defer server.Close()
+	for i := 0; i < 2; i++ {
+		root := NewRoot()
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		args := []string{"connect", "codex", "claude-code", "--server", server.URL, "--profile", "work"}
+		if i == 0 {
+			args = append(args, "--invite-stdin")
+			root.SetIn(strings.NewReader("invite.code\n"))
+		}
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatal("repeated identity provisioning", calls.Load())
+	}
+	for _, rel := range []string{".codex/config.toml", ".claude.json"} {
+		if _, err := os.Stat(filepath.Join(home, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := (profiles.Store{Dir: filepath.Join(home, "private/profiles")}).Load("work")
+	if err != nil || p.AgentID != "device" || p.ServerURL != server.URL {
+		t.Fatal(p, err)
+	}
+}
+func TestConnectPreviewRejectsInvitationBeforeReading(t *testing.T) {
+	root := NewRoot()
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	root.SetIn(panicReader{})
+	root.SetArgs([]string{"connect", "codex", "--print", "--invite-stdin"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("preview accepted invitation")
+	}
+}
+
+type panicReader struct{}
+
+func (panicReader) Read([]byte) (int, error) { panic("stdin must not be read") }

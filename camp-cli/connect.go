@@ -1,79 +1,67 @@
 package campcli
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/denisqq/agent-camp/camp-cli/clients"
-	"github.com/denisqq/agent-camp/camp-cli/guide"
+
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/spf13/cobra"
 )
 
-// connectCmd installs client-wide integration by default; --project limits its scope.
+// connectCmd establishes a profile and installs user-wide integration by default.
 func connectCmd() *cobra.Command {
-	var url, profileName, name string
-	var printOnly, project bool
+	var options connectOptions
+	var legacyURL string
 	cmd := &cobra.Command{
 		Use:       "connect <" + strings.Join(clients.ClientKeys(), "|") + "|generic> [client...]",
-		ValidArgs: append(clients.ClientKeys(), "generic"),
-		Short:     "Connect one or more agent clients to Camp",
-		Args:      cobra.MinimumNArgs(1),
+		ValidArgs: append(clients.ClientKeys(), "generic"), Short: "Connect this device and its agent clients to Camp", Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return connectMultiple(cmd.OutOrStdout(), args, url, profileName, name, printOnly, project)
+			if cmd.Flags().Changed("url") {
+				if cmd.Flags().Changed("server") && options.Server != legacyURL {
+					return fmt.Errorf("--server and --url disagree")
+				}
+				options.Server = legacyURL
+			}
+			return connectConfigured(cmd, args, options)
 		},
 	}
-	cmd.Flags().StringVar(&url, "url", env("CAMP_MCP_URL", "http://127.0.0.1:8090"), "camp server URL")
-	cmd.Flags().StringVar(&profileName, "profile", "local", "private profile name")
-	cmd.Flags().StringVar(&name, "name", "agent-camp", "server name in client configs")
-	cmd.Flags().BoolVar(&printOnly, "print", false, "preview Camp-owned changes without writing or exposing existing settings")
-	cmd.Flags().BoolVar(&project, "project", false, "limit integration and startup instructions to the current directory")
+	cmd.Flags().StringVar(&options.Server, "server", env("CAMP_MCP_URL", ""), "existing Camp server URL")
+	cmd.Flags().StringVar(&legacyURL, "url", "", "deprecated alias for --server")
+	_ = cmd.Flags().MarkDeprecated("url", "use --server")
+	cmd.Flags().StringVar(&options.Profile, "profile", "", "saved profile (default: local, or derived from server)")
+	cmd.Flags().StringVar(&options.Name, "name", "agent-camp", "server name in client configs")
+	cmd.Flags().StringVar(&options.AgentName, "agent-name", "", "device agent display name (default: hostname)")
+	cmd.Flags().BoolVar(&options.PrintOnly, "print", false, "preview without network, credentials, or writes")
+	cmd.Flags().BoolVar(&options.Project, "project", false, "limit harness integration to the current directory")
+	cmd.Flags().BoolVar(&options.InviteStdin, "invite-stdin", false, "read a private invitation code from stdin")
+	cmd.Flags().BoolVar(&options.ResetPending, "reset-pending", false, "discard a previous incomplete connection attempt before retrying")
 	return cmd
 }
 
-// Preflight every requested harness before applying any edits. Installations
-// revalidate their files immediately before writing; filesystem failures may
-// still leave completed harnesses installed and are reported with that context.
+// connectMultiple is the shared install-only adapter used by legacy callers.
 func connectMultiple(out io.Writer, args []string, url, profileName, name string, printOnly, project bool) error {
 	keys, err := parseConnectClients(args)
 	if err != nil {
 		return err
 	}
-	if len(keys) == 1 {
-		return connectWithScope(out, keys[0], url, profileName, name, printOnly, project)
+	launcher, err := absoluteLauncher()
+	if err != nil {
+		return err
 	}
-	type clientPreview struct {
-		Client  string          `json:"client"`
-		Preview json.RawMessage `json:"preview"`
-	}
-	previews := make([]clientPreview, 0, len(keys))
-	for _, key := range keys {
-		var preview bytes.Buffer
-		if err := connectWithScope(&preview, key, url, profileName, name, true, project); err != nil {
-			return fmt.Errorf("%s preflight: %w", key, err)
+	p := profiles.Profile{Name: profileName, ServerURL: url, Launcher: launcher, CredentialRef: "profile-" + profileName}
+	scope := clients.Scope{Project: project}
+	if project {
+		scope.Root, err = os.Getwd()
+		if err != nil {
+			return err
 		}
-		previews = append(previews, clientPreview{key, json.RawMessage(preview.Bytes())})
 	}
-	if printOnly {
-		encoder := json.NewEncoder(out)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(struct {
-			Clients []clientPreview `json:"clients"`
-		}{previews})
-	}
-	completed := []string{}
-	for _, key := range keys {
-		fmt.Fprintf(out, "Connecting %s\n", key)
-		if err := connectWithScope(out, key, url, profileName, name, false, project); err != nil {
-			return fmt.Errorf("%s installation failed (completed clients: %v): %w", key, completed, err)
-		}
-		completed = append(completed, key)
-	}
-	return nil
+	_, err = installConnections(out, keys, p, scope, name, printOnly)
+	return err
 }
 
 // parseConnectClients validates and deduplicates names while preserving order.
@@ -104,50 +92,6 @@ func parseConnectClients(args []string) ([]string, error) {
 func connectRun(clientKey, url, profileName, name string, printOnly bool) error {
 	return connectWithScope(os.Stdout, clientKey, url, profileName, name, printOnly, false)
 }
-func connectWithScope(out io.Writer, clientKey, url, profileName, name string, printOnly, project bool) error {
-	launcher, err := absoluteLauncher()
-	if err != nil {
-		return err
-	}
-	if name == "" {
-		name = "agent-camp"
-	}
-	profile := profiles.Profile{Name: profileName, ServerURL: url, CredentialRef: "profile-" + profileName, Launcher: launcher}
-	if clientKey == "generic" {
-		if err := profile.Validate(); err != nil {
-			return err
-		}
-		return json.NewEncoder(out).Encode(map[string]any{"mcpServers": map[string]any{name: map[string]any{"type": "stdio", "command": launcher, "args": []string{"bridge", "--profile", profile.Name}}}, "bootstrap_mode": "manual", "instructions": guide.Bootstrap})
-	}
-	scope := clients.Scope{Project: project}
-	if project {
-		scope.Root, err = os.Getwd()
-		if err != nil {
-			return err
-		}
-	}
-	client := clients.Client{Key: clientKey}
-	if printOnly {
-		files, result, err := clients.Preview(client, scope, profile, name)
-		if err != nil {
-			return err
-		}
-		encoder := json.NewEncoder(out)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(struct {
-			Files  []clients.FileEdit    `json:"files"`
-			Result clients.InstallResult `json:"result"`
-		}{files, result})
-	}
-	result, err := clients.Install(client, scope, profile, name)
-	if err != nil {
-		return err
-	}
-	for _, file := range result.Files {
-		fmt.Fprintf(out, "updated %s\n", file)
-	}
-	fmt.Fprintln(out, result.Detail)
-	fmt.Fprintf(out, "Bootstrap: %s. State: %s — verify tools after the client reloads and connects.\n", result.BootstrapMode, result.State)
-	fmt.Fprintf(out, "Credentials remain in private profile storage (%s).\n", profile.CredentialRef)
-	return nil
+func connectWithScope(out io.Writer, key, url, profile, name string, printOnly, project bool) error {
+	return connectMultiple(out, []string{key}, url, profile, name, printOnly, project)
 }

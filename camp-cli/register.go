@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/installer/setup"
 	"github.com/denisqq/agent-camp/internal/credstore"
@@ -63,6 +64,10 @@ func (httpRegisterer) Register(ctx context.Context, server, name, clientLabel, e
 		return setup.Registration{}, err
 	}
 	return setup.Registration{UserID: reg.UserID, AgentID: reg.AgentID, Token: reg.Token, Workspace: reg.Workspace}, nil
+}
+
+func (httpRegisterer) Provision(ctx context.Context, server, token string, request connection.Request) (connection.Result, error) {
+	return (connection.HTTP{}).Provision(ctx, server, token, request)
 }
 
 func (httpRegisterer) Verify(ctx context.Context, server, token string) error {
@@ -144,11 +149,8 @@ func registerRun(ctx context.Context, server, name, clientLabel, profileName, to
 		return err
 	}
 	ref := "agent-" + registration.AgentID
-	if err := creds.Save(ref, registration.Token); err != nil {
-		return err
-	}
 	profile := profiles.Profile{Name: profileName, ServerURL: server, UserID: registration.UserID, AgentID: registration.AgentID, CredentialRef: ref, Launcher: launcher, Workspace: registration.Workspace}
-	if err := profileStore.Save(profile); err != nil {
+	if err := connection.PersistRegistration("", profile, registration.Token); err != nil {
 		return err
 	}
 	fmt.Printf("Registered agent %s (user %s) on %s.\nSaved private profile %q with workspace %q.\nConnect clients with: camp connect <client> --profile %s\n",

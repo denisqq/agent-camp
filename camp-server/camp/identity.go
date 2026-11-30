@@ -28,6 +28,8 @@ type Agent struct {
 	// Status is "active" or "revoked". Revoked agents keep their authored
 	// documents and attribution.
 	Status string `json:"status"`
+	// ConnectionClaimID prevents legacy registration from adopting a claim-owned pending agent.
+	ConnectionClaimID string `json:"connection_claim_id,omitempty"`
 }
 
 // UserContext is an established internal user, resolved by an

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
@@ -138,8 +139,13 @@ func (t connectionTx) authority(ctx context.Context, c camp.ConnectionClaim) err
 	if c.IssuerHash != "" {
 		auth := camp.Auth{Principals: t, Identities: t}
 		p, err := auth.Current(ctx, camp.Principal{TokenHash: c.IssuerHash})
-		if err != nil || p.Role != "admin" {
+		if err != nil || p.Role != "admin" || !(slices.Contains(p.Spaces, "*") || slices.Contains(p.Spaces, c.Workspace)) {
 			return camp.ErrDenied
+		}
+		for _, scope := range []string{"read", "write", "propose"} {
+			if !slices.Contains(p.Scopes, "*") && !slices.Contains(p.Scopes, scope) {
+				return camp.ErrDenied
+			}
 		}
 	}
 	return nil
@@ -218,7 +224,7 @@ func (s *Store) ReserveClaim(ctx context.Context, c camp.ConnectionClaim) (camp.
 	}
 	return c, nil
 }
-func (s *Store) FinalizeClaim(ctx context.Context, c camp.ConnectionClaim, p camp.Principal) error {
+func (s *Store) FinalizeClaim(ctx context.Context, c camp.ConnectionClaim, p camp.Principal, checkAdmission func() error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -244,6 +250,20 @@ func (s *Store) FinalizeClaim(ctx context.Context, c camp.ConnectionClaim, p cam
 		auth := camp.Auth{Principals: ct, Identities: ct}
 		_, err = auth.Current(ctx, camp.Principal{TokenHash: c.CredentialHash})
 		return err
+	}
+	if checkAdmission != nil {
+		if err = checkAdmission(); err != nil {
+			return err
+		}
+	}
+	if c.IssuerHash != "" {
+		issuer, e := ct.Principal(ctx, c.IssuerHash)
+		if e != nil {
+			return e
+		}
+		if p.Expires.After(issuer.Expires) {
+			p.Expires = issuer.Expires
+		}
 	}
 	if !time.Now().Before(c.Expires) || (c.InvitationID != "" && !time.Now().Before(inv.Expires)) {
 		return camp.ErrDenied

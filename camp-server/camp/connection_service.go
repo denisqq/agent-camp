@@ -127,11 +127,10 @@ func (s *ConnectionService) Connect(ctx context.Context, caller *Principal, req 
 		c.InvitationID = inv.ID
 		c.IssuerHash = inv.IssuerHash
 		c.Workspace = inv.Workspace
-		p, err := s.administrator(ctx, Principal{TokenHash: inv.IssuerHash}, inv.Workspace)
+		_, err = s.administrator(ctx, Principal{TokenHash: inv.IssuerHash}, inv.Workspace)
 		if err != nil {
 			return ConnectionResult{}, err
 		}
-		_ = p
 		u, err := s.Registrations.Identities.User(ctx, inv.OwnerID)
 		if err != nil || u.Disabled {
 			return ConnectionResult{}, ErrDenied
@@ -165,7 +164,7 @@ func (s *ConnectionService) Connect(ctx context.Context, caller *Principal, req 
 		return ConnectionResult{}, ErrDenied
 	}
 	if loadErr != nil {
-		c.Agent = Agent{ID: "agent-" + ID(), OwnerUserID: c.User.ID, DisplayName: req.Name, Client: req.Client, CreatedAt: now, Status: AgentPending}
+		c.Agent = Agent{ID: "agent-" + ID(), OwnerUserID: c.User.ID, DisplayName: req.Name, Client: req.Client, CreatedAt: now, Status: AgentPending, ConnectionClaimID: c.ID}
 	}
 	c, err = s.Claims.ReserveClaim(ctx, c)
 	if err != nil {
@@ -185,11 +184,16 @@ func (s *ConnectionService) Connect(ctx context.Context, caller *Principal, req 
 	if !c.Completed {
 		registration := *s.Registrations
 		registration.Policy.StarterWorkspace = c.Workspace
-		if err = registration.grantWorkspace(ctx, c.Agent.ID); err != nil {
+		if err = registration.grantWorkspaceReceipt(ctx, c.Agent.ID, digest("connection-grant/"+c.ID), c.Fingerprint); err != nil {
 			return ConnectionResult{}, err
 		}
 	}
-	if err = s.Claims.FinalizeClaim(ctx, c, principal); err != nil {
+	if err = s.Claims.FinalizeClaim(ctx, c, principal, func() error {
+		if c.Mode == "open" && s.Registrations.Policy.Mode != "open" {
+			return ErrInvitationRequired
+		}
+		return nil
+	}); err != nil {
 		return ConnectionResult{}, err
 	}
 	return c.Result(), nil

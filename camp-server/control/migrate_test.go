@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,8 +98,63 @@ func TestImportSQLitePreservesConnectionClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer src.Close()
-	inv := camp.Invitation{ID: "invite", SecretHash: "hash", Expires: time.Now().Add(time.Hour)}
-	if err = src.CreateInvitation(ctx, inv); err != nil {
+	owner := camp.User{ID: camp.OwnerUserID}
+	if err = src.CreateUser(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	issuer := camp.Principal{TokenHash: strings.Repeat("a", 64), Role: "admin", Spaces: []string{"*"}, Scopes: []string{"*"}, Expires: time.Now().Add(time.Hour)}
+	if err = src.SavePrincipal(ctx, issuer); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"pending", "completed"} {
+		inv := camp.Invitation{ID: id, OwnerID: owner.ID, IssuerHash: issuer.TokenHash, Workspace: "workspace", SecretHash: "hash", Expires: time.Now().Add(time.Hour)}
+		if err = src.CreateInvitation(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
+		claim := camp.ConnectionClaim{ID: id, Fingerprint: id, CredentialHash: strings.Repeat(id[:1], 64), Mode: "invitation", InvitationID: inv.ID, IssuerHash: issuer.TokenHash, Workspace: inv.Workspace, User: owner, Agent: camp.Agent{ID: id, OwnerUserID: owner.ID, Status: camp.AgentPending}, Expires: inv.Expires}
+		claim, err = src.ReserveClaim(ctx, claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == "completed" {
+			p := camp.Principal{Subject: id, AgentID: id, TokenHash: claim.CredentialHash, ParentHash: issuer.TokenHash, Expires: issuer.Expires}
+			if err = src.FinalizeClaim(ctx, claim, p, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dst, err := OpenPostgres(ctx, testdb.Postgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if err = dst.ImportSQLite(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"pending", "completed"} {
+		got, err := dst.Claim(ctx, id)
+		if err != nil || got.Fingerprint != id || got.Completed != (id == "completed") {
+			t.Fatal(got, err)
+		}
+		inv, err := dst.Invitation(ctx, id)
+		if err != nil || inv.SecretHash != "hash" {
+			t.Fatal(inv, err)
+		}
+	}
+}
+
+func TestImportSQLiteWithoutConnectionSchema(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legacy.sqlite")
+	src, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if _, err = src.db.ExecContext(ctx, "DROP TABLE connection_claims; DROP TABLE invitations;"); err != nil {
+		t.Fatal(err)
+	}
+	if err = src.CreateUser(ctx, camp.User{ID: "legacy"}); err != nil {
 		t.Fatal(err)
 	}
 	dst, err := OpenPostgres(ctx, testdb.Postgres(t))
@@ -109,8 +165,10 @@ func TestImportSQLitePreservesConnectionClaims(t *testing.T) {
 	if err = dst.ImportSQLite(ctx, path); err != nil {
 		t.Fatal(err)
 	}
-	got, err := dst.Invitation(ctx, inv.ID)
-	if err != nil || got.SecretHash != inv.SecretHash {
-		t.Fatal(got, err)
+	if _, err = dst.User(ctx, "legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = dst.Claim(ctx, "missing"); err != camp.ErrNotFound {
+		t.Fatal(err)
 	}
 }
