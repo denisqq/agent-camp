@@ -96,3 +96,4 @@
 - Design builder review resolved retry-safety scope (all new connections) and open/closed admission precedence.
 
 - Task 1: complete. Control contract tests failed before implementation; SQLite and PostgreSQL control suites passed with race detector. Disposable PostgreSQL listens on 127.0.0.1:32770.
+- Task 2: complete. Admission service and HTTP contracts passed on SQLite/PostgreSQL with race detector, including legacy registration. Added interrupted-grant recovery and completed replay without ACL restoration.
