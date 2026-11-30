@@ -17,6 +17,7 @@ import (
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
 	"github.com/denisqq/agent-camp/camp-server/runtime"
+	"github.com/denisqq/agent-camp/installer/setup"
 	"github.com/denisqq/agent-camp/internal/buildinfo"
 	"github.com/denisqq/agent-camp/internal/config"
 	"github.com/denisqq/agent-camp/internal/credstore"
@@ -38,7 +39,7 @@ func NewRoot() *cobra.Command {
 	root.AddCommand(
 		serveCmd(), mcpCmd(), initCmd(), initAndServeCmd(),
 		tokenCmd(), indexCmd(), backupCmd(), restoreCmd(),
-		setupCmd(),
+		setupCmd(), migrateControlCmd(),
 	)
 	return root
 }
@@ -256,12 +257,23 @@ func restoreCmd() *cobra.Command {
 // setupCmd is the server-only setup: configuration, control state, the
 // starter workspace, and a privately stored administrator credential.
 func setupCmd() *cobra.Command {
+	var database string
+	var databaseStdin bool
 	var open bool
 	c := &cobra.Command{
 		Use:   "setup",
 		Short: "Prepare a server instance (config, admin credential, starter workspace)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := configPath()
+			if database != "" || databaseStdin || os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
+				source, err := setup.DatabaseSource(cmd.InOrStdin(), databaseStdin)
+				if err != nil {
+					return err
+				}
+				if err = setup.ConfigureDatabase(path, database, source); err != nil {
+					return err
+				}
+			}
 			cfg, err := config.Load(path, config.Overrides{})
 			if err != nil {
 				return err
@@ -293,6 +305,8 @@ func setupCmd() *cobra.Command {
 			return nil
 		},
 	}
+	c.Flags().StringVar(&database, "database", "", "control/search database: sqlite or postgres")
+	c.Flags().BoolVar(&databaseStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
 	c.Flags().BoolVar(&open, "open-registration", false, "allow self-registration on this server (explicit owner choice)")
 	return c
 }

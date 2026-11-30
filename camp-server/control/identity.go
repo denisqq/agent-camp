@@ -1,4 +1,4 @@
-// Users and agents in control SQLite. Additive schema on top of the
+// Users and agents in the control database. Additive schema on top of the
 // existing principals/sessions/executions tables: legacy rows and subjects
 // (including brain-curator grants) are untouched.
 package control
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
+	"github.com/doug-martin/goqu/v9"
 )
 
 const identitySchema = `
@@ -30,7 +31,7 @@ CREATE INDEX IF NOT EXISTS agents_by_owner ON agents(owner_user_id);`
 
 func (s *Store) User(ctx context.Context, id string) (camp.User, error) {
 	var raw string
-	if err := s.db.QueryRowContext(ctx, "SELECT record FROM users WHERE id=?", id).Scan(&raw); err != nil {
+	if err := s.db.Row(ctx, s.db.From("users").Select("record").Where(goqu.C("id").Eq(id))).Scan(&raw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return camp.User{}, camp.ErrNotFound
 		}
@@ -55,14 +56,11 @@ func (s *Store) CreateUser(ctx context.Context, u camp.User) error {
 			return err
 		}
 	}
-	res, err := s.db.ExecContext(ctx, "INSERT INTO users(id, record, created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING", u.ID, raw, u.CreatedAt.UTC().Format(time.RFC3339))
+	res, err := s.db.Exec(ctx, s.db.Insert("users").Rows(goqu.Record{"id": u.ID, "record": string(raw), "created_at": u.CreatedAt.UTC().Format(time.RFC3339)}).OnConflict(goqu.DoNothing()))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return camp.ErrConflict
-	}
-	return nil
+	return affected(res, camp.ErrConflict)
 }
 
 func (s *Store) SaveUser(ctx context.Context, u camp.User) error {
@@ -70,19 +68,16 @@ func (s *Store) SaveUser(ctx context.Context, u camp.User) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE users SET record=? WHERE id=?", raw, u.ID)
+	res, err := s.db.Exec(ctx, s.db.Update("users").Set(goqu.Record{"record": string(raw)}).Where(goqu.C("id").Eq(u.ID)))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return camp.ErrNotFound
-	}
-	return nil
+	return affected(res, camp.ErrNotFound)
 }
 
 func (s *Store) Agent(ctx context.Context, id string) (camp.Agent, error) {
 	var raw string
-	if err := s.db.QueryRowContext(ctx, "SELECT record FROM agents WHERE id=?", id).Scan(&raw); err != nil {
+	if err := s.db.Row(ctx, s.db.From("agents").Select("record").Where(goqu.C("id").Eq(id))).Scan(&raw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return camp.Agent{}, camp.ErrNotFound
 		}
@@ -115,14 +110,11 @@ func (s *Store) CreateAgent(ctx context.Context, a camp.Agent) error {
 	if _, err := s.User(ctx, a.OwnerUserID); err != nil {
 		return camp.ErrInvalid
 	}
-	res, err := s.db.ExecContext(ctx, "INSERT INTO agents(id, owner_user_id, record, created_at, status) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING", a.ID, a.OwnerUserID, raw, a.CreatedAt.UTC().Format(time.RFC3339), a.Status)
+	res, err := s.db.Exec(ctx, s.db.Insert("agents").Rows(goqu.Record{"id": a.ID, "owner_user_id": a.OwnerUserID, "record": string(raw), "created_at": a.CreatedAt.UTC().Format(time.RFC3339), "status": a.Status}).OnConflict(goqu.DoNothing()))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return camp.ErrConflict
-	}
-	return nil
+	return affected(res, camp.ErrConflict)
 }
 
 func (s *Store) SaveAgent(ctx context.Context, a camp.Agent) error {
@@ -137,18 +129,15 @@ func (s *Store) SaveAgent(ctx context.Context, a camp.Agent) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE agents SET record=?, status=? WHERE id=?", raw, a.Status, a.ID)
+	res, err := s.db.Exec(ctx, s.db.Update("agents").Set(goqu.Record{"record": string(raw), "status": a.Status}).Where(goqu.C("id").Eq(a.ID)))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return camp.ErrNotFound
-	}
-	return nil
+	return affected(res, camp.ErrNotFound)
 }
 
 func (s *Store) AgentsByOwner(ctx context.Context, userID string) ([]camp.Agent, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT record FROM agents WHERE owner_user_id=? ORDER BY created_at, id", userID)
+	rows, err := s.db.Query(ctx, s.db.From("agents").Select("record").Where(goqu.C("owner_user_id").Eq(userID)).Order(goqu.C("created_at").Asc(), goqu.C("id").Asc()))
 	if err != nil {
 		return nil, err
 	}

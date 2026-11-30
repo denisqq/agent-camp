@@ -8,9 +8,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/denisqq/agent-camp/installer/profiles"
+	"github.com/denisqq/agent-camp/internal/config"
 	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
@@ -117,5 +119,33 @@ func TestRegisterNeverSendsProfileCredentialToDifferentServer(t *testing.T) {
 				t.Fatal("mismatched profile should fail before network request")
 			}
 		})
+	}
+}
+
+func TestSetupDatabaseCommandKeepsObjectStorageAndSecretsPrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "camp.json")
+	t.Setenv("CAMP_CONFIG", path)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	cfg := config.Defaults(t.TempDir())
+	cfg.Storage = config.Storage{Mode: "s3", Root: filepath.Join(t.TempDir(), "objects"), Endpoint: "https://s3.example", Bucket: "workspace"}
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	cmd := setupDatabaseCmd()
+	cmd.SetArgs([]string{"--driver", "postgres", "--database-url-stdin"})
+	cmd.SetIn(strings.NewReader("postgres://user:SECRET@localhost/camp\n"))
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.Load(path, config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Database.Driver != "postgres" || got.Storage.Bucket != "workspace" || got.Storage.Mode != "s3" {
+		t.Fatal("setup altered object storage or omitted database choice")
+	}
+	b, _ := os.ReadFile(path)
+	if strings.Contains(string(b), "SECRET") {
+		t.Fatal("secret in configuration")
 	}
 }

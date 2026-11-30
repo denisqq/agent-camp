@@ -17,10 +17,11 @@ func printConfig(cfg config.Config) error {
 		Path          string              `json:"path"`
 		Listen        string              `json:"listen"`
 		Storage       config.Storage      `json:"storage"`
+		Database      config.Database     `json:"database"`
 		ControlPath   string              `json:"control_path"`
 		IndexPath     string              `json:"index_path"`
 		Registration  config.Registration `json:"registration"`
-	}{cfg.SchemaVersion, cfg.Path, cfg.Listen, cfg.Storage, cfg.ControlPath, cfg.IndexPath, cfg.Registration}
+	}{cfg.SchemaVersion, cfg.Path, cfg.Listen, cfg.Storage, cfg.Database, cfg.ControlPath, cfg.IndexPath, cfg.Registration}
 	out.Storage.AccessKey, out.Storage.SecretKey = "", ""
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")

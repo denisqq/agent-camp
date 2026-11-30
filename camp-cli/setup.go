@@ -31,6 +31,8 @@ import (
 // clients. Flags make it fully noninteractive for agent-driven installs;
 // `setup storage` and `setup agents` revisit one section.
 func setupCmd() *cobra.Command {
+	var database string
+	var databaseStdin bool
 	c := &cobra.Command{
 		Use:   "setup",
 		Short: "Prepare Camp and connect agent clients",
@@ -50,6 +52,18 @@ func setupCmd() *cobra.Command {
 					return fmt.Errorf("unknown client %q (supported: %s)", c, supportedClientNames())
 				}
 			}
+			if database != "" || databaseStdin || os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
+				if serverAddr != "" {
+					return fmt.Errorf("--database configures a local server; omit --server")
+				}
+				source, err := setup.DatabaseSource(cmd.InOrStdin(), databaseStdin)
+				if err != nil {
+					return err
+				}
+				if err = setup.ConfigureDatabase(config.DiscoverPath(), database, source); err != nil {
+					return err
+				}
+			}
 			return setupRun(cmd.Context(), serverAddr, name, clientList, jsonOut, startService)
 		},
 	}
@@ -58,7 +72,9 @@ func setupCmd() *cobra.Command {
 	c.Flags().String("clients", "", "comma-separated clients to integrate ("+supportedClientNames()+")")
 	c.Flags().Bool("json", false, "machine-readable result")
 	c.Flags().Bool("service", true, "start the local camp-server after setup")
-	c.AddCommand(setupStorageCmd(), setupAgentsCmd())
+	c.Flags().StringVar(&database, "database", "", "control/search database: sqlite or postgres")
+	c.Flags().BoolVar(&databaseStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
+	c.AddCommand(setupStorageCmd(), setupAgentsCmd(), setupDatabaseCmd())
 	return c
 }
 
@@ -304,6 +320,11 @@ func setupAgentsCmd() *cobra.Command {
 					return fmt.Errorf("unknown client %q", c)
 				}
 			}
+			if os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
+				if err := setup.ConfigureDatabase(config.DiscoverPath(), os.Getenv("CAMP_DATABASE_DRIVER"), os.Getenv("CAMP_DATABASE_URL")); err != nil {
+					return err
+				}
+			}
 			return setupRun(cmd.Context(), "", "", clientList, false, false)
 		},
 	}
@@ -377,4 +398,29 @@ func downCommand(args []string) error {
 	}
 	fmt.Println("camp-server stopped; data preserved")
 	return nil
+}
+
+// setupDatabaseCmd selects control/search storage independently of object storage.
+func setupDatabaseCmd() *cobra.Command {
+	var driver string
+	var readStdin, migrated bool
+	c := &cobra.Command{Use: "database", Short: "Choose SQLite or PostgreSQL for control state and search", RunE: func(cmd *cobra.Command, args []string) error {
+		source, err := setup.DatabaseSource(cmd.InOrStdin(), readStdin)
+		if err != nil {
+			return err
+		}
+		configure := setup.ConfigureDatabase
+		if migrated {
+			configure = setup.ConfigureMigratedDatabase
+		}
+		if err = configure(config.DiscoverPath(), driver, source); err != nil {
+			return err
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), "Database configuration saved. For an existing installation, migrate control data before switching and restart Camp.")
+		return nil
+	}}
+	c.Flags().BoolVar(&migrated, "migrated", false, "confirm offline control-data migration has completed before switching an existing installation")
+	c.Flags().StringVar(&driver, "driver", "", "database driver: sqlite or postgres")
+	c.Flags().BoolVar(&readStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
+	return c
 }

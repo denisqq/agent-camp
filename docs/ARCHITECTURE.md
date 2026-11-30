@@ -58,7 +58,7 @@ work (writes go to the primary space only).
 ┌─────────────────────── camp (Go process) ────────────────────────┐
 │                                                                  │
 │  ┌────────────┐   ┌──────────────┐   ┌───────────────────────┐   │
-│  │ api        │──▶│ camp core    │──▶│ control (SQLite)      │   │
+│  │ api        │──▶│ camp core    │──▶│ control (SQL)         │   │
 │  │ HTTP + MCP │   │ broker/store │   │ tokens, sessions,     │   │
 │  └────────────┘   │ sessions     │   │ run receipts          │   │
 │                   └──────┬───────┘   └───────────────────────┘   │
@@ -67,7 +67,7 @@ work (writes go to the primary space only).
 │          ▼               ▼                ▼                      │
 │  ┌──────────────┐ ┌─────────────┐ ┌──────────────┐ ┌──────────┐ │
 │  │ index        │ │ runner pool │ │ filestore /  │ │ backup / │ │
-│  │ (SQLite FTS, │ │ (Python     │ │ objectstore  │ │ restore  │ │
+│  │ (SQL search, │ │ (Python     │ │ objectstore  │ │ restore  │ │
 │  │ projection)  │ │  processes  │ │ (local dir   │ │ (tar)    │ │
 │  └──────────────┘ │  + Monty)   │ │ or S3)       │ └──────────┘ │
 │                   └─────────────┘ └──────────────┘              │
@@ -123,3 +123,22 @@ Writes use optimistic concurrency control, not a global lock:
 
 Read [MODEL.md](MODEL.md) for the logical document model and [AGENTS.md](../AGENTS.md)
 for the invariants behind these diagrams.
+
+## SQL backend choice
+
+SQLite remains the default for control state and the search projection.
+PostgreSQL is an additional installation choice for both. In PostgreSQL, the
+`camp_control` schema holds credentials, identities, sessions and receipts;
+`camp_index` holds the rebuildable search projection. Use a separate database
+per Camp installation. Sharing a database does not combine workspace backups
+with operational state: workspace exports still walk only object-storage roots.
+
+`camp-server/sqldb` owns connection pools, serialized schema initialization, and
+the prepared goqu DSL. The control store builds common queries through that DSL;
+SQLite and PostgreSQL search SQL is explicit. PostgreSQL uses generated
+`tsvector` values, a GIN index, and phrase queries with the `simple` dictionary.
+Index sync locks the space checkpoint before selecting the source HEAD and
+commits rows and watermark together. PostgreSQL query pages use repeatable read.
+
+The selected driver does not change the single-server deployment model, the
+Monty boundary, or object-store CAS acceptance. No ORM is involved.
