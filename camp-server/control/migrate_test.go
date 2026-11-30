@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/denisqq/agent-camp/camp-server/camp"
 	"github.com/denisqq/agent-camp/camp-server/testdb"
@@ -85,5 +86,31 @@ func TestImportSQLiteRollsBackPendingRun(t *testing.T) {
 	}
 	if _, err = dst.User(ctx, "owner"); err != camp.ErrNotFound {
 		t.Fatal("partial import survived", err)
+	}
+}
+
+func TestImportSQLitePreservesConnectionClaims(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "control.sqlite")
+	src, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	inv := camp.Invitation{ID: "invite", SecretHash: "hash", Expires: time.Now().Add(time.Hour)}
+	if err = src.CreateInvitation(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := OpenPostgres(ctx, testdb.Postgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if err = dst.ImportSQLite(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.Invitation(ctx, inv.ID)
+	if err != nil || got.SecretHash != inv.SecretHash {
+		t.Fatal(got, err)
 	}
 }

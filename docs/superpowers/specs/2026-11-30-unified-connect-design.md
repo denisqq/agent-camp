@@ -1,6 +1,6 @@
 # Unified Camp connection and device invitations
 
-Status: command split approved; detailed design proposed for approval.
+Status: design approved by the user; implementation in progress.
 
 ## Intent and selected approach
 
