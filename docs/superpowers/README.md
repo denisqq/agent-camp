@@ -11,6 +11,7 @@ Specifications live in `specs/` as `YYYY-MM-DD-<topic>-design.md`; plans live in
 | Progressive disclosure and document navigation | [Discussion and research](specs/2026-11-09-progressive-disclosure-design.md) | [Navigation plan](plans/2026-11-09-progressive-disclosure.md) | Descriptive cards implemented; adaptive views and continuation pending. |
 | Camp startup workflow | [Agreed adoption approach](specs/2026-11-09-progressive-disclosure-design.md#agreed-adoption-approach-superpowers-style-bootstrap) | [Bootstrap plan](plans/2026-11-09-camp-bootstrap.md) | Default user-wide bootstrap and optional project integration implemented and tested; client/model activation trials pending. |
 | Release pipeline completion | [Onboarding design](specs/2026-11-05-agent-camp-onboarding-design.md) | [Plan](plans/2026-11-09-release-pipeline.md) | Implementation and local acceptance checks complete; native matrix and publication require CI/owner access. |
+| Unified connect and device invitations | [Design](specs/2026-11-30-unified-connect-design.md) | Pending design approval | Command split approved; detailed design under review. |
 | SQLite/PostgreSQL choice | [Design](specs/2026-11-24-postgres-design.md) | [Plan and verification](plans/2026-11-24-postgres.md) | Implemented; verification recorded in the plan. |
 
 Plans name their source specification, constraints, interfaces, ordered checklist
