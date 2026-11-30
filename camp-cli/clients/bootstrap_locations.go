@@ -15,6 +15,9 @@ type clientLocations struct{ config, skill, bootstrap, script installTarget }
 
 func installLocations(client Client, scope Scope) (clientLocations, error) {
 	var locations clientLocations
+	if nativeClient(client) {
+		return nativeLocations(client, scope)
+	}
 	if client != ClaudeCode && client != Codex && client != Cursor {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
@@ -77,7 +80,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	return locations, nil
 }
 
-func effectiveInstructionTarget(target installTarget) (installTarget, error) {
+func effectiveInstructionTarget(target installTarget, project bool) (installTarget, error) {
 	root, err := canonicalInstallRoot(target.root)
 	if err != nil {
 		return target, err
@@ -93,6 +96,27 @@ func effectiveInstructionTarget(target installTarget) (installTarget, error) {
 	}
 	if strings.TrimSpace(string(body)) != "" {
 		target.rel = override
+		return target, nil
+	}
+	if !project {
+		return target, nil
+	}
+	body, err = readInstallTarget(target)
+	if err != nil || body != nil {
+		return target, err
+	}
+	// Creating AGENTS.md would hide OpenCode's existing fallback instructions.
+	// Codex alone loads AGENTS.override.md, so use it without changing which
+	// file other harnesses read. This also works across separate connect calls.
+	for _, name := range []string{"CLAUDE.md", "CONTEXT.md"} {
+		body, err := readInstallTarget(installTarget{target.root, name})
+		if err != nil {
+			return target, err
+		}
+		if body != nil {
+			target.rel = override
+			break
+		}
 	}
 	return target, nil
 }

@@ -81,6 +81,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		return plan, err
 	}
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
+		if nativeClient(client) {
+			return mergeNativeServer(old, client, name, profile)
+		}
 		if client == Codex {
 			return mergeCodexServer(old, name, profile)
 		}
@@ -103,18 +106,22 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex:
-		target, err := effectiveInstructionTarget(locations.bootstrap)
-		if err != nil {
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
+		target := locations.bootstrap
+		if client == Codex {
+			target, err = effectiveInstructionTarget(target, scope.Project)
+			if err != nil {
+				return installation{}, err
+			}
+		}
+		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
+			return mergeManagedBlock(old, []byte(guide.Bootstrap))
+		}); err != nil {
 			return installation{}, err
 		}
-		err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) { return mergeManagedBlock(old, []byte(guide.Bootstrap)) })
 		mode = "user-rule"
 		if scope.Project {
 			mode = "project-rule"
-		}
-		if err != nil {
-			return installation{}, err
 		}
 	case ClaudeCode:
 		if err = plan.addFile(locations.bootstrap, 0600, func(old []byte) ([]byte, error) { return mergeClaudeHook(old, profile.Launcher) }); err != nil {

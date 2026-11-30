@@ -47,3 +47,208 @@ func TestProjectConnectPreviewNoWrites(t *testing.T) {
 		t.Fatalf("preview wrote files: %v", entries)
 	}
 }
+
+func TestAdditionalHarnessConnectPreview(t *testing.T) {
+	for _, client := range []string{"hermes", "gemini", "opencode", "opencode-v2"} {
+		t.Run(client, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("HERMES_HOME", "")
+			t.Setenv("GEMINI_CLI_HOME", "")
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("OPENCODE_CONFIG_DIR", "")
+			t.Setenv("OPENCODE_CONFIG", "")
+			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+			if client == "hermes" {
+				if err := os.MkdirAll(filepath.Join(home, ".hermes"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(home, ".hermes/SOUL.md"), []byte("Probe identity"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root := NewRoot()
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetArgs([]string{"connect", client, "--print"})
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			var preview struct{ Files []struct{ Path string } }
+			if err := json.Unmarshal(out.Bytes(), &preview); err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.Files) != 3 {
+				t.Fatal(out.String())
+			}
+			for _, file := range preview.Files {
+				if filepath.Base(file.Path) == "SOUL.md" {
+					continue
+				}
+				if _, err := os.Stat(file.Path); !os.IsNotExist(err) {
+					t.Fatal("preview wrote", file.Path)
+				}
+			}
+		})
+	}
+}
+
+func TestConnectMultipleInstallsAndDeduplicates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "codex,claude-code", "codex", "--profile", "remote"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".codex/config.toml", ".claude.json", ".agents/skills/using-agent-camp/SKILL.md", ".claude/skills/using-agent-camp/SKILL.md"} {
+		if _, err := os.Stat(filepath.Join(home, rel)); err != nil {
+			t.Fatal(rel, err)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(home, ".codex/config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(body, []byte(`"remote"`)) {
+		t.Fatal("profile not forwarded", string(body))
+	}
+	if bytes.Count(out.Bytes(), []byte("updated "+filepath.Join(home, ".codex/config.toml"))) != 1 {
+		t.Fatal("duplicate installation", out.String())
+	}
+}
+
+func TestConnectMultiplePreflightsBeforeWrites(t *testing.T) {
+	for _, last := range []string{"unknown-client", "claude-code"} {
+		t.Run(last, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("CODEX_HOME", "")
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			if last == "claude-code" {
+				if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{broken`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root := NewRoot()
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs([]string{"connect", "codex", last})
+			if err := root.Execute(); err == nil {
+				t.Fatal("accepted invalid final client")
+			}
+			if _, err := os.Stat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
+				t.Fatal("earlier client partially installed")
+			}
+		})
+	}
+}
+
+func TestConnectMultiplePreviewIsSingleJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "codex", "claude-code", "--print"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var preview struct {
+		Clients []struct {
+			Client  string
+			Preview json.RawMessage
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Clients) != 2 || preview.Clients[0].Client != "codex" || preview.Clients[1].Client != "claude-code" {
+		t.Fatal(out.String())
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatal("preview wrote", entries)
+	}
+}
+
+func TestConnectRejectsMixedOpenCodeSchemas(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := NewRoot()
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"connect", "opencode", "opencode-v2"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("accepted incompatible schemas for one harness")
+	}
+	entries, _ := os.ReadDir(home)
+	if len(entries) != 0 {
+		t.Fatal("wrote before rejecting incompatible schemas")
+	}
+}
+
+func TestConnectMultiplePreservesProjectFallbackInstructions(t *testing.T) {
+	for _, fallback := range []string{"CLAUDE.md", "CONTEXT.md"} {
+		for _, order := range [][]string{{"codex", "opencode"}, {"opencode", "codex"}} {
+			for _, mode := range []string{"batch", "separate"} {
+				t.Run(fallback+"/"+order[0]+"/"+mode, func(t *testing.T) {
+					t.Setenv("HOME", t.TempDir())
+					for _, key := range []string{"CODEX_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"} {
+						t.Setenv(key, "")
+					}
+					project := t.TempDir()
+					t.Chdir(project)
+					const rules = "Private project rule: run custom validation.\n"
+					if err := os.WriteFile(filepath.Join(project, fallback), []byte(rules), 0600); err != nil {
+						t.Fatal(err)
+					}
+					var preview bytes.Buffer
+					if err := connectMultiple(&preview, order, "http://localhost:8090", "local", "agent-camp", true, true); err != nil {
+						t.Fatal(err)
+					}
+					if bytes.Contains(preview.Bytes(), []byte(rules)) || !bytes.Contains(preview.Bytes(), []byte("AGENTS.override.md")) {
+						t.Fatal("preview must show the override without leaking existing rules")
+					}
+					entries, err := os.ReadDir(project)
+					if err != nil || len(entries) != 1 {
+						t.Fatal("preview wrote files", entries, err)
+					}
+					batches := [][]string{order}
+					if mode == "separate" {
+						batches = [][]string{{order[0]}, {order[1]}}
+					}
+					for i := 0; i < 2; i++ {
+						for _, batch := range batches {
+							if err := connectMultiple(&bytes.Buffer{}, batch, "http://localhost:8090", "local", "agent-camp", false, true); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					if _, err := os.Stat(filepath.Join(project, "AGENTS.md")); !os.IsNotExist(err) {
+						t.Fatal("created AGENTS.md which shadows OpenCode fallback", err)
+					}
+					for _, file := range []string{fallback, "AGENTS.override.md"} {
+						body, err := os.ReadFile(filepath.Join(project, file))
+						if err != nil || bytes.Count(body, []byte("<!-- camp:bootstrap:start -->")) != 1 {
+							t.Fatal("missing or duplicated bootstrap", file, err)
+						}
+						if file == fallback && !bytes.Contains(body, []byte(rules)) {
+							t.Fatal("lost existing project rules")
+						}
+					}
+				})
+			}
+		}
+	}
+}

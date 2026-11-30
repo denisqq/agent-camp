@@ -122,6 +122,56 @@ state and the rebuildable search index use the selected database; document
 storage remains the configured local directory or S3. Existing installations
 must [migrate control data before switching](docs/DEVELOPMENT.md#database-selection).
 
+## Supported agent harnesses
+
+Connect an existing Camp profile with `camp connect <client> [client...]`, or select clients
+at setup: `camp setup --clients codex,claude-code,hermes,gemini,opencode`.
+Full integrations install the MCP bridge, the Camp workflow skill, and startup
+instructions. Reload the harness afterward.
+
+Connect several local harnesses to one existing remote profile:
+
+```bash
+camp connect codex claude-code hermes --profile remote
+# Comma-separated names also work:
+camp connect codex,claude-code,gemini --profile remote
+```
+
+All selected configurations are validated before writing; duplicates are ignored.
+`--print` returns one JSON object containing all client previews. A later filesystem
+error can still leave earlier installations completed; the error names them.
+Choose either `opencode` or `opencode-v2` for your installed version.
+In project scope, Codex uses `AGENTS.override.md` when creating `AGENTS.md`
+would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
+
+
+| Harness | CLI key | Version evidence | Scope and integration |
+|---|---|---|---|
+| Codex CLI | `codex` | 0.164.0: native MCP configuration read in earlier checks | Full; user or `--project` |
+| Claude Code | `claude-code` | 2.1.239: native MCP configuration read in earlier checks | Full; user or `--project` |
+| Cursor | `cursor` | Adapter tests; live version not verified | Full; user or `--project`; local user hooks |
+| Hermes Agent (NousResearch) | `hermes` | v0.23.5 config baseline; native source-runtime checks, release binary not verified | Full; initialized user/profile only |
+| Gemini CLI | `gemini` | 0.71.1: native configuration and skill discovery verified | Full; user or `--project`; workspace trust applies |
+| OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
+| OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
+| Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
+| Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
+
+These are concrete compatibility baselines, not minimum-version guarantees.
+Adapter tests verify generated files; native checks verify the client's parser
+or discovery. Neither guarantees that a model follows the workflow. See the
+[validation record](docs/evaluations/camp-bootstrap.md) for evidence and limits.
+
+Hermes requires an existing nonempty `SOUL.md`; run `hermes setup` first. Set
+an absolute `HERMES_HOME` to select another profile. Camp preserves its identity
+and adds a managed workflow block. Hermes does not support `--project` here.
+Gemini honors `GEMINI_CLI_HOME`; OpenCode honors `XDG_CONFIG_HOME` and
+`OPENCODE_CONFIG_DIR`. `opencode` and `opencode-v2` select different MCP schemas;
+Camp refuses a mismatched configuration instead of migrating it automatically.
+
+Preview all Camp-owned edits with `camp connect <client> --print`. Unsupported
+configuration overrides produce an explicit error before files are changed.
+
 ## See how a team works
 
 Imagine three agents working on a database change:
