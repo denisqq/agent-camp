@@ -12,6 +12,9 @@ Specifications live in `specs/` as `YYYY-MM-DD-<topic>-design.md`; plans live in
 | Camp startup workflow | [Agreed adoption approach](specs/2026-11-09-progressive-disclosure-design.md#agreed-adoption-approach-superpowers-style-bootstrap) | [Bootstrap plan](plans/2026-11-09-camp-bootstrap.md) | Default user-wide bootstrap and optional project integration implemented and tested; client/model activation trials pending. |
 | Release pipeline completion | [Onboarding design](specs/2026-11-05-agent-camp-onboarding-design.md) | [Plan](plans/2026-11-09-release-pipeline.md) | Implementation and local acceptance checks complete; native matrix and publication require CI/owner access. |
 | SQLite/PostgreSQL choice | [Design](specs/2026-11-24-postgres-design.md) | [Plan and verification](plans/2026-11-24-postgres.md) | Implemented; verification recorded in the plan. |
+| Matt Pocock Skills integration | [Draft design](specs/2026-12-01-matt-pocock-integration-design.md) | — | Native workspace integration proposed; source-reviewed, not implemented. |
+| Superpowers integration | [Draft design](specs/2026-12-01-superpowers-integration-design.md) | — | Native workspace integration proposed; source-reviewed, not implemented. |
+| Herder integration | [Draft design](specs/2026-12-01-herder-integration-design.md) | — | Native session integration proposed; assumes herder-sh/herder, identity unconfirmed. Not implemented. |
 
 Plans name their source specification, constraints, interfaces, ordered checklist
 steps, verification, and task commit checkpoints. The selected execution workflow
