@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise local setup and a new invited device in disposable homes.
+"""Exercise local setup, invited and public devices in disposable homes.
 
 Build camp and camp-server side by side, then run this from a source checkout:
     python3 scripts/smoke-connections.py /tmp/camp-candidate
@@ -113,6 +113,39 @@ with tempfile.TemporaryDirectory(prefix="camp-connections-") as temp:
             raise AssertionError("public registration unexpectedly opened")
         except urllib.error.HTTPError as error:
             assert error.code == 403
-        print("PASS: local setup, closed-server invitation, two harnesses, same-identity reconnect, SDK write/read, MCP bridge")
+        # Public admission uses the same connect flow, without a code or stdin.
+        run(["down"], server_env)
+        cfg = json.loads(config.read_text())
+        cfg["registration"]["mode"] = "open"
+        config.write_text(json.dumps(cfg))
+        run(["up"], server_env)
+        public_home = root / "public-device"
+        public_env = home_env(public_home)
+        public_args = ["connect", "codex", "hermes", "--server", url, "--profile", "work"]
+        run(public_args, public_env, "")
+        public_profile = public_home / ".config/camp/profiles/profile-work.json"
+        public_identity = json.loads(public_profile.read_text())
+        assert public_identity["agent_id"] not in {local_id, agent_id}
+        assert public_identity["user_id"] != json.loads(profile_path.read_text())["user_id"]
+        run(public_args, public_env, "")
+        assert json.loads(public_profile.read_text()) == public_identity
+        for rel in [".codex/config.toml", ".hermes/config.yaml",
+                    ".agents/skills/using-agent-camp/SKILL.md",
+                    ".hermes/skills/using-agent-camp/SKILL.md"]:
+            assert (public_home / rel).is_file(), rel
+        assert not (public_home / ".config/camp/camp.json").exists()
+        assert not (public_home / ".config/camp/runtimes").exists()
+        assert "Preserve this device identity" in (public_home / ".hermes/SOUL.md").read_text()
+        assert "write/read check passed" in run(["doctor", "--profile", "work", "--write"], public_env)
+        bridge_map(public_env)
+        # Closing admission does not revoke an already-connected public device.
+        run(["down"], server_env)
+        cfg["registration"]["mode"] = "disabled"
+        config.write_text(json.dumps(cfg))
+        run(["up"], server_env)
+        run(public_args, public_env, "")
+        assert json.loads(public_profile.read_text()) == public_identity
+        bridge_map(public_env)
+        print("PASS: local setup, invited and public devices, Codex + Hermes, stable reconnect, SDK write/read, MCP bridge, retained access after closing admission")
     finally:
         run(["down"], server_env)

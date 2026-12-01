@@ -128,6 +128,33 @@ must [migrate control data before switching](docs/DEVELOPMENT.md#database-select
 an existing Camp, use `connect`; it saves a verified device profile and installs
 the same MCP bridge, workflow skill and user-wide startup instructions.
 
+### Public connection
+
+On a server configured for open registration, a new device needs only its URL:
+
+```bash
+camp connect codex hermes --server https://camp.example.com
+```
+
+No invitation or existing profile is required. Camp creates a separate user and
+device credential, verifies access, and installs both harness integrations.
+Repeating the command reuses the saved device identity.
+
+The operator enables this mode in the server's `camp.json`, preserving the other
+settings, then restarts `camp-server`:
+
+```json
+"registration": { "mode": "open", "starter_workspace": "workspace" }
+```
+
+For a new server, `camp-server setup --open-registration` also enables it.
+Anyone who can reach the server can then register and receive writer access to
+the starter workspace. This does not grant administrator access or admission to
+other spaces. Use HTTPS for remote connections. Set the mode to `disabled` and
+restart to stop new public registrations; existing device credentials remain valid.
+
+### Invitation to a closed server
+
 On the Camp host, create an invitation without opening public registration:
 
 ```bash

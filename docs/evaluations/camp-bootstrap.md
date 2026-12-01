@@ -1,5 +1,23 @@
 # Camp startup workflow validation
 
+## Public connection validation (2026-12-01)
+
+`scripts/smoke-connections.py` verifies closed-server invitations and open public
+connections using temporary server/device homes and real binaries. The public
+device supplies only the server URL: no invitation, stdin input or saved profile.
+It receives a separate user and device identity, installs Codex and Hermes with
+their skills, preserves Hermes identity text, and performs a real SDK write/read
+and MCP discovery. Reconnect preserves the profile and creates no local server
+configuration or runtime. Closing public admission preserves already-issued
+access. The combined smoke passed, together with the full Go test suite using
+the repository Monty runtime, build and vet.
+
+The production host was checked separately: both installed harness bridge
+commands initialized and returned the workspace map, global startup instructions
+were present, systemd was active, and public HTTPS readiness succeeded. Production
+remains v0.3.0 with public registration disabled; the unified connection build
+must be released and deployed before advertising the new one-command flow there.
+
 The integration delivers an instruction to consult Camp before meaningful new
 work, including tasks without a project directory. This is the agreed Superpowers-style workflow, not an execution
 lock or a guarantee of model compliance.

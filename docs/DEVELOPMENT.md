@@ -161,7 +161,20 @@ switch endpoints. `--url` remains a deprecated alias for `--server`; conflicting
 explicit values are rejected. `connect --name` is the MCP server entry name;
 `--agent-name` names the device. Setup retains its existing agent `--name`.
 
-Create on the host with `camp invite create --public-url https://camp.example.com`
+For public admission, set `registration.mode` to `open` and
+`registration.starter_workspace` to the intended existing workspace in the server
+configuration, then restart the server. A new server can use
+`camp-server setup --open-registration`. A fresh client runs
+`camp connect codex hermes --server https://camp.example.com` without an invitation,
+stdin input or a pre-existing profile. It creates a separate user and device with
+writer access to the starter workspace, not a device of `user-owner` or an
+administrator. The same durable connection claims handle interrupted retries.
+Returning the mode to `disabled` stops new public admission and unfinished open
+claims; already-issued credentials remain valid. Public admission does not make
+the document API anonymous: reads and writes still require the issued credential.
+
+Create an invitation to a closed server on the host with
+`camp invite create --public-url https://camp.example.com`
 (default TTL 15m, maximum 24h). By default this uses the local configured port on
 loopback and the privately stored `server-admin` credential. `--public-url` only
 changes the printed address and never redirects administrator authentication.
