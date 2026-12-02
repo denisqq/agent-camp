@@ -2,10 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Показывать пространство Camp внутри Herdr: выбор workspace, дерево и чтение документов.
+**Goal:** Показывать workspace в Herdr и подключать Camp к обычным запускам поддерживаемых агентов.
 
 **Architecture:** Штатный GPUI JavaScript-мод вызывает Camp CLI map/read на выбранной машине.
-Панель не управляет задачами и агентами. Native интеграция Superpowers развивается отдельно.
+Отдельный настройщик подключает MCP и начальные инструкции агентов. Панель не управляет
+задачами; базовое подключение агентов не зависит от Superpowers.
 
 **Tech Stack:** Herdr/gpui-kit, существующий Go/Cobra CLI, Node built-in test runner для fixtures.
 Новых runtime dependencies нет. Реализация пока не поручена.
@@ -24,6 +25,9 @@
 - Первый scope Linux/macOS; remote только после проверки CLI и профиля на той машине.
 - Credentials не попадают в мод; checking() исключает exec/write, render чистый.
 - Никаких изменений серверной модели, обязательной структуры документов или скрытого поиска.
+- UI комментариев, уведомления и межагентский мост исключены из текущего scope.
+- Поддержка обычных запусков Claude Code/Codex — требование, а не уже подтверждённый API.
+  До реализации agent setup выполнить проверку задачи 0.
 
 ## Карта файлов
 
@@ -36,6 +40,21 @@
 | `installer/herdr/install.go`, `camp-cli/herdr.go` | Управляемая установка |
 | `integrations/herdr/{README.md,RECIPE.md,compatibility.json}` | Поставка и совместимость |
 | `docs/evaluations/herdr-mod-integration.md` | Live evidence |
+
+## Task 0: Проверить нативное подключение обычных запусков
+
+**Files:** `integrations/herdr/compatibility.json`, README,
+`docs/evaluations/herdr-mod-integration.md`.
+
+- [ ] Для Claude Code и Codex проверить в текущих исходниках/официальных инструкциях
+  штатные MCP config, начальные инструкции, область настройки и обычный запуск в Herdr.
+- [ ] Зафиксировать точные файлы/ключи и границы применения, включая работу без репозитория,
+  remote profile и продолжение сессии. Не считать tab.new task универсальным startup hook.
+- [ ] Выбрать поддерживаемый путь настройки с сохранением чужих entries; не редактировать
+  генерируемые AGENTS.md/d.ts, не использовать terminal paste и не патчить plugin cache.
+- [ ] Если механизм не подтверждён, отметить agent support blocked и конкретное недостающее
+  расширение. UI можно выполнять независимо; всю интеграцию готовой не объявлять.
+- [ ] На основании проверки уточнить точные пути/интерфейсы задачи 5a перед её реализацией.
 
 ## Task 1: Установка мода без изменения shipped интерфейса
 
@@ -130,6 +149,26 @@ read continuation, loading/error. Содержание — обычный док
 - [ ] `node --test integrations/herdr/tests/refresh.test.mjs` — RED→GREEN.
 - [ ] Commit: `feat: refresh workspace documents across Herdr hosts`.
 
+## Task 5a: MCP и начальные инструкции агентов
+
+**Files:** после задачи 0 — существующие адаптеры `camp-cli/clients/`,
+`installer/herdr/` и соседние tests; README/compatibility.json. Точные файлы зависят
+от подтверждённых расширений harness; не создавать предполагаемый общий startup hook.
+
+**Contract:** явная настройка для выбранного harness/host добавляет Camp MCP,
+рабочие refs пространства/ветки и инструкцию чтения guidance и сохранения результатов.
+Рабочая привязка отделена от ViewBinding: просмотр не меняет контекст текущего агента.
+
+- [ ] Preview показывает scope и изменения конфигурации, не credentials. Повторная
+  настройка идемпотентна; чужие MCP entries/инструкции сохраняются, edits вызывают conflict.
+- [ ] Native bootstrap действует при обычном запуске агента из Herdr, при закрытой панели
+  и без обязательного Superpowers. Отдельная кнопка запуска из панели не добавляется.
+- [ ] Fixtures: existing config, update/uninstall, changed user instructions, missing
+  profile, разные hosts, просмотр другого пространства, продолжение сессии.
+- [ ] Запустить targeted tests изменённых adapters и installer; затем live запуск каждого
+  заявленного harness. Без live evidence поддержка остаётся неподтверждённой.
+- [ ] Commit: `feat: configure native Camp access for Herdr agents`.
+
 ## Task 6: Проверки установки и реального UI
 
 **Files:** install tests, README/RECIPE, compatibility.json, evaluation document.
@@ -145,7 +184,10 @@ read continuation, loading/error. Содержание — обычный док
   прочесть документ. Live remote: профиль на другой подготовленной машине.
 - [ ] Отдельный агент пишет документ при закрытом окне; повторное открытие/refresh
   показывает его в дереве. Обычная структура workspace не требует папки tasks.
-- [ ] Update/uninstall сохраняют изменённый layout, документы и материалы пользователя.
+- [ ] Обычный запуск Claude Code и Codex после настройки: без prompt про Camp агент читает
+  правильное пространство/guidance и сохраняет разрешённый документ; повторить при закрытом UI.
+  Продолжение сессии сохраняет refs; просмотр другого workspace не перенастраивает агента.
+- [ ] Update/uninstall сохраняют изменённый layout, документы, чужие MCP entries и инструкции.
 - [ ] Записать версии и screenshots реального UI; при недоступности Herdr отметить
   live check blocked. Публикация не входит в план.
 - [ ] Commit: `test: validate Herdr workspace browser`.
@@ -153,5 +195,7 @@ read continuation, loading/error. Содержание — обычный док
 ## Покрытие и готовность
 
 Spec acceptance 1→1/6; 2→2/3/4/6; 3→3/6; 4→3/6; 5→3/4;
-6→2/3/5; 7→5/6; 8→1/6. Порядок: общий read client → Herdr 1–6.
-Готовность определяется реальной навигацией и чтением пространства в штатном моде.
+6→2/3/5; 7→5/6; 8→1/6; 9–11→0/5a/6.
+Порядок UI: общий read client → 1–5 → 6. Agent setup: 0 → 5a → 6.
+Готовность требует и реального workspace UI, и подтверждённого нативного подключения
+каждого заявленного агента. Только просмотр дерева не завершает интеграцию.
