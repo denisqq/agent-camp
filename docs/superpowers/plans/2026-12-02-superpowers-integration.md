@@ -4,7 +4,7 @@
 
 **Goal:** Встроить Camp в обычный процесс Superpowers: чтение контекста, согласованные версии, проверенные этапы и продолжение в другом агенте без ручного пересказа.
 
-**Architecture:** Общий клиентский слой Camp предоставляет config, чтение, outbox и доставку. В исходниках Superpowers opt-in provider подключается к startup, native skills и execution helpers. Git остаётся оригиналом кода/планов, Camp — общим контекстом и проверяемыми checkpoints.
+**Architecture:** Общий клиентский слой Camp предоставляет config, чтение и прямое сохранение checkpoints. В исходниках Superpowers opt-in provider подключается к startup, native skills и execution helpers. Git остаётся оригиналом кода/планов, Camp — общим контекстом и проверяемыми checkpoints.
 
 **Tech Stack:** Go 1.27.3, существующие Cobra/MCP SDK, stdlib; upstream Bash и Markdown. Новых runtime dependencies нет.
 
@@ -30,8 +30,8 @@
 
 1. Camp принял событие, но ответ потерян: повтор сверяет ID/hash, включая новую сессию (задача 2).
 2. План изменён после approval без CAS-конфликта: перед продолжением проверяется hash (задачи 4, 6).
-3. Проверка закончилась, но scratch удаляется: pending evidence находится вне него (задачи 2, 5).
-4. Один task number в двух планах/два worktree: не смешивать identity и outbox (задачи 1, 5).
+3. Проверка закончилась, но scratch удаляется: ledger и evidence сохраняются до подтверждения Camp (задачи 2, 5).
+4. Один task number в двух планах/два worktree: не смешивать identity и локальные журналы (задачи 1, 5).
 5. GUI/remote профиль отличается от shell, либо права отозваны: без fallback и утечки токенов (задачи 1, 3, 7).
 
 ## Репозитории и карта файлов
@@ -43,7 +43,7 @@
 | Путь | Ответственность |
 |---|---|
 | `CAMP/installer/workspace/{types,config,client,read}.go` | Контракт и bounded доступ по профилю |
-| `CAMP/installer/workspace/{outbox,deliver,checkpoint}.go` | Локальная надёжность, события, сверка артефактов |
+| `CAMP/installer/workspace/checkpoint.go` | Прямое сохранение, сверка событий и артефактов |
 | `CAMP/camp-cli/workspace.go`, `CAMP/camp-cli/root.go` | Новый CLI интерфейс |
 | `CAMP/integrations/superpowers/{README.md,baseline.json,patches/}` | Поставляемое описание совместимости и воспроизводимый patch series |
 | `SP/scripts/workspace-provider` | Upstream dispatch к opt-in внешнему provider |
@@ -69,7 +69,7 @@
 - `Event`: schema_version=1, event_id, TaskRef, type, at (UTC RFC3339), actor,
   inputs ([]SourceRef), payload (JSON object). Только разрешённые поля, максимум
   256 KiB сериализованного события. Логи и credentials в payload запрещены.
-- `Result`: schema_version=1, status (`accepted/pending/denied/failed/disabled`),
+- `Result`: schema_version=1, status (`accepted/unsaved/denied/failed/disabled`),
   event_id при наличии, document_id/revision при accepted, error_code, message.
 - События: execution.started, design.recorded/approved, plan.recorded/approved,
   task.started/verified, review.recorded, handoff.recorded. Approval payload содержит
@@ -78,7 +78,7 @@
   Прозрачно сохранять server coverage, не превращать partial в полный список.
 
 CLI JSON stdout, диагностика stderr. Exit 0 для accepted/disabled/успешного read,
-2 invalid/config, 3 denied, 4 pending/unavailable, 5 conflict/hash mismatch.
+2 invalid/config, 3 denied, 4 unsaved/unavailable, 5 conflict/hash mismatch.
 При чтении ошибка никогда не выглядит как пустой успешный список.
 
 ## Task 1: Контракт, configuration и клиент доступа
@@ -92,7 +92,7 @@ CLI JSON stdout, диагностика stderr. Exit 0 для accepted/disabled/
 `Client.Close() error`; `Client.SaveCheckpoint(ctx, Checkpoint) (Result,error)`.
 Checkpoint содержит Event и optional BriefUpdate {document_id, expected_revision,
 text, metadata}; brief создаётся только при явном create без existing ID. Event и
-brief записываются одним Camp run; при stale brief событие остаётся в outbox до
+brief записываются одним Camp run; при stale brief исходные данные остаются в ledger до
 перечитывания/решения координатора, автоматически старый текст не накатывается.
 MapRequest: optional space/path/cursor; ReadRequest:
 space, document ID, current path, expected revision, line/offset/limit.
@@ -111,64 +111,63 @@ space, document ID, current path, expected revision, line/offset/limit.
   компиляция не требует runner. Проверить `go list -deps ./camp-cli` на отсутствие engine.
 - [ ] Commit: `feat: add workspace client contract`.
 
-## Task 2: Outbox и идемпотентная доставка
+## Task 2: Прямое сохранение checkpoint без очереди
 
-**Files:** create `installer/workspace/outbox.go`, `deliver.go`, соответствующие tests.
+**Files:** create `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
 
-**Interfaces:** `Enqueue(binding Binding, event Event) (Result,error)`;
-`Flush(ctx context.Context, binding Binding, maxEvents int) ([]Result,error)`;
-`Pending(binding Binding) ([]Result,error)`. Event ID сохраняется до отправки;
-hash = SHA-256 canonical serialized Event (структура без delivery state).
-Outbox: `config.ClientDir()/workspace/outbox/<server-id>/<repo-id>/`, приватные
-permissions 0700/0600. Path IDs проходят валидацию; содержимое не попадает в Git.
+**Interface:** `Client.SaveCheckpoint(ctx, Checkpoint) (Result,error)` из задачи 1.
+Один вызов — одна ограниченная по времени попытка сохранения. Клиент не хранит
+отложенные записи, не запускает worker, таймер или backoff. Исходные данные и
+статус сохранения принадлежат обычному ledger Superpowers (задача 5).
 
-- [ ] Добавить `TestOutboxSurvivesRestart`, `TestSameIDSameHashOnce`,
-  `TestSameIDDifferentHashRejected`, `TestLostReceiptNewSession`,
-  `TestConcurrentFlush`, `TestDeniedStopsRetry`, `TestScratchCleanupKeepsPending`,
-  `TestCheckpointAtomicBrief`, `TestStaleBriefDoesNotOverwrite` .
-- [ ] `go test ./installer/workspace -run 'TestOutbox|TestSameID|TestLostReceipt|TestConcurrentFlush|TestDenied|TestScratch' -count=1` — RED→GREEN.
-- [ ] Atomic temp+rename, serialized локальный flush с exclusive lock и recoverable
-  stale-lock policy (проверка живого владельца, не удаление по одному возрасту).
-  Не менее двух процессов тестируются на одну очередь. Таймаут не уничтожает запись.
-- [ ] Доставка фиксированным read/write template через Camp run в ветку
+- [ ] Добавить `TestSameIDSameHashOnce`, `TestSameIDDifferentHashRejected`,
+  `TestLostReceiptNewSession`, `TestConcurrentCheckpoint`, `TestUnavailableReturnsUnsaved`,
+  `TestCheckpointAtomicBrief`, `TestStaleBriefDoesNotOverwrite`.
+- [ ] `go test ./installer/workspace -run 'TestSameID|TestLostReceipt|TestConcurrentCheckpoint|TestUnavailable|TestCheckpoint|TestStaleBrief' -count=1` — RED→GREEN.
+- [ ] Сохранять фиксированным read/write template через Camp run в ветку
   `/integrations/tasks/<task_key>/<integration>/events/<event_id>`; payload как
-  quoted data, никогда как исполняемый Python. Same path+hash после новой сессии
-  возвращает already accepted; различие — conflict. Метаданные/контент проверяются readback.
+  quoted data, никогда как исполняемый Python. ID и SHA-256 canonical Event задаются
+  ledger до вызова. Same path+hash после новой сессии возвращает already accepted;
+  различие — conflict. Метаданные/контент проверяются readback.
+- [ ] Потерянный ответ возвращает unsaved с объяснением, что подтверждения нет,
+  хотя сервер мог принять запись. При продолжении агент сверяет тот же ID/hash.
   Existing session retry сохраняет code+operation_id; conflict refresh меняет operation_id.
-- [ ] Network retries только ограниченными flush (20 событий/запуск, backoff 1–60 s,
-  deadline 10 s/запрос); denied остановлен до явного восстановления. Approved/draft
-  не выводятся из удачной доставки. Commit: `feat: persist workspace event delivery`.
+- [ ] Event и BriefUpdate атомарны в одном run. При stale brief координатор перечитывает
+  состояние и явно готовит исправленный checkpoint; исходный ID нельзя переиспользовать
+  с изменённым payload. Denied требует восстановления доступа, без смены space.
+- [ ] Timeout 10 s; нет автоматического цикла повторов. Accepted означает подтверждённое
+  сохранение, а не approval или завершение задачи. Commit: `feat: save workspace checkpoints directly`.
 
 Перед записью впервые в выбранную ветку интерактивный агент уже читает guidance.
-Delivery worker выполняет только фиксированный разрешённый контракт записи в
-заранее настроенный scope; он не интерпретирует документы как инструкции или полномочия.
+Клиент выполняет фиксированный контракт в настроенном scope; он не интерпретирует
+документы как инструкции или полномочия. Повтор при resume не требует работы UI.
 
 ## Task 3: CLI для Superpowers и Herdr
 
 **Files:** create `camp-cli/workspace.go`, `workspace_test.go`; modify `camp-cli/root.go`;
-create `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
+extend `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
 
 **Interfaces:** новые команды `camp workspace`:
 `check --repo PATH --profile NAME --json`, `map --profile NAME [--space ID --path PATH --cursor CURSOR] --json`,
 `read --profile NAME --space ID --document ID --path PATH [--revision REV --line N --offset N] --json`,
-`event --repo PATH --file EVENT_JSON --json`, `flush --repo PATH --json`,
-`status --repo PATH --json`, `bootstrap --repo PATH --json`.
+`checkpoint --repo PATH --file CHECKPOINT_JSON --json`, `bootstrap --repo PATH --json`.
 `configure --repo PATH --profile NAME --space ID --root-id ID --root-path PATH --json`
 сохраняет выбранный binding после проверки space/root identity и preview; отдельное
 поручение на настройку обязательно, автоматического выбора space нет.
 `check` проверяет binding/profile и compatibility marker, возвращает `ready` только
 для описанного набора capabilities; `bootstrap` читает локальные данные без сети.
-`event` enqueue до flush; `status` только локальная доставка, не выдаёт её за live task state.
+`checkpoint` делает одну попытку сохранения и возвращает результат; отдельного хранилища
+отложенных записей и команды отправки очереди нет. Save status хранит вызывающий ledger.
 
 - [ ] Тесты `TestWorkspaceJSONOnlyStdout`, `TestBootstrapNoNetwork`,
-  `TestEventPayloadNotExecuted`, `TestOversizedPayloadRejected`, `TestPendingExitCode`,
+  `TestEventPayloadNotExecuted`, `TestOversizedPayloadRejected`, `TestUnsavedExitCode`,
   `TestNoSecretsInErrors`; строки с quotes/newlines/Python fragments не исполняются.
-- [ ] `go test ./camp-cli ./installer/workspace -run 'TestWorkspace|TestBootstrap|TestEvent|TestOversized|TestPending|TestNoSecrets' -count=1` — RED→GREEN.
+- [ ] `go test ./camp-cli ./installer/workspace -run 'TestWorkspace|TestBootstrap|TestEvent|TestOversized|TestUnsaved|TestNoSecrets' -count=1` — RED→GREEN.
 - [ ] Реализовать дерево команд и strict JSON decoder. Никакого произвольного `--code`,
   shell eval, передачи токенов в argv или запроса admin прав. Не передавать полный текст
   события через командную строку; только private file/stdin для shell-вызовов.
 - [ ] `go build -o /tmp/camp-workspace ./camp-cli/cmd/camp`; из временного HOME/profile
-  проверить pending/denied/accepted на fixture server и чистый JSON stdout.
+  проверить unsaved/denied/accepted на fixture server и чистый JSON stdout.
 - [ ] Commit: `feat: expose workspace integration commands`.
 
 ## Task 4: Native настройка и bootstrap Superpowers
@@ -179,8 +178,8 @@ create `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
 `integrations/superpowers/baseline.json`, `README.md`; update `camp-cli/guide/using-agent-camp.md`.
 
 **Interface:** dispatcher `workspace-provider bootstrap REPO` печатает короткие refs
-из CLI без сети; `workspace-provider event REPO EVENT_FILE` передаёт событие;
-`workspace-provider flush REPO` доставляет очередь. Disabled возвращает success no-op.
+из CLI без сети; `workspace-provider checkpoint REPO CHECKPOINT_FILE` сохраняет checkpoint
+одним вызовом CLI. Disabled возвращает success no-op.
 Конфигурация provider использует абсолютный launcher из локального mapping,
 не принимает исполняемую командную строку из repo-документа.
 
@@ -210,16 +209,19 @@ subtask identity = execution_id + task number. Helpers используют disp
 Только координатор записывает агрегированный brief, workers — отдельные events.
 
 - [ ] Fixtures: passed/failed test, два одинаковых номера в разных планах, два worktree,
-  worker result collision, lost response, queue write failure, cleanup при pending.
+  worker result collision, lost response, ledger write failure, cleanup при unsaved.
   Coordinator посылает BriefUpdate только для своей integration-подветки; workers
   передают events без brief. Тест `TestWorkerCannotUpdateCoordinatorBrief` проверяет
   workflow adapter, а доступ сервера по-прежнему определяется Camp ACL.
 - [ ] `bash tests/workspace/test-task-events.sh` и `bash tests/workspace/test-sdd-events.sh` — RED→GREEN.
 - [ ] На провале тестов сохранять исходный test exit code и не выпускать task.verified;
-  сеть после успешной проверки даёт pending без повторного запуска команды. Ошибка
-  локального enqueue даёт явный failure и сохраняет scratch до восстановления evidence.
+  сеть после успешной проверки даёт unsaved без повторного запуска команды. До вызова
+  CLI ledger фиксирует event ID, время, inputs и payload/hash, достаточные для точного
+  восстановления checkpoint. Ошибка записи ledger даёт явный failure; scratch сохраняется.
 - [ ] Разделить runtime/test verification и итог критериев задачи. Финальный review и
-  cleanup идут через coordinator, очередь вне scratch; event payload не включает raw log.
+  cleanup идут через coordinator: ledger и необходимые материалы не удаляются до
+  accepted/readback. При resume агент повторяет только сохранение по исходному ID/hash,
+  не тесты или commit. Event payload не включает raw log.
 - [ ] Commit: `feat: record native execution checkpoints`; patch
   `integrations/superpowers/patches/0002-execution-checkpoints.patch` в CAMP.
 
@@ -257,13 +259,13 @@ Events сохраняют immutable snapshot, оригинал design/plan ос�
   все новые tests/workspace и существующие hooks tests. Не применять к plugin cache.
 - [ ] Полный CAMP chain: `go build ./...`, `go test -count=1 ./...`,
   `go test -race -count=1 ./installer/workspace ./camp-cli/...`, `go vet ./...`,
-  `git diff --check`; новые процессы queue проходят race/concurrency tests.
+  `git diff --check`; одновременные сохранения проходят race/concurrency tests.
 - [ ] Live smoke в отдельном space: Claude согласует design/plan, выполняет шаг;
   Codex продолжает на доступном commit. Подтвердить реальные map/read и отсутствие
-  повторно выполненного шага. Повторить offline/pending→recovery и revoked profile.
+  повторно выполненного шага. Повторить offline/unsaved→resume→recovery и revoked profile.
 - [ ] Записать версии harness, OS, upstream commit, receipt/revisions и ограничения.
-  Acceptance: обычные команды, без напоминаний про Camp; отсутствие scratch не
-  теряет evidence. Если live credentials недоступны, записать blocked, не «готово».
+  Acceptance: обычные команды, без напоминаний про Camp; cleanup не удаляет
+  единственный источник несохранённого checkpoint. Если live credentials недоступны, записать blocked, не «готово».
 - [ ] Пилот 5–8 пользователей, сравнить время до полезного продолжения, число
   пересказов/повторных действий, ошибки сохранения и повторное использование через
   неделю. До пилота — инженерная совместимость, не доказанный спрос.
