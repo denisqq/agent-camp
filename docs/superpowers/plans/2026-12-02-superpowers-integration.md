@@ -12,7 +12,7 @@
 
 Статус: план для обзора, не поручение на исполнение. Superpowers — первый приоритет.
 Второй [план Herdr](2026-12-02-herdr-mod-integration.md) переиспользует задачи 1–3
-и полноценный агентский путь из задач 4–7; его UI можно готовить на fixtures раньше.
+для доступа map/read; его UI показывает workspace и не зависит от агентского workflow.
 
 ## Global Constraints
 
@@ -61,7 +61,8 @@
   repo_id — строки; enabled — bool. `.camp/workspace.json` в репозитории содержит
   только эти поля; credential profile и абсолютный launcher — приватный mapping
   в `config.ClientDir()/workspace/bindings/`. Root ID сверяется при разрешении пути.
-- `TaskRef`: task_key, integration, execution_id, optional launch_id — строки.
+- `TaskRef` — внутренние refs workflow Superpowers, не сущность Camp и не модель UI Herdr:
+  task_key, integration, execution_id — строки.
   Непрозрачные ID генерируются crypto/rand (16 bytes hex), сохраняются до использования;
   path segment допускает только `[a-z0-9-]+`, 1–80 символов. Название не является ID.
 - `SourceRef`: repo_id, path, commit, sha256, dirty; поля commit/path могут отсутствовать
@@ -204,7 +205,7 @@ extend `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
 create `tests/workspace/test-task-events.sh`, `test-sdd-events.sh`.
 
 **Interface:** execution identity хранится в private workspace state до первого
-side effect. `execution.started` включает optional launch_id, plan hash и BASE;
+side effect. `execution.started` включает plan hash и BASE;
 subtask identity = execution_id + task number. Helpers используют dispatcher задачи 4.
 Только координатор записывает агрегированный brief, workers — отдельные events.
 
@@ -277,5 +278,5 @@ Events сохраняют immutable snapshot, оригинал design/plan ос�
 
 Spec acceptance 1→4/7; 2→6; 3→5; 4–5→2/5; 6–7→5/6;
 8→4; 9→4–7. Все review focus cases закреплены задачами.
-Порядок: 1→2→3→4→5→6→7. Подготовка UI Herdr возможна после 3, полный сценарий —
-после 6. План не требует начать Matt Pocock или внедрять старый Herder Rust bridge.
+Порядок: 1→2→3→4→5→6→7. Подготовка UI Herdr возможна после read-only части 1/3; просмотр workspace
+независим от задач 4–6. План не требует начать Matt Pocock или внедрять старый Herder Rust bridge.

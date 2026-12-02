@@ -184,6 +184,7 @@ release или рассылки. Не вводим новые runtime dependenci
 
 [План реализации](../plans/2026-12-02-superpowers-integration.md) задаёт общий
 клиентский CLI без очереди для Superpowers и мода Herdr (`herdrdev/herdr-app`).
-Опциональный launch_id в execution.started позволяет панели подтвердить начало
-запуска по результату агента. Это не события другого продукта herder.sh.
+Herdr отображает дерево workspace и документы через map/read. Task/execution refs
+остаются деталями workflow Superpowers: они не создают task API или панель задач Camp.
+Запуск агентов и показ статусов из панели исключены. Это не интеграция herder.sh.
 Планирование разрешено пользователем; исполнение пока не начато.

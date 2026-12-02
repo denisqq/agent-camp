@@ -15,7 +15,7 @@ Specifications live in `specs/` as `YYYY-MM-DD-<topic>-design.md`; plans live in
 | Matt Pocock Skills integration | [Draft design](specs/2026-12-01-matt-pocock-integration-design.md) | — | Native workspace integration proposed; source-reviewed, not implemented. |
 | Superpowers integration | [Design](specs/2026-12-01-superpowers-integration-design.md) | [Implementation plan](plans/2026-12-02-superpowers-integration.md) | First priority; plan drafted, implementation not started. |
 | Herder.sh integration (historical target) | [Historical design](specs/2026-12-01-herder-integration-design.md) | — | Different product; not the source of the Herdr mod plan. |
-| Herdr mod integration | [Updated design](specs/2026-12-02-herdr-mod-integration-design.md) | [Implementation plan](plans/2026-12-02-herdr-mod-integration.md) | Target inferred from user mention of mods; native mod API inspected. Plan drafted. |
+| Herdr mod integration | [Updated design](specs/2026-12-02-herdr-mod-integration-design.md) | [Implementation plan](plans/2026-12-02-herdr-mod-integration.md) | Target inferred from user mention of mods; native mod API inspected. Workspace tree and document reader; no task dashboard. |
 
 Plans name their source specification, constraints, interfaces, ordered checklist
 steps, verification, and task commit checkpoints. The selected execution workflow
