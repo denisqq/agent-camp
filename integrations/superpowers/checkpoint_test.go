@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -112,4 +113,94 @@ func TestConcurrentCheckpoint(t *testing.T) {
 	if err != nil || r.Status != "accepted" {
 		t.Fatalf("recovery %+v %v", r, err)
 	}
+}
+func TestReadResolvesMovedID(t *testing.T) {
+	c, store, b := liveClient(t)
+	ctx := t.Context()
+	snap, _ := store.Load(ctx, b.SpaceID)
+	_, err := store.Commit(ctx, snap, []camp.Revision{{ID: "root-moved", RecordID: b.RootDocumentID, Parent: "root-rev", Path: "/moved", Kind: "section", Content: "moved"}}, "move", camp.Receipt{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := c.Read(ctx, workspace.ReadRequest{Space: b.SpaceID, DocumentID: b.RootDocumentID, Path: "/work", Limit: 1})
+	if err != nil || page["content"] != "moved" {
+		t.Fatalf("%v %v", page, err)
+	}
+}
+func TestCheckpointDetectsEditedEvent(t *testing.T) {
+	c, store, b := liveClient(t)
+	cp := event("tamper")
+	first, err := c.SaveCheckpoint(t.Context(), b, cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := store.Load(t.Context(), b.SpaceID)
+	rec, _ := store.RecordByPath(t.Context(), snap, "/work/integrations/tasks/task/superpowers/events/tamper")
+	_, err = store.Commit(t.Context(), snap, []camp.Revision{{ID: "edited-event", RecordID: first.DocumentID, Parent: rec.Revision, Path: rec.Path, Kind: rec.Kind, Metadata: rec.Metadata, Content: "different"}}, "edit", camp.Receipt{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.SaveCheckpoint(t.Context(), b, cp); !errors.Is(err, workspace.ErrConflict) {
+		t.Fatalf("edited content accepted: %v", err)
+	}
+}
+func TestSpaceRootBinding(t *testing.T) {
+	c, _, b := liveClient(t)
+	b.RootPath = "/"
+	b.RootDocumentID = ""
+	r, err := c.SaveCheckpoint(t.Context(), b, event("root"))
+	if err != nil || r.Status != "accepted" {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+func TestCLIConfigureOfflineRecovery(t *testing.T) {
+	binary := os.Getenv("CAMP_TEST_CLI")
+	if binary == "" {
+		t.Skip("CAMP_TEST_CLI required")
+	}
+	_, _, b := liveClient(t)
+	repo := t.TempDir()
+	plan := filepath.Join(repo, "plan.md")
+	ledger := filepath.Join(repo, "progress.md")
+	os.WriteFile(plan, []byte("# Plan\n"), 0600)
+	ps := profiles.Store{Dir: profiles.DefaultDir()}
+	profile, _ := ps.Load("fixture")
+	profile.Launcher = binary
+	ps.Save(profile)
+	run := func(want int, args ...string) []byte {
+		t.Helper()
+		cmd := exec.Command(binary, append([]string{"workspace"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		got := 0
+		if err != nil {
+			if e, ok := err.(*exec.ExitError); ok {
+				got = e.ExitCode()
+			} else {
+				t.Fatal(err)
+			}
+		}
+		if got != want {
+			t.Fatalf("exit %d want %d: %s", got, want, out)
+		}
+		return out
+	}
+	configure := []string{"configure", "--repo", repo, "--profile", "fixture", "--space", b.SpaceID, "--root-id", b.RootDocumentID, "--root-path", b.RootPath, "--server-id", b.ServerID, "--repo-id", b.RepoID, "--json"}
+	run(0, configure...)
+	if _, err := os.Stat(filepath.Join(repo, ".camp/workspace.json")); !os.IsNotExist(err) {
+		t.Fatal("preview wrote binding")
+	}
+	run(0, append(configure, "--apply")...)
+	run(0, "check", "--repo", repo, "--json")
+	originalURL := profile.ServerURL
+	profile.ServerURL = "http://127.0.0.1:1"
+	ps.Save(profile)
+	run(0, "bootstrap", "--repo", repo, "--json")
+	run(4, "record", "--repo", repo, "--ledger", ledger, "--plan", plan, "--type", "task.verified", "--task", "1", "--test-exit", "0", "--json")
+	if workspace.CheckCleanup(ledger) == nil {
+		t.Fatal("unsaved evidence can be deleted")
+	}
+	profile.ServerURL = originalURL
+	ps.Save(profile)
+	run(0, "resume", "--repo", repo, "--ledger", ledger, "--plan", plan, "--json")
+	run(0, "cleanup-check", "--repo", repo, "--ledger", ledger, "--json")
 }

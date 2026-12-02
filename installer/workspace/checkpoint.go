@@ -62,6 +62,21 @@ func (cp Checkpoint) Hash() (string, error) {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:]), nil
 }
+
+// readExact stays within the bounded read contract while checking full content.
+const readExactCode = `def read_exact(p):
+    page = camp.read(p, limit=100)
+    record = page["record"]
+    content = page["content"]
+    for i in range(64):
+        if not page.get("truncated"):
+            return {"record": record, "content": content}
+        separator = page.get("next_separator", "")
+        page = camp.read(p, start_line=page["next_line"], line_offset=page["next_offset"], limit=100, revision=record["revision"])
+        content += separator + page["content"]
+    return {"record": record, "content": "", "incomplete": True}
+`
+
 func checkpointCode(b Binding, cp Checkpoint) (string, error) {
 	if cp.Validate() != nil {
 		return "", ErrInvalid
@@ -72,17 +87,19 @@ func checkpointCode(b Binding, cp Checkpoint) (string, error) {
 	}
 	base := path.Join(b.RootPath, "integrations", "tasks", cp.Event.TaskRef.TaskKey, "superpowers")
 	content, _ := json.Marshal(cp.Event)
-	code := dataCode(map[string]any{"checkpoint": cp, "hash": hash, "content": string(content), "root_id": b.RootDocumentID, "root_path": b.RootPath, "event_path": path.Join(base, "events", cp.Event.EventID), "brief_path": path.Join(base, "brief")}) + `root = camp.stat(d["root_path"])
-if root["id"] != d["root_id"]:
+	code := dataCode(map[string]any{"checkpoint": cp, "hash": hash, "content": string(content), "root_id": b.RootDocumentID, "root_path": b.RootPath, "event_path": path.Join(base, "events", cp.Event.EventID), "brief_path": path.Join(base, "brief")}) + readExactCode + `root_valid = True
+if d["root_id"]:
+    root_valid = camp.stat(d["root_path"])["id"] == d["root_id"]
+if not root_valid:
     result = {"error": "root_mismatch"}
 else:
     page = camp.find(d["event_path"], limit=2)
     if page.get("cursor") or page.get("truncated"):
         result = {"error": "incomplete"}
     elif page["items"]:
-        existing = camp.read(d["event_path"], limit=1)
+        existing = read_exact(d["event_path"])
         rec = existing["record"]
-        if rec.get("metadata", {}).get("checkpoint_hash") == d["hash"]:
+        if not existing.get("incomplete") and rec.get("metadata", {}).get("checkpoint_hash") == d["hash"] and existing["content"] == d["content"]:
             result = {"id": rec["id"], "revision": rec["revision"]}
         else:
             result = {"error": "hash_mismatch"}
@@ -145,16 +162,19 @@ func (c *Client) SaveCheckpoint(ctx context.Context, b Binding, cp Checkpoint) (
 	}
 	// A separate fresh session reads the committed record; a staged revision alone
 	// is not proof that this save became visible.
-	p, err := c.Read(ctx, ReadRequest{Space: b.SpaceID, DocumentID: id, Limit: 1})
+	verifySession, err := c.start(ctx, b.SpaceID)
 	if err != nil {
 		return fail(ErrUnavailable)
 	}
-	rec, ok := p["record"].(map[string]any)
-	if !ok {
+	content, _ := json.Marshal(cp.Event)
+	verifyCode := dataCode(map[string]any{"path": path.Join(b.RootPath, "integrations", "tasks", cp.Event.TaskRef.TaskKey, "superpowers", "events", cp.Event.EventID), "hash": hash, "content": string(content), "id": id, "revision": revision}) + readExactCode + `p = read_exact(d["path"])
+rec = p["record"]
+{"valid": not p.get("incomplete") and rec["id"] == d["id"] and rec["revision"] == d["revision"] and rec.get("metadata", {}).get("checkpoint_hash") == d["hash"] and p["content"] == d["content"]}`
+	verified, err := c.run(ctx, verifySession, "verify-"+hash, verifyCode)
+	if err != nil {
 		return fail(ErrUnavailable)
 	}
-	metadata, ok := rec["metadata"].(map[string]any)
-	if !ok || metadata["checkpoint_hash"] != hash || p["revision"] != revision {
+	if verified["valid"] != true {
 		return fail(ErrConflict)
 	}
 	return Result{SchemaVersion: 1, Status: "accepted", EventID: cp.Event.EventID, DocumentID: id, Revision: revision}, nil

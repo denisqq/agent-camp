@@ -29,7 +29,7 @@ func decodeStrict(data []byte, target any) error {
 	return nil
 }
 func (b Binding) Validate() error {
-	if b.Version != 1 || !validSegment(b.ServerID) || !validSegment(b.RepoID) || b.SpaceID == "" || b.RootDocumentID == "" || !strings.HasPrefix(b.RootPath, "/") || path.Clean(b.RootPath) != b.RootPath {
+	if b.Version != 1 || !validSegment(b.ServerID) || !validSegment(b.RepoID) || b.SpaceID == "" || (b.RootDocumentID == "" && b.RootPath != "/") || !strings.HasPrefix(b.RootPath, "/") || path.Clean(b.RootPath) != b.RootPath {
 		return ErrInvalid
 	}
 	return nil
@@ -91,6 +91,9 @@ func SaveBinding(repo string, b Binding, l LocalBinding) error {
 	}
 	private, _ := json.MarshalIndent(l, "", "  ")
 	if err := privateWrite(localPath(b), private); err != nil {
+		return ErrInvalid
+	}
+	if err := privateWrite(filepath.Join(config.ClientDir(), "workspace", "launcher"), []byte(l.Launcher+"\n")); err != nil {
 		return ErrInvalid
 	}
 	public, _ := json.MarshalIndent(b, "", "  ")

@@ -51,3 +51,26 @@ func TestRevokedProfileDenied(t *testing.T) {
 		t.Fatalf("unsafe error %v", err)
 	}
 }
+func TestNoSecretsInErrors(t *testing.T) {
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "private-secret", http.StatusUnauthorized) }))
+	defer server.Close()
+	(profiles.Store{Dir: profiles.DefaultDir()}).Save(profiles.Profile{Name: "denied", ServerURL: server.URL})
+	_, err := Open(t.Context(), "denied")
+	if err != ErrDenied {
+		t.Fatalf("want denied, got %v", err)
+	}
+}
+func TestUnavailableReturnsUnsaved(t *testing.T) {
+	c := testClient(t, func(name string, args map[string]any) (map[string]any, bool) {
+		if name == "start" {
+			return map[string]any{"session_id": "new"}, false
+		}
+		return nil, false
+	})
+	c.Close()
+	r, err := c.SaveCheckpoint(t.Context(), Binding{Version: 1, ServerID: "s", RepoID: "r", SpaceID: "space", RootPath: "/", RootDocumentID: "root", Enabled: true}, sampleCheckpoint())
+	if err == nil || r.Status != "unsaved" {
+		t.Fatalf("%+v %v", r, err)
+	}
+}

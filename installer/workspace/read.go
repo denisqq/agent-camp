@@ -46,3 +46,22 @@ result`
 	}
 	return out, nil
 }
+
+func (c *Client) CheckBinding(ctx context.Context, b Binding) error {
+	if b.Validate() != nil {
+		return ErrInvalid
+	}
+	if b.RootPath == "/" && b.RootDocumentID == "" {
+		_, err := c.Map(ctx, MapRequest{Space: b.SpaceID, Path: "/"})
+		return err
+	}
+	page, err := c.Read(ctx, ReadRequest{Space: b.SpaceID, DocumentID: b.RootDocumentID, Limit: 1})
+	if err != nil {
+		return err
+	}
+	rec, _ := page["record"].(map[string]any)
+	if rec["path"] != b.RootPath {
+		return ErrConflict
+	}
+	return nil
+}
