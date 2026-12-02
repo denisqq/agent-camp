@@ -9,10 +9,13 @@ git -C "$1" cat-file -e "$baseline^{commit}"
 tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
 git -C "$1" archive "$baseline" | tar -x -C "$tmp"
 git -C "$tmp" init -q
+git -C "$tmp" add .
 for patch in "$here"/patches/*.patch; do
   git -C "$tmp" apply --check "$patch"
   git -C "$tmp" apply "$patch"
 done
+git -C "$tmp" add -N .
+git -C "$tmp" diff --check
 export CAMP_SOURCE="$camp_source"
 cd "$tmp"
 for test in tests/workspace/*.sh; do bash "$test"; done

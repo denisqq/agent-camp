@@ -80,5 +80,5 @@ Native helpers keep checkpoints in the existing Superpowers ledger before direct
 saving. On an unconfirmed save preserve ledger/evidence and retry only saving on
 resume; do not rerun tests or commits. Read current plan/design refs before dependent
 work, because content changes may not produce a Camp CAS conflict. Before deleting
-scratch require `workspace-provider cleanup-check REPO --ledger FILE` to succeed.
+scratch require `workspace-provider cleanup-check REPO --ledger FILE --plan PLAN` to succeed.
 A saved checkpoint is not approval, completion, or permission to publish/merge.

@@ -7,7 +7,7 @@ import (
 )
 
 func sampleCheckpoint() Checkpoint {
-	return Checkpoint{Event: Event{SchemaVersion: 1, EventID: "event-1", TaskRef: TaskRef{TaskKey: "task-1", Integration: "superpowers", ExecutionID: "exec-1"}, Type: "task.verified", At: "2026-12-02T00:00:00Z", Actor: "coordinator", Payload: map[string]any{"test_exit": 0}}}
+	return Checkpoint{Event: Event{SchemaVersion: 1, EventID: "event-1", TaskRef: TaskRef{TaskKey: "task-1", Integration: "superpowers", ExecutionID: "exec-1"}, Type: "task.started", At: "2026-12-02T00:00:00Z", Actor: "coordinator", Payload: map[string]any{"test_exit": 0}}}
 }
 func TestCheckpointInvalidRevision(t *testing.T) {
 	cp := sampleCheckpoint()

@@ -82,7 +82,7 @@ func liveClient(t *testing.T, dropReply ...bool) (*workspace.Client, *camp.Store
 	return client, store, workspace.Binding{Version: 1, ServerID: "fixture", RepoID: "repo", SpaceID: "fixture", RootPath: "/work", RootDocumentID: "root-id", Enabled: true}
 }
 func event(id string) workspace.Checkpoint {
-	return workspace.Checkpoint{Event: workspace.Event{SchemaVersion: 1, EventID: id, TaskRef: workspace.TaskRef{TaskKey: "task", Integration: "superpowers", ExecutionID: "exec"}, Type: "task.verified", At: "2026-12-02T00:00:00Z", Actor: "coordinator", Payload: map[string]any{"test_exit": 0, "text": "\"\nraise Exception('injected')\n"}}}
+	return workspace.Checkpoint{Event: workspace.Event{SchemaVersion: 1, EventID: id, TaskRef: workspace.TaskRef{TaskKey: "task", Integration: "superpowers", ExecutionID: "exec"}, Type: "task.started", At: "2026-12-02T00:00:00Z", Actor: "coordinator", Payload: map[string]any{"test_exit": 0, "text": "\"\nraise Exception('injected')\n"}}}
 }
 func TestCheckpointSaveReplayAndAtomicBrief(t *testing.T) {
 	c, store, b := liveClient(t)
@@ -217,14 +217,14 @@ func TestCLIConfigureOfflineRecovery(t *testing.T) {
 	profile.ServerURL = "http://127.0.0.1:1"
 	ps.Save(profile)
 	run(0, "bootstrap", "--repo", repo, "--json")
-	run(4, "record", "--repo", repo, "--ledger", ledger, "--plan", plan, "--type", "task.verified", "--task", "1", "--test-exit", "0", "--json")
+	run(4, "record", "--repo", repo, "--ledger", ledger, "--plan", plan, "--type", "task.started", "--task", "1", "--test-exit", "0", "--json")
 	if workspace.CheckCleanup(ledger) == nil {
 		t.Fatal("unsaved evidence can be deleted")
 	}
 	profile.ServerURL = originalURL
 	ps.Save(profile)
 	run(0, "resume", "--repo", repo, "--ledger", ledger, "--plan", plan, "--json")
-	run(0, "cleanup-check", "--repo", repo, "--ledger", ledger, "--json")
+	run(0, "cleanup-check", "--repo", repo, "--ledger", ledger, "--plan", plan, "--json")
 }
 
 func TestLostReceiptNewSession(t *testing.T) {
@@ -244,5 +244,65 @@ func TestLostReceiptNewSession(t *testing.T) {
 	r, err = next.SaveCheckpoint(t.Context(), b, cp)
 	if err != nil || r.Status != "accepted" || commits.Load() != 1 {
 		t.Fatalf("recovery %+v %v commits %d", r, err, commits.Load())
+	}
+}
+func TestNativeHelpersWithRealCLI(t *testing.T) {
+	binary := os.Getenv("CAMP_TEST_CLI")
+	source := os.Getenv("CAMP_TEST_SUPERPOWERS")
+	if binary == "" || source == "" {
+		t.Skip("CAMP_TEST_CLI and CAMP_TEST_SUPERPOWERS required")
+	}
+	_, _, b := liveClient(t)
+	repo := t.TempDir()
+	plan := filepath.Join(repo, "plan.md")
+	os.WriteFile(plan, []byte("# Plan\n## Task 1: smoke\n- [ ] Verify smoke.\n"), 0600)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v %s", err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", ".")
+	git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
+	if err := workspace.SaveBinding(repo, b, workspace.LocalBinding{Profile: "fixture", Launcher: binary}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(script string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("bash", append([]string{filepath.Join(source, "skills/executing-plans/scripts", script)}, args...)...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s %v %s", script, err, out)
+		}
+	}
+	run("task-start", "plan.md", "1")
+	head := exec.Command("git", "-C", repo, "rev-parse", "HEAD")
+	base, _ := head.Output()
+	run("task-done", "plan.md", "1", strings.TrimSpace(string(base)), "--", "bash", "-c", "printf 'ok smoke\\n'")
+	ledger := filepath.Join(repo, ".superpowers/sdd/plan/progress.md")
+	if err := workspace.CheckCleanup(ledger); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified := false
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "Camp checkpoint: ") {
+			var cp workspace.Checkpoint
+			if workspace.Decode([]byte(strings.TrimPrefix(line, "Camp checkpoint: ")), &cp) != nil {
+				t.Fatal("bad checkpoint")
+			}
+			if cp.Event.Type == "task.verified" {
+				v := cp.Event.Payload["verification"].(map[string]any)
+				verified = strings.Contains(v["command"].(string), "ok smoke")
+			}
+		}
+	}
+	if !verified {
+		t.Fatal("native verification evidence not saved")
 	}
 }

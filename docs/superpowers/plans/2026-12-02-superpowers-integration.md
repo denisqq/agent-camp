@@ -92,7 +92,7 @@ CLI JSON stdout, диагностика stderr. Exit 0 для accepted/disabled/
 **Interfaces:** `LoadBinding(repo string) (Binding,error)`;
 `Open(ctx context.Context, profileName string) (*Client,error)`;
 `Client.Map(ctx, MapRequest) (Page,error)`; `Client.Read(ctx, ReadRequest) (ReadPage,error)`;
-`Client.Close() error`; `Client.SaveCheckpoint(ctx, Checkpoint) (Result,error)`.
+`Client.Close() error`; `Client.SaveCheckpoint(ctx, Binding, Checkpoint) (Result,error)`.
 Checkpoint содержит Event и optional BriefUpdate {document_id, expected_revision,
 text, metadata}; brief создаётся только при явном create без existing ID. Event и
 brief записываются одним Camp run; при stale brief исходные данные остаются в ledger до
@@ -118,7 +118,7 @@ space, document ID, current path, expected revision, line/offset/limit.
 
 **Files:** create `installer/workspace/checkpoint.go`, `checkpoint_test.go`.
 
-**Interface:** `Client.SaveCheckpoint(ctx, Checkpoint) (Result,error)` из задачи 1.
+**Interface:** `Client.SaveCheckpoint(ctx, Binding, Checkpoint) (Result,error)` из задачи 1.
 Один вызов — одна ограниченная по времени попытка сохранения. Клиент не хранит
 отложенные записи, не запускает worker, таймер или backoff. Исходные данные и
 статус сохранения принадлежат обычному ledger Superpowers (задача 5).
@@ -282,3 +282,16 @@ Spec acceptance 1→4/7; 2→6; 3→5; 4–5→2/5; 6–7→5/6;
 8→4; 9→4–7. Все review focus cases закреплены задачами.
 Порядок: 1→2→3→4→5→6→7. Подготовка UI Herdr возможна после read-only части 1/3; просмотр workspace
 независим от задач 4–6. План не требует начать Matt Pocock или внедрять старый Herder Rust bridge.
+
+## Результат локальной реализации
+
+Клиент, CLI, ledger recovery и native upstream patch series реализованы; задачи 1–6
+покрыты локальными contract/runtime проверками. Команды record/refs/resume/cleanup-check
+добавлены для native helpers. Ownership ledger проверяется до повторной записи;
+resume/cleanup-check требуют явный plan. Переход design → plan использует новый
+plan ledger с `--inherit-ledger DESIGN_LEDGER` и сохраняет общий workflow identity.
+Verification checkpoint содержит команду, digest вывода, tested HEAD и dirty-state digest.
+
+Задача 7 выполнена частично: patch/application tests и базовый Codex smoke прошли;
+Claude runtime заблокирован просроченной OAuth-сессией, compaction/cross-harness handoff
+и пользовательский пилот не выполнены. Подробные ограничения — в evaluation.

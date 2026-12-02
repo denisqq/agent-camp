@@ -23,6 +23,29 @@ func (cp Checkpoint) Validate() error {
 		return ErrInvalid
 	}
 	if e.Type == "task.verified" {
+		v, ok := e.Payload["verification"].(map[string]any)
+		if !ok {
+			return ErrInvalid
+		}
+		command, ok := v["command"].(string)
+		if !ok || command == "" {
+			return ErrInvalid
+		}
+		digest, ok := v["output_sha256"].(string)
+		if !ok || len(digest) != 64 {
+			return ErrInvalid
+		}
+		code, ok := v["tested_code"].(map[string]any)
+		if !ok {
+			return ErrInvalid
+		}
+		head, ok := code["head"].(string)
+		if !ok || head == "" {
+			return ErrInvalid
+		}
+		if _, ok := code["dirty"].(bool); !ok {
+			return ErrInvalid
+		}
 		if exit, ok := e.Payload["test_exit"]; !ok || exit != 0 && exit != float64(0) {
 			return ErrInvalid
 		}

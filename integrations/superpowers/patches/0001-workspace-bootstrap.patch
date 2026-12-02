@@ -1,25 +1,9 @@
-From 862a59265590077b6fdb426097757ad62c8d30a5 Mon Sep 17 00:00:00 2001
-From: Camp integration <camp@example.invalid>
-Date: Wed, 2 Dec 2026 07:06:07 +0100
-Subject: [PATCH] feat: support optional workspace bootstrap
-
----
- docs/workspace-provider.md        | 45 +++++++++++++++++++++++++++++++
- hooks/session-start               |  6 +++++
- scripts/workspace-provider        | 24 +++++++++++++++++
- skills/using-superpowers/SKILL.md | 22 +++++++++++++++
- tests/workspace/test-bootstrap.sh | 25 +++++++++++++++++
- 5 files changed, 122 insertions(+)
- create mode 100644 docs/workspace-provider.md
- create mode 100755 scripts/workspace-provider
- create mode 100644 tests/workspace/test-bootstrap.sh
-
 diff --git a/docs/workspace-provider.md b/docs/workspace-provider.md
 new file mode 100644
-index 0000000..1831f00
+index 0000000..90c24e1
 --- /dev/null
 +++ b/docs/workspace-provider.md
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,52 @@
 +# Optional Camp workspace provider
 +
 +Camp holds shared documents, guidance and immutable checkpoints. Git remains the
@@ -49,7 +33,7 @@ index 0000000..1831f00
 +progress.md ledger stores the exact checkpoint before saving. A failed save keeps
 +the ledger and evidence; it does not rerun tests or commits. `workspace-provider
 +resume REPO --ledger FILE --plan PLAN` retries saves and checks pinned inputs.
-+`workspace-provider cleanup-check REPO --ledger FILE` must pass before scratch is
++`workspace-provider cleanup-check REPO --ledger FILE --plan PLAN` must pass before scratch is
 +deleted. No background queue, Outbox, worker or guaranteed offline delivery.
 +
 +For design/plan/review/handoff use the native skills' record command at their
@@ -65,6 +49,13 @@ index 0000000..1831f00
 +rejected payload is not silently truncated. Only the coordinator writes aggregate
 +briefs; worker events remain separate. Raw logs/transcripts/credentials are excluded.
 +Do not publish/merge/release based on checkpoint acceptance.
++
++Ledger ownership pins canonical plan/worktree and configured space/root before
++resume or cleanup. Missing/empty ledgers fail closed. For a design → plan transition
++use a new plan ledger and `record --inherit-ledger DESIGN_LEDGER`; this explicitly
++carries the approved design refs and shared task/execution identity. Native task-done
++records the actual test command, output digest, tested HEAD and whole-repository
++dirty-state digest. It does not send raw test logs or source code to Camp.
 diff --git a/hooks/session-start b/hooks/session-start
 index d88e50f..7ac1586 100755
 --- a/hooks/session-start
@@ -173,6 +164,3 @@ index 0000000..71d9776
 +printf '%s\n' '/missing/launcher' > "$tmp/private/workspace/launcher"
 +if bash "$root/scripts/workspace-provider" bootstrap "$tmp/repo with spaces" >/dev/null 2>&1; then exit 1; fi
 +printf 'bootstrap fixtures passed\n'
--- 
-2.43.0
-

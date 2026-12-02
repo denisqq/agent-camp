@@ -1,23 +1,5 @@
-From d997d41fee786a17a800c7105849aae32fafec5d Mon Sep 17 00:00:00 2001
-From: Camp integration <camp@example.invalid>
-Date: Wed, 2 Dec 2026 07:06:07 +0100
-Subject: [PATCH] feat: record native execution checkpoints
-
----
- skills/executing-plans/SKILL.md               | 11 ++++++
- skills/executing-plans/scripts/task-done      |  6 ++++
- skills/executing-plans/scripts/task-start     |  2 ++
- skills/subagent-driven-development/SKILL.md   | 13 +++++++
- .../scripts/review-package                    |  7 ++++
- .../scripts/task-brief                        | 16 +++++++++
- tests/workspace/test-sdd-events.sh            | 20 +++++++++++
- tests/workspace/test-task-events.sh           | 34 +++++++++++++++++++
- 8 files changed, 109 insertions(+)
- create mode 100644 tests/workspace/test-sdd-events.sh
- create mode 100644 tests/workspace/test-task-events.sh
-
 diff --git a/skills/executing-plans/SKILL.md b/skills/executing-plans/SKILL.md
-index ea23196..78c5e43 100644
+index ea23196..76c9e6c 100644
 --- a/skills/executing-plans/SKILL.md
 +++ b/skills/executing-plans/SKILL.md
 @@ -321,3 +321,14 @@ Use superpowers:finishing-a-development-branch.
@@ -33,19 +15,30 @@ index ea23196..78c5e43 100644
 +keep the ledger and evidence and report the save as unconfirmed. On resume retry
 +only saves via `workspace-provider resume REPO --ledger LEDGER --plan PLAN` before
 +dependent work, then re-read any changed inputs and obtain renewed approval.
-+Before deleting scratch run `workspace-provider cleanup-check REPO --ledger LEDGER`;
++Before deleting scratch run `workspace-provider cleanup-check REPO --ledger LEDGER --plan PLAN`;
 +do not delete evidence while it fails. Code and dirty files must be available locally.
 diff --git a/skills/executing-plans/scripts/task-done b/skills/executing-plans/scripts/task-done
-index d6400b4..effb9c0 100755
+index d6400b4..404ee33 100755
 --- a/skills/executing-plans/scripts/task-done
 +++ b/skills/executing-plans/scripts/task-done
-@@ -53,3 +53,9 @@ last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last="(no output)"
+@@ -38,6 +38,10 @@ for a in "$@"; do
+   esac
+ done
+ cmd=${cmd# }
++# Preserve the exact command separately from output; only its text and output
++# digest enter the immutable checkpoint, never raw logs.
++command_file="$dir/task-${n}-command.txt"
++printf '%s\n' "$cmd" > "$command_file"
+ 
+ rc=0
+ "$@" > "$log" 2>&1 || rc=$?
+@@ -53,3 +57,9 @@ last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last="(no output)"
  line="Task $n: complete (commits $(git -C "$repo" rev-parse --short=7 "$base")..$(git -C "$repo" rev-parse --short=7 HEAD), tests: $cmd → $last)"
  printf '%s\n' "$line" >> "$ledger"
  echo "ledger: $line"
 +
 +if [ -f "$repo/.camp/workspace.json" ]; then
-+  if ! bash "$sdd/../../../scripts/workspace-provider" record "$repo" --ledger "$ledger" --plan "$plan" --type task.verified --task "$n" --base "$base" --test-exit 0 >/dev/null; then
++  if ! bash "$sdd/../../../scripts/workspace-provider" record "$repo" --ledger "$ledger" --plan "$plan" --type task.verified --task "$n" --base "$base" --test-exit 0 --verification-command-file "$command_file" --verification-log "$log" >/dev/null; then
 +    echo "Work verified locally; Camp save is unconfirmed. Keep ledger/evidence and retry saving on resume." >&2
 +  fi
 +fi
@@ -62,7 +55,7 @@ index 04f1c65..a129a02 100755
  echo "brief: $brief"
  echo "base: $base"
 diff --git a/skills/subagent-driven-development/SKILL.md b/skills/subagent-driven-development/SKILL.md
-index 4519578..4ac6427 100644
+index 4519578..f166805 100644
 --- a/skills/subagent-driven-development/SKILL.md
 +++ b/skills/subagent-driven-development/SKILL.md
 @@ -337,3 +337,16 @@ covers the whole-branch review, its single fix wave, and how you finish.
@@ -81,7 +74,7 @@ index 4519578..4ac6427 100644
 +provider. A passed worker test is historical evidence, not proof of the whole plan.
 +Save failure preserves the source ledger/evidence; retry saving on resume.
 +Before scratch cleanup require `workspace-provider cleanup-check REPO --ledger
-+LEDGER` for every involved ledger. Only the coordinator writes aggregate briefs.
++LEDGER --plan PLAN` for every involved ledger. Only the coordinator writes aggregate briefs.
 diff --git a/skills/subagent-driven-development/scripts/review-package b/skills/subagent-driven-development/scripts/review-package
 index 04c2b91..0f37339 100755
 --- a/skills/subagent-driven-development/scripts/review-package
@@ -191,6 +184,3 @@ index 0000000..ae271ae
 +[ "$rc" = 7 ] && [ "$(wc -l < "$tmp/calls")" = "$before" ]
 +[ -f "$repo/.superpowers/sdd/plan/progress.md" ]
 +printf 'task events preserve verification and local evidence\n'
--- 
-2.43.0
-

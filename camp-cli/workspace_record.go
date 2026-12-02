@@ -7,7 +7,7 @@ import (
 
 func workspaceRecordCommands(root *cobra.Command) {
 	for _, name := range []string{"record", "resume", "cleanup-check", "refs"} {
-		var repo, ledger, plan, kind, task, base, actor, artifact, approvedBy, scope, taskKey, executionID string
+		var repo, ledger, plan, kind, task, base, actor, artifact, approvedBy, scope, taskKey, executionID, inheritLedger, verificationLog, verificationCommandFile string
 		var exit int
 		var asJSON bool
 		c := &cobra.Command{Use: name, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
@@ -21,8 +21,16 @@ func workspaceRecordCommands(root *cobra.Command) {
 			if !b.Enabled {
 				return workspaceOutput(cmd, workspace.Result{SchemaVersion: 1, Status: "disabled"}, nil)
 			}
+			if (cmd.Name() == "resume" || cmd.Name() == "cleanup-check") && plan == "" {
+				return workspaceOutput(cmd, nil, workspace.ErrInvalid)
+			}
 			if ledger == "" {
 				return workspaceOutput(cmd, nil, workspace.ErrInvalid)
+			}
+			if cmd.Name() == "refs" || cmd.Name() == "cleanup-check" || cmd.Name() == "resume" {
+				if err := workspace.ValidateLedgerOwner(ledger, repo, plan, b); err != nil {
+					return workspaceOutput(cmd, nil, err)
+				}
 			}
 			if cmd.Name() == "refs" {
 				v, err := workspace.LedgerRefs(ledger)
@@ -38,7 +46,7 @@ func workspaceRecordCommands(root *cobra.Command) {
 			}
 			var cps []workspace.Checkpoint
 			if cmd.Name() == "record" {
-				cp, err := workspace.PrepareRecord(workspace.RecordRequest{Ledger: ledger, Plan: plan, Type: kind, Task: task, Base: base, Actor: actor, Artifact: artifact, ApprovedBy: approvedBy, Scope: scope, TestExit: exit, RepoID: b.RepoID, TaskKey: taskKey, ExecutionID: executionID})
+				cp, err := workspace.PrepareRecord(workspace.RecordRequest{Ledger: ledger, Plan: plan, Type: kind, Task: task, Base: base, Actor: actor, Artifact: artifact, ApprovedBy: approvedBy, Scope: scope, TestExit: exit, RepoID: b.RepoID, TaskKey: taskKey, ExecutionID: executionID, Binding: b, Repo: repo, InheritLedger: inheritLedger, VerificationLog: verificationLog, VerificationCommandFile: verificationCommandFile})
 				if err != nil {
 					return workspaceOutput(cmd, nil, err)
 				}
@@ -86,6 +94,9 @@ func workspaceRecordCommands(root *cobra.Command) {
 		c.Flags().IntVar(&exit, "test-exit", 0, "original test exit code")
 		c.Flags().StringVar(&taskKey, "task-key", "", "explicit inherited workflow identity")
 		c.Flags().StringVar(&executionID, "execution-id", "", "explicit inherited execution identity")
+		c.Flags().StringVar(&inheritLedger, "inherit-ledger", "", "approved design ledger to inherit into a new plan ledger")
+		c.Flags().StringVar(&verificationLog, "verification-log", "", "local verification output (digest only is saved)")
+		c.Flags().StringVar(&verificationCommandFile, "verification-command-file", "", "private file containing the actual test command")
 		c.Flags().BoolVar(&asJSON, "json", false, "structured JSON output")
 		root.AddCommand(c)
 	}

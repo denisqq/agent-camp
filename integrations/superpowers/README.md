@@ -9,7 +9,8 @@ The three source patches target Superpowers 7.0.2 at
 `22f0b463e7a5e579904dd6211a520321035526f7`. They are local integration artifacts,
 not an upstream release or a replacement for the installed plugin. Do not apply
 them to a plugin cache: use a separate source checkout and the harness's supported
-local-plugin/skill path. Both live harness installations still need validation.
+local-plugin/skill path. Claude live behavior and full cross-harness continuation still need validation;
+one basic Codex read/write smoke passed.
 
 ## Verify the bundle
 
@@ -50,13 +51,15 @@ change ACLs, configure the installed Superpowers plugin, or publish a fork.
 
 - Startup reads local refs without network. Native using-superpowers then reads
   Camp guidance through MCP. Codex uses skill start rather than a fictional hook.
-- task-brief/task-start/task-done record execution/task checkpoints. A failed test
+- task-brief/task-start/task-done record execution/task checkpoints. Verification records the command, output digest, tested HEAD and dirty-state digest.
+  A failed test
   keeps its original exit code and cannot produce task.verified.
 - Design/plan skills record snapshots and explicit, version-specific approvals.
   Review/handoff skills preserve source refs and restrictions.
 - The ledger stores each full immutable envelope before a save attempt. Unconfirmed
   saves remain visible. Resume retries saves, then validates pinned source hashes;
-  it never repeats tests/commits as a save retry. Cleanup is blocked while unsaved.
+  it never repeats tests/commits as a save retry. Ownership is checked before replay.
+  Missing/empty ledgers fail closed; cleanup requires matching plan/binding and all saves.
 - Child agents receive binding and task/execution refs in their briefs; workers
   use separate result ledgers and inherited identities. Only the coordinator writes
   aggregate briefs. Camp server ACLs remain authoritative.
@@ -72,3 +75,8 @@ rejected before native ledger insertion; no silent truncation occurs.
 
 See [evaluation](../../docs/evaluations/superpowers-integration.md) for what was
 actually verified and what remains unverified.
+
+Design-to-plan transitions use a new plan ledger and `record --inherit-ledger
+DESIGN_LEDGER`. This carries the existing workflow identity and approved design
+refs explicitly. `resume` and `cleanup-check` both require `--plan PLAN` in addition
+to the ledger and repo; viewing another workspace never retargets a pending ledger.

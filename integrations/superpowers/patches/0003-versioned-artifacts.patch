@@ -1,16 +1,3 @@
-From b00703701b5069b5ff40b42091b22a2fd47bc125 Mon Sep 17 00:00:00 2001
-From: Camp integration <camp@example.invalid>
-Date: Wed, 2 Dec 2026 07:06:07 +0100
-Subject: [PATCH] feat: resume from versioned workspace artifacts
-
----
- skills/brainstorming/SKILL.md                  |  9 +++++++++
- skills/finishing-a-development-branch/SKILL.md |  9 +++++++++
- skills/writing-plans/SKILL.md                  |  9 +++++++++
- tests/workspace/test-artifacts.sh              | 10 ++++++++++
- 4 files changed, 37 insertions(+)
- create mode 100644 tests/workspace/test-artifacts.sh
-
 diff --git a/skills/brainstorming/SKILL.md b/skills/brainstorming/SKILL.md
 index 9eb0edc..b933fe4 100644
 --- a/skills/brainstorming/SKILL.md
@@ -29,7 +16,7 @@ index 9eb0edc..b933fe4 100644
 +source with `--approved-by USER --scope SCOPE`. Do not infer approval from saving.
 +Read applicable Camp guidance first. Preserve design refs and the ledger for the plan.
 diff --git a/skills/finishing-a-development-branch/SKILL.md b/skills/finishing-a-development-branch/SKILL.md
-index fa8aeca..2631d38 100644
+index fa8aeca..1ce3c46 100644
 --- a/skills/finishing-a-development-branch/SKILL.md
 +++ b/skills/finishing-a-development-branch/SKILL.md
 @@ -223,3 +223,12 @@ place. If your platform provides a workspace-exit tool, use it.
@@ -43,13 +30,13 @@ index fa8aeca..2631d38 100644
 +handoff artifact containing code commit/dirty refs, verification, limitations and
 +next step. Use `workspace-provider record REPO --ledger LEDGER --plan PLAN
 +--artifact HANDOFF --type handoff.recorded`. Check all ledger saves before cleanup
-+with `workspace-provider cleanup-check REPO --ledger LEDGER`. Keep unsaved source
++with `workspace-provider cleanup-check REPO --ledger LEDGER --plan PLAN`. Keep unsaved source
 +materials. Checkpoint acceptance does not authorize merge, push, release or messages.
 diff --git a/skills/writing-plans/SKILL.md b/skills/writing-plans/SKILL.md
-index 4cf0275..e49821f 100644
+index 4cf0275..8d07c82 100644
 --- a/skills/writing-plans/SKILL.md
 +++ b/skills/writing-plans/SKILL.md
-@@ -202,3 +202,12 @@ them to review the plan and choose an execution method before implementation.
+@@ -202,3 +202,15 @@ them to review the plan and choose an execution method before implementation.
  
  **If Native chosen:**
  - **REQUIRED SUB-SKILL:** Use superpowers:executing-plans
@@ -58,7 +45,10 @@ index 4cf0275..e49821f 100644
 +
 +When saving a plan with Camp enabled, record `plan.recorded` through
 +`workspace-provider record REPO --ledger LEDGER --plan PLAN --artifact PLAN
-+--type plan.recorded`. Carry the approved design refs into the plan and handoff.
++--type plan.recorded --inherit-ledger DESIGN_LEDGER`. Create this plan’s ledger with
++`sdd-workspace PLAN`; the explicit design-ledger inheritance carries its task/execution
++identity and approved design refs into the new plan. Keep both ledgers until their
++checkpoints are saved. Carry those refs into the handoff.
 +After explicit user approval, record `plan.approved` with `--approved-by USER
 +--scope SCOPE`. Changed plan content requires renewed approval. Before execution,
 +read current design/plan versions; a receipt or absence of CAS conflict is not freshness.
@@ -78,6 +68,3 @@ index 0000000..c21de86
 +fi
 +cd "$CAMP_SOURCE"
 +"${CAMP_GO:-go}" test ./installer/workspace -run 'TestResume|TestApproval|TestLedger' -count=1
--- 
-2.43.0
-
