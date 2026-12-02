@@ -93,7 +93,7 @@ plan/design content hashes, repo identity, commit/dirty и payload. Соглас
 
 ## События и обязанности
 
-Предлагаемые семантические события: design.recorded, design.approved, plan.recorded,
+Предлагаемые семантические события: execution.started, design.recorded, design.approved, plan.recorded,
 plan.approved, task.started, task.verified, review.recorded, handoff.recorded.
 Это новые события интеграции; их названия не выдаются за существующий API.
 
@@ -177,3 +177,11 @@ release или рассылки. Не вводим новые runtime dependenci
 согласования. Точные config schema, helper signatures и host-side module placement
 задаются планом с сохранением границ camp-cli/installer и camp-server.
 До реализации требуется утвердить scope и путь поставки upstream-расширения.
+
+## Уточнение для плана от 2026-12-02
+
+[План реализации](../plans/2026-12-02-superpowers-integration.md) задаёт общий
+клиентский CLI/outbox для Superpowers и мода Herdr (`herdrdev/herdr-app`).
+Опциональный launch_id в execution.started позволяет панели подтвердить начало
+запуска по результату агента. Это не события другого продукта herder.sh.
+Планирование разрешено пользователем; исполнение пока не начато.
