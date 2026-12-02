@@ -122,6 +122,13 @@ state and the rebuildable search index use the selected database; document
 storage remains the configured local directory or S3. Existing installations
 must [migrate control data before switching](docs/DEVELOPMENT.md#database-selection).
 
+## Superpowers source integration
+
+An opt-in [source patch bundle](integrations/superpowers/README.md) connects native
+Superpowers instructions and execution checkpoints to Camp. It includes a workspace
+CLI and ledger-based recovery without a delivery queue. This is a local integration;
+interactive harness validation and upstream distribution are still pending.
+
 ## Supported agent harnesses
 
 Connect an existing Camp profile with `camp connect <client> [client...]`, or select clients

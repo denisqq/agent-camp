@@ -20,3 +20,6 @@ See the [workflow artifact index](superpowers/README.md) for status and layout.
 
 - [Setup implementation plan](superpowers/plans/2026-11-05-agent-camp-onboarding.md) — staged work, interfaces,
   regression coverage, and acceptance checks for the agreed product scope.
+
+- [Superpowers integration](../integrations/superpowers/README.md): local source patches and setup.
+- [Superpowers evaluation](evaluations/superpowers-integration.md): verified behavior and remaining checks.

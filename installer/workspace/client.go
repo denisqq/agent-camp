@@ -49,7 +49,8 @@ func Open(ctx context.Context, profileName string) (*Client, error) {
 	mc := mcp.NewClient(&mcp.Implementation{Name: "camp-workspace", Version: "1"}, nil)
 	session, err := mc.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: strings.TrimRight(p.ServerURL, "/") + "/mcp", HTTPClient: hc}, nil)
 	if err != nil {
-		if strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "403") {
+		message := strings.ToLower(err.Error())
+		if strings.Contains(message, "unauthorized") || strings.Contains(message, "forbidden") {
 			return nil, ErrDenied
 		}
 		return nil, ErrUnavailable

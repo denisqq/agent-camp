@@ -72,3 +72,13 @@ revision. Recheck when entering another branch or refreshing the snapshot;
 after compaction, recover any applicable instructions no longer in context.
 If essential instructions cannot be read, explain the missing context and
 continue only work independent of them.
+
+## Native Superpowers provider
+
+When the source integration is enabled, reuse its binding and task/execution refs.
+Native helpers keep checkpoints in the existing Superpowers ledger before direct
+saving. On an unconfirmed save preserve ledger/evidence and retry only saving on
+resume; do not rerun tests or commits. Read current plan/design refs before dependent
+work, because content changes may not produce a Camp CAS conflict. Before deleting
+scratch require `workspace-provider cleanup-check REPO --ledger FILE` to succeed.
+A saved checkpoint is not approval, completion, or permission to publish/merge.

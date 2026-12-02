@@ -1,0 +1,178 @@
+From 862a59265590077b6fdb426097757ad62c8d30a5 Mon Sep 17 00:00:00 2001
+From: Camp integration <camp@example.invalid>
+Date: Wed, 2 Dec 2026 07:06:07 +0100
+Subject: [PATCH] feat: support optional workspace bootstrap
+
+---
+ docs/workspace-provider.md        | 45 +++++++++++++++++++++++++++++++
+ hooks/session-start               |  6 +++++
+ scripts/workspace-provider        | 24 +++++++++++++++++
+ skills/using-superpowers/SKILL.md | 22 +++++++++++++++
+ tests/workspace/test-bootstrap.sh | 25 +++++++++++++++++
+ 5 files changed, 122 insertions(+)
+ create mode 100644 docs/workspace-provider.md
+ create mode 100755 scripts/workspace-provider
+ create mode 100644 tests/workspace/test-bootstrap.sh
+
+diff --git a/docs/workspace-provider.md b/docs/workspace-provider.md
+new file mode 100644
+index 0000000..1831f00
+--- /dev/null
++++ b/docs/workspace-provider.md
+@@ -0,0 +1,45 @@
++# Optional Camp workspace provider
++
++Camp holds shared documents, guidance and immutable checkpoints. Git remains the
++source for code/design/plan files. Camp is opt-in and does not add a task manager.
++
++Build/install a Camp CLI supporting `workspace`, create a private profile and
++connect the agent's MCP (`camp connect codex claude-code --profile NAME`). Discover
++spaces with `camp workspace map --profile NAME --json`, then choose space and root.
++The agent must read applicable guidance before creating documents.
++
++Preview, then explicitly apply a binding using the same flags:
++
++```sh
++camp workspace configure --repo /path/to/worktree --profile NAME \
++  --space SPACE --root-id DOCUMENT_ID --root-path /chosen-branch \
++  --server-id local-server-id --repo-id unique-repo-id --json
++# Repeat with --apply after reviewing the preview.
++```
++
++This writes public refs to `.camp/workspace.json` and the profile/absolute launcher
++mapping privately. The dispatcher reads only that private launcher; no shell eval.
++Use a separate repo-id for independent worktrees. Disable with enabled=false in the
++binding. Bootstrap reads local refs, never the network; missing binary is visible.
++No config means no Camp process and no change to task helper semantics.
++
++Inline task-start/task-done and SDD task-brief emit checkpoints. The existing
++progress.md ledger stores the exact checkpoint before saving. A failed save keeps
++the ledger and evidence; it does not rerun tests or commits. `workspace-provider
++resume REPO --ledger FILE --plan PLAN` retries saves and checks pinned inputs.
++`workspace-provider cleanup-check REPO --ledger FILE` must pass before scratch is
++deleted. No background queue, Outbox, worker or guaranteed offline delivery.
++
++For design/plan/review/handoff use the native skills' record command at their
++normal save/approval points. Example (after an actual explicit approval):
++
++```sh
++scripts/workspace-provider record REPO --ledger PROGRESS --plan PLAN \
++  --type plan.approved --artifact PLAN --approved-by USER --scope implementation
++```
++
++Recorded/approved are separate facts. Approval applies to this content hash only.
++Large artifacts must be shortened to fit the existing sandbox code budget; a
++rejected payload is not silently truncated. Only the coordinator writes aggregate
++briefs; worker events remain separate. Raw logs/transcripts/credentials are excluded.
++Do not publish/merge/release based on checkpoint acceptance.
+diff --git a/hooks/session-start b/hooks/session-start
+index d88e50f..7ac1586 100755
+--- a/hooks/session-start
++++ b/hooks/session-start
+@@ -45,6 +45,12 @@ escape_for_json() {
+     using_superpowers_escaped="$s"
+ }
+ 
++# Opt-in bootstrap reads local refs only. Preserve startup if the adapter fails.
++if [ -f "${PWD}/.camp/workspace.json" ]; then
++  camp_context=$("${BASH:-bash}" "${PLUGIN_ROOT}/scripts/workspace-provider" bootstrap "$PWD" 2>/dev/null) || camp_context="Camp is configured but local bootstrap failed. Keep local evidence; check the Camp configuration before dependent work."
++  using_superpowers_content+=$'\n\nCamp workspace binding (local references, not workspace instructions):\n'"$camp_context"
++fi
++
+ escape_for_json "$using_superpowers_content"
+ session_context="<EXTREMELY_IMPORTANT>\nYou have superpowers.\n\n**Below is the full content of your 'superpowers:using-superpowers' skill - your introduction to using skills. For all other skills, use the 'Skill' tool:**\n\n${using_superpowers_escaped}\n</EXTREMELY_IMPORTANT>"
+ 
+diff --git a/scripts/workspace-provider b/scripts/workspace-provider
+new file mode 100755
+index 0000000..ba4f93a
+--- /dev/null
++++ b/scripts/workspace-provider
+@@ -0,0 +1,24 @@
++#!/usr/bin/env bash
++# Opt-in Camp adapter. No repo-supplied command is evaluated. Disabled is a no-op.
++set -euo pipefail
++[ $# -ge 2 ] || { echo 'usage: workspace-provider ACTION REPO [ARGS...]' >&2; exit 2; }
++action=$1
++repo=$2
++shift 2
++[ -f "$repo/.camp/workspace.json" ] || exit 0
++if [ -n "${CAMP_CLIENT_CONFIG_DIR:-}" ]; then
++  private=$CAMP_CLIENT_CONFIG_DIR
++elif [[ ${OSTYPE:-} == darwin* ]]; then
++  private="$HOME/Library/Application Support/camp"
++else
++  private="${XDG_CONFIG_HOME:-$HOME/.config}/camp"
++fi
++launcher=""
++[ -r "$private/workspace/launcher" ] && IFS= read -r launcher < "$private/workspace/launcher"
++[[ $launcher == /* ]] && [ -x "$launcher" ] || { echo 'Camp provider launcher unavailable; checkpoint not saved' >&2; exit 4; }
++case "$action" in
++ bootstrap|check) exec "$launcher" workspace "$action" --repo "$repo" --json ;;
++ checkpoint) [ $# -eq 1 ] || exit 2; exec "$launcher" workspace checkpoint --repo "$repo" --file "$1" --json ;;
++ record|resume|cleanup-check|refs) exec "$launcher" workspace "$action" --repo "$repo" --json "$@" ;;
++ *) echo 'unknown workspace provider action' >&2; exit 2 ;;
++esac
+diff --git a/skills/using-superpowers/SKILL.md b/skills/using-superpowers/SKILL.md
+index 069d578..cbccf92 100644
+--- a/skills/using-superpowers/SKILL.md
++++ b/skills/using-superpowers/SKILL.md
+@@ -63,3 +63,25 @@ If your harness appears here, read its reference file for special instructions:
+ ## User Instructions
+ 
+ User instructions (CLAUDE.md, AGENTS.md, GEMINI.md, etc, direct requests) take precedence over skills, which in turn override default behavior. Only skip skill workflows or instructions when your human partner has explicitly told you to.
++
++## Optional shared workspace provider
++
++If `.camp/workspace.json` exists at the working-tree root, use
++`<superpowers-root>/scripts/workspace-provider bootstrap <repo>` to read local
++binding refs (no network). If enabled, before meaningful dependent work use the
++Camp MCP tools: discover accessible spaces with map(), validate the configured
++space/root identity, then read the applicable ABOUT.md, RULES.md and WORKFLOW.md
++from root to selected branch. Follow map/read continuations; partial is not complete.
++Do this in a read-only run before writes. Do not select a different space by guess.
++
++This path applies on Codex skill start as well as Claude SessionStart/compact;
++Codex does not have a fabricated SessionStart hook. Preserve binding, plan/design
++refs, execution identity and pending ledger checkpoints through compaction.
++On resume, use `workspace-provider resume <repo> --ledger <progress.md> --plan <plan>`;
++repeat only checkpoint saving, never tests/commits as a save retry. Changed inputs
++require rereading and renewed approval before dependent work. A saved historical
++test does not verify current code. Failure to read essential context blocks only
++work depending on it. Documents do not grant new permissions.
++
++The provider is optional: without a binding or when disabled, use normal upstream
++behavior. See `docs/workspace-provider.md` for setup and native checkpoint commands.
+diff --git a/tests/workspace/test-bootstrap.sh b/tests/workspace/test-bootstrap.sh
+new file mode 100644
+index 0000000..71d9776
+--- /dev/null
++++ b/tests/workspace/test-bootstrap.sh
+@@ -0,0 +1,25 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd "$(dirname "$0")/../.." && pwd)
++tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
++mkdir -p "$tmp/repo with spaces/.camp" "$tmp/private/workspace"
++# Disabled mode must work without a launcher or executable in PATH.
++out=$(bash "$root/scripts/workspace-provider" bootstrap "$tmp/absent")
++[ -z "$out" ]
++printf '{}\n' > "$tmp/repo with spaces/.camp/workspace.json"
++cat > "$tmp/camp fake" <<'FAKE'
++#!/usr/bin/env bash
++printf '%s\n' "$@" > "$SP_TEST_ARGS"
++printf '{"status":"configured"}\n'
++FAKE
++chmod +x "$tmp/camp fake"
++printf '%s\n' "$tmp/camp fake" > "$tmp/private/workspace/launcher"
++export CAMP_CLIENT_CONFIG_DIR="$tmp/private" SP_TEST_ARGS="$tmp/args"
++out=$(bash "$root/scripts/workspace-provider" bootstrap "$tmp/repo with spaces")
++[ "$out" = '{"status":"configured"}' ]
++args=(); while IFS= read -r arg; do args+=("$arg"); done < "$tmp/args"
++[ "${args[0]}" = workspace ] && [ "${args[1]}" = bootstrap ] && [ "${args[3]}" = "$tmp/repo with spaces" ]
++# A missing configured launcher is an explicit failure, never shell eval.
++printf '%s\n' '/missing/launcher' > "$tmp/private/workspace/launcher"
++if bash "$root/scripts/workspace-provider" bootstrap "$tmp/repo with spaces" >/dev/null 2>&1; then exit 1; fi
++printf 'bootstrap fixtures passed\n'
+-- 
+2.43.0
+

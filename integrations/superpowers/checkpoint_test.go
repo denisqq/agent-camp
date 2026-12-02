@@ -1,13 +1,18 @@
 package superpowers_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/denisqq/agent-camp/camp-server/api"
@@ -19,7 +24,7 @@ import (
 	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
-func liveClient(t *testing.T) (*workspace.Client, *camp.Store, workspace.Binding) {
+func liveClient(t *testing.T, dropReply ...bool) (*workspace.Client, *camp.Store, workspace.Binding) {
 	t.Helper()
 	python := os.Getenv("CAMP_TEST_PYTHON")
 	if python == "" {
@@ -43,7 +48,24 @@ func liveClient(t *testing.T) (*workspace.Client, *camp.Store, workspace.Binding
 	script, _ := filepath.Abs("../../runner/camp_runner.py")
 	pool := runner.New(runner.Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 2})
 	t.Cleanup(func() { pool.Close() })
-	server := httptest.NewServer(api.New(camp.NewSessions(camp.NewBroker(store, auth), pool)))
+	handler := api.New(camp.NewSessions(camp.NewBroker(store, auth), pool))
+	var dropped atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(dropReply) > 0 && dropReply[0] && r.Method == "POST" {
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			if strings.Contains(string(body), `"name":"run"`) && !dropped.Swap(true) {
+				rr := httptest.NewRecorder()
+				handler.ServeHTTP(rr, r)
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err == nil {
+					conn.Close()
+				}
+				return
+			}
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
 	if err := (credstore.Store{Dir: credstore.DefaultDir()}).Save("fixture", token); err != nil {
@@ -203,4 +225,24 @@ func TestCLIConfigureOfflineRecovery(t *testing.T) {
 	ps.Save(profile)
 	run(0, "resume", "--repo", repo, "--ledger", ledger, "--plan", plan, "--json")
 	run(0, "cleanup-check", "--repo", repo, "--ledger", ledger, "--json")
+}
+
+func TestLostReceiptNewSession(t *testing.T) {
+	c, store, b := liveClient(t, true)
+	var commits atomic.Int32
+	store.OnCommit = func(string) { commits.Add(1) }
+	cp := event("lost")
+	r, err := c.SaveCheckpoint(t.Context(), b, cp)
+	if err == nil || r.Status != "unsaved" {
+		t.Fatalf("lost reply %+v %v", r, err)
+	}
+	next, err := workspace.Open(t.Context(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	r, err = next.SaveCheckpoint(t.Context(), b, cp)
+	if err != nil || r.Status != "accepted" || commits.Load() != 1 {
+		t.Fatalf("recovery %+v %v commits %d", r, err, commits.Load())
+	}
 }
