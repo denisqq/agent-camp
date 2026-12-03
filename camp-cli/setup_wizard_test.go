@@ -143,3 +143,28 @@ func TestReadOnlyWizardCheckDoesNotRequireIntegrationPreview(t *testing.T) {
 		t.Fatal("read-only check blocked", m.err)
 	}
 }
+func TestWizardBackDuringPreviewCanDeselectAndApply(t *testing.T) {
+	m := newSetupWizard(setupChoices{Superpowers: true, Clients: []string{"codex"}}, nil, nil)
+	m.page = wizardSummary
+	m.previewPending = true
+	m.previewGeneration = 1
+	m.preview = func([]string) (sp.Plan, error) { return sp.Plan{}, nil }
+	m = wizardKey(m, "esc")
+	next, _ := m.Update(wizardPreviewMsg{generation: 1, plan: sp.Plan{}})
+	m = next.(setupWizard)
+	m = wizardKey(m, "esc")
+	m = wizardKey(m, "space")
+	m = wizardKey(m, "enter")
+	m = wizardKey(m, "enter")
+	m = wizardKey(m, "enter")
+	if !m.approved {
+		t.Fatalf("confirmation stuck: pending=%v error=%s", m.previewPending, m.err)
+	}
+}
+func TestWizardPrefersExactSavedProfileAtSameEndpoint(t *testing.T) {
+	m := newSetupWizard(setupChoices{Server: "https://camp.example", Profile: "work"}, []profiles.Profile{{Name: "personal", ServerURL: "https://camp.example"}, {Name: "work", ServerURL: "https://camp.example"}}, nil)
+	m = wizardKey(m, "enter")
+	if m.cursor != 3 {
+		t.Fatal("wrong account is the default", m.cursor)
+	}
+}

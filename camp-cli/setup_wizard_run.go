@@ -125,6 +125,12 @@ func wizardDefaults() (setupChoices, []profiles.Profile, map[string]bool, error)
 			}
 			c.Server = server
 		}
+		for _, p := range saved {
+			if p.Name == prior.Choices.Profile {
+				c.Profile = p.Name
+				break
+			}
+		}
 		c.Name = prior.Choices.Name
 		c.Superpowers = prior.Choices.Superpowers
 		c.Clients = nil
@@ -231,41 +237,7 @@ func interactiveSetup(cmd *cobra.Command) error {
 			return err
 		}
 	}
-	ops := wizardOperations{
-		Install: func(ctx context.Context, p sp.Plan) error {
-			fmt.Fprintln(cmd.OutOrStdout(), "Preparing pinned Superpowers source and native client registration…")
-			if err := sp.Apply(ctx, p); err != nil {
-				return err
-			}
-			fmt.Fprintln(cmd.OutOrStdout(), "Superpowers configured. Reload the selected clients to activate it.")
-			return nil
-		},
-		Setup: func(ctx context.Context, c setupChoices) error {
-			if c.UseProfile {
-				if len(c.Clients) == 0 {
-					return nil
-				}
-				return connectMultiple(cmd.OutOrStdout(), c.Clients, "", c.Profile, "", false, false)
-			}
-			fmt.Fprintln(cmd.OutOrStdout(), "Configuring Camp and selected agents…")
-			if err := configureSetupDatabase(cmd, c.Server); err != nil {
-				return err
-			}
-			return setupRunProfile(ctx, c.Server, c.Name, c.Clients, false, c.StartService, c.Profile)
-		},
-		Connect: func(ctx context.Context, c setupChoices) error {
-			fmt.Fprintln(cmd.OutOrStdout(), "Connecting selected agents to the saved Camp profile…")
-			if len(c.Clients) == 0 {
-				return nil
-			}
-			return connectMultiple(cmd.OutOrStdout(), c.Clients, "", c.Profile, "", false, false)
-		},
-		Bind: func(ctx context.Context, c setupChoices) error { return interactiveBind(cmd, c.Profile, c.Repo) },
-		Check: func(ctx context.Context, profile string) error {
-			fmt.Fprintln(cmd.OutOrStdout(), "Checking Camp connection (read-only)…")
-			return checkWizardProfile(ctx, cmd.OutOrStdout(), profile)
-		},
-	}
+	ops := setupWizardOperations(cmd)
 	if err := executeWizardChoices(cmd.Context(), choices, plan, ops); err != nil {
 		return err
 	}
@@ -280,6 +252,49 @@ func interactiveSetup(cmd *cobra.Command) error {
 	}
 	return nil
 }
+func setupWizardOperations(cmd *cobra.Command) wizardOperations {
+	return wizardOperations{
+		Install: func(ctx context.Context, p sp.Plan) error {
+			fmt.Fprintln(cmd.OutOrStdout(), "Preparing pinned Superpowers source and native client registration…")
+			if err := sp.Apply(ctx, p); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Superpowers configured. Reload the selected clients to activate it.")
+			return nil
+		},
+		Setup: func(ctx context.Context, c setupChoices) error {
+			if c.UseProfile {
+				if len(c.Clients) == 0 {
+					return nil
+				}
+				return connectMultiple(cmd.OutOrStdout(), c.Clients, c.Server, c.Profile, "", false, false)
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Configuring Camp and selected agents…")
+			if err := configureSetupDatabase(cmd, c.Server); err != nil {
+				return err
+			}
+			return setupRunProfile(ctx, c.Server, c.Name, c.Clients, false, c.StartService, c.Profile)
+		},
+		Connect: func(ctx context.Context, c setupChoices) error {
+			fmt.Fprintln(cmd.OutOrStdout(), "Connecting selected agents to the saved Camp profile…")
+			if len(c.Clients) == 0 {
+				return nil
+			}
+			return connectMultiple(cmd.OutOrStdout(), c.Clients, c.Server, c.Profile, "", false, false)
+		},
+		Bind: func(ctx context.Context, c setupChoices) error {
+			if c.BindSpace != "" {
+				return bindWorkspace(ctx, c.Profile, c.Repo, c.BindSpace)
+			}
+			return interactiveBind(cmd, c.Profile, c.Repo)
+		},
+		Check: func(ctx context.Context, profile string) error {
+			fmt.Fprintln(cmd.OutOrStdout(), "Checking Camp connection (read-only)…")
+			return checkWizardProfile(ctx, cmd.OutOrStdout(), profile)
+		},
+	}
+}
+
 func checkWizardProfile(ctx context.Context, out io.Writer, name string) error {
 	p, err := (profiles.Store{Dir: profiles.DefaultDir()}).Load(name)
 	if err != nil {

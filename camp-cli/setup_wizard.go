@@ -132,6 +132,9 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		if key == "esc" {
+			m.previewPending = false
+			m.previewPlan = nil
+			m.previewGeneration++
 			switch m.page {
 			case wizardAction:
 				m.cancelled = true
@@ -285,6 +288,8 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.page = wizardSummary
 				m.cursor = 0
 				m.previewPlan = nil
+				m.previewPending = false
+				m.previewGeneration++
 				if m.choices.Superpowers && m.preview != nil {
 					m.previewPending = true
 					m.previewGeneration++
@@ -309,24 +314,30 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func (m setupWizard) defaultConnectionCursor() int {
-	if m.choices.Action == "integrations" || m.choices.Action == "doctor" {
-		for i, p := range m.saved {
-			if p.Name == m.choices.Profile {
-				return i
-			}
-		}
+	savedOnly := m.choices.Action == "integrations" || m.choices.Action == "doctor"
+	if !savedOnly && m.choices.Server == "" {
 		return 0
 	}
-	if m.choices.Server == "" {
-		return 0
+	offset := 2
+	if savedOnly {
+		offset = 0
+	}
+	for i, p := range m.saved {
+		if p.Name == m.choices.Profile && (m.choices.Server == "" || p.ServerURL == m.choices.Server) {
+			return i + offset
+		}
 	}
 	for i, p := range m.saved {
 		if p.ServerURL == m.choices.Server {
-			return i + 2
+			return i + offset
 		}
+	}
+	if savedOnly {
+		return 0
 	}
 	return 1
 }
+
 func hasNativeSuperpowersClient(keys []string) bool {
 	for _, k := range keys {
 		if k == "codex" || k == "claude-code" {

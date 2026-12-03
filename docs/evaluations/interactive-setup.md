@@ -48,3 +48,28 @@ Claude OAuth, cross-harness/compaction and macOS validation limits remain docume
 the Superpowers evaluation. This installer does not manage project/app-scoped duplicate
 plugins or overwrite an unmanaged real Codex skills directory. A failed stage can leave
 previously confirmed stages applied; errors preserve concrete progress for retry.
+
+## Independent review fixes
+
+One fresh read-only whole-branch review found four actionable issues. Regression
+tests first reproduced them, then passed after a single fix pass:
+
+- Saved connections now pass their actual server URL to client installation.
+  Tests exercise the production callbacks and actual client configuration writes.
+- Back navigation invalidates asynchronous preview generations and clears pending
+  state, so deselecting an integration cannot leave confirmation blocked.
+- Saved profile names are restored and preferred over same-endpoint matches;
+  another account on the same server is not selected by default.
+- An explicit interactive --bind uses that space directly, matching the summary.
+  A callback test and real PTY rerun verify that no second picker opens.
+
+A fresh full PTY installation and a saved-connection rerun both passed. The latter
+used two profiles on the same endpoint and confirmed the selected profile in the
+written Codex MCP args. Native Claude plugin validation passes with matching managed
+marketplace/manifest versions. These checks cover configuration, not live model behavior.
+
+Final check chain after review fixes passed: go build ./..., full go test -count=1
+./... (real sandbox/native helpers and pinned source enabled), targeted race for
+CLI/setup/workspace/source packages, go vet ./..., git diff --check and CLI dependency
+boundary check. No deferred minor review findings. Managed plugin validation passed
+without the earlier version warning.
