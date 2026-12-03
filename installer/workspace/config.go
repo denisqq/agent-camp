@@ -13,6 +13,10 @@ import (
 	"github.com/denisqq/agent-camp/internal/config"
 )
 
+var profileSegment = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
+
+func validProfile(s string) bool { return profileSegment.MatchString(s) }
+
 var segment = regexp.MustCompile(`^[a-z0-9-]{1,80}$`)
 
 func validSegment(s string) bool { return segment.MatchString(s) }
@@ -60,7 +64,7 @@ func LoadLocal(b Binding) (LocalBinding, error) {
 	if err != nil {
 		return l, ErrInvalid
 	}
-	if decodeStrict(data, &l) != nil || !validSegment(l.Profile) || !filepath.IsAbs(l.Launcher) {
+	if decodeStrict(data, &l) != nil || !validProfile(l.Profile) || !filepath.IsAbs(l.Launcher) {
 		return l, ErrInvalid
 	}
 	return l, nil
@@ -86,7 +90,7 @@ func privateWrite(filename string, data []byte) error {
 	return os.Rename(f.Name(), filename)
 }
 func SaveBinding(repo string, b Binding, l LocalBinding) error {
-	if b.Validate() != nil || !validSegment(l.Profile) || !filepath.IsAbs(l.Launcher) {
+	if b.Validate() != nil || !validProfile(l.Profile) || !filepath.IsAbs(l.Launcher) {
 		return ErrInvalid
 	}
 	private, _ := json.MarshalIndent(l, "", "  ")

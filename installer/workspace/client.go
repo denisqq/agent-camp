@@ -24,7 +24,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 func Open(ctx context.Context, profileName string) (*Client, error) {
-	if !validSegment(profileName) {
+	if !validProfile(profileName) {
 		return nil, ErrInvalid
 	}
 	p, err := (profiles.Store{Dir: profiles.DefaultDir()}).Load(profileName)
@@ -35,7 +35,7 @@ func Open(ctx context.Context, profileName string) (*Client, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, ErrInvalid
 	}
-	if p.CredentialRef != "" && !validSegment(p.CredentialRef) {
+	if p.CredentialRef != "" && !validProfile(p.CredentialRef) {
 		return nil, ErrInvalid
 	}
 	token := ""

@@ -56,6 +56,8 @@ type RuntimeAcquirer interface {
 
 // Options configure one setup run.
 type Options struct {
+	// ProfileName selects a private connection without retargeting the legacy local alias.
+	ProfileName string
 	// ConfigPath is the persistent configuration file (empty: user default).
 	ConfigPath string
 	// Server is an existing remote server; empty means local instance.
@@ -93,6 +95,7 @@ type state struct {
 	Workspace     string `json:"workspace,omitempty"`
 	// DoneClients are client keys already integrated in an earlier run.
 	DoneClients []string `json:"done_clients"`
+	DoneProfile string   `json:"done_profile,omitempty"`
 }
 
 // AcquireRuntime obtains the matched server runtime and persists its
@@ -159,6 +162,13 @@ func acquireSetupLock(dir string) (func(), error) {
 }
 
 func run(ctx context.Context, o Options, profileStore profiles.Store) (Result, error) {
+	profileName := o.ProfileName
+	if profileName == "" {
+		profileName = "local"
+	}
+	if filepath.Base(profileName) != profileName || strings.ContainsAny(profileName, "/\\") || profileName == "." || profileName == ".." {
+		return Result{}, fmt.Errorf("invalid profile name")
+	}
 	if o.AgentName == "" {
 		o.AgentName = defaultAgentName()
 	}
@@ -291,7 +301,7 @@ func run(ctx context.Context, o Options, profileStore profiles.Store) (Result, e
 	}
 
 	profile := profiles.Profile{
-		Name:          "local",
+		Name:          profileName,
 		Launcher:      o.Launcher,
 		Workspace:     st.Workspace,
 		ServerURL:     st.Server,
@@ -306,12 +316,20 @@ func run(ctx context.Context, o Options, profileStore profiles.Store) (Result, e
 	// Stage 3: clients. Failures are resumable: completed clients are
 	// recorded, the next run continues with the rest.
 	result := Result{Server: st.Server, UserID: st.UserID, AgentID: st.AgentID, Workspace: st.Workspace}
+	doneProfile := st.DoneProfile
+	if doneProfile == "" {
+		doneProfile = "local"
+	}
+	if doneProfile != profileName {
+		st.DoneClients = nil
+	}
+	st.DoneProfile = profileName
 	for _, client := range o.Clients {
 		if containsStr(st.DoneClients, client) {
 			result.Clients = append(result.Clients, client)
 			continue
 		}
-		if err := o.ClientInstaller.Install(client, "local"); err != nil {
+		if err := o.ClientInstaller.Install(client, profileName); err != nil {
 			result.Pending = append(result.Pending, client)
 			// Persist progress so far before failing.
 			_ = writeState(statePath, st)

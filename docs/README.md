@@ -23,3 +23,7 @@ See the [workflow artifact index](superpowers/README.md) for status and layout.
 
 - [Superpowers integration](../integrations/superpowers/README.md): local source patches and setup.
 - [Superpowers evaluation](evaluations/superpowers-integration.md): verified behavior and remaining checks.
+
+- [Interactive setup](superpowers/specs/2026-12-03-interactive-setup-design.md): Bubble Tea installation and repeat-configuration flow.
+
+- [Interactive setup evaluation](evaluations/interactive-setup.md): terminal, source-install and automation checks.

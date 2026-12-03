@@ -51,6 +51,18 @@ before, discuss a draft, and leave a useful handoff for whoever comes next.
 
 ## Quickstart
 
+Run `camp setup` in a terminal to open the Bubble Tea installation wizard. Choose
+a connection, agent clients and optional Superpowers integration, review the changes,
+then optionally bind the current folder to a discovered Camp space. Repeat setup to
+configure agents/integrations or check an existing connection.
+
+For scripts and agents, use flags; `--json`, `--non-interactive` and non-terminal
+input never open the wizard. For example:
+
+```bash
+camp setup --non-interactive --clients codex,claude-code --json
+```
+
 ```bash
 npx agent-camp setup --clients codex,claude-code
 ```

@@ -24,6 +24,29 @@ This applies the series in order in a temporary copy and runs bootstrap, helper,
 SDD and artifact contracts plus upstream hook tests. The original source checkout
 and installed plugins are unchanged. Test logs may include expected offline warnings.
 
+## Install with the Camp wizard
+
+`camp setup` now offers Superpowers as an optional installation step. It downloads
+and verifies the exact source archive, applies the embedded patches in a managed
+private directory, and previews native client changes. Codex receives a native
+skills symlink; Claude receives a local-directory marketplace. Existing sources
+are preserved; enabled user-level Claude Superpowers entries are switched off
+when the managed source is selected. An unmanaged real skills directory conflicts.
+The summary shows the pinned v7.0.2 source and affected paths before applying.
+
+The wizard can bind the current folder to an explicitly selected accessible space.
+For automation:
+
+```sh
+camp setup --non-interactive --server https://camp.example.com \
+  --clients codex,claude-code --integrations superpowers --bind SPACE --json
+```
+
+This configures source/MCP entries; reload clients and verify activation. A separate
+Superpowers plugin enabled through an app or project scope may still need to be
+disabled in that scope. The installer does not change installed plugin caches or
+project plugin settings. Live Claude/Codex behavioral limits below still apply.
+
 ## Configure a workspace
 
 Build Camp, create/use an authorized private profile, and install Camp MCP for your
@@ -44,8 +67,9 @@ For the entire space use `--root-path /` and omit `--root-id`: the space root is
 not a document. A non-root binding requires an existing stable root document ID.
 Bindings are opt-in per worktree. `.camp/workspace.json` holds public refs only;
 private profile mapping and absolute launcher live under Camp's client config dir.
-Use `CAMP_CLIENT_CONFIG_DIR` for an isolated setup. Setup does not create spaces,
-change ACLs, configure the installed Superpowers plugin, or publish a fork.
+Use `CAMP_CLIENT_CONFIG_DIR` for an isolated setup. Workspace configuration does not create spaces or change ACLs. The wizard registers
+a separately managed compatible source; it does not edit an installed plugin cache
+or publish a fork.
 
 ## Native behavior
 

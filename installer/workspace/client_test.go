@@ -74,3 +74,23 @@ func TestUnavailableReturnsUnsaved(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+func TestExistingProfileNameWithCaseAndUnderscore(t *testing.T) {
+	c := testClient(t, func(string, map[string]any) (map[string]any, bool) {
+		return map[string]any{"coverage": "complete", "spaces": []any{}}, false
+	})
+	_ = c
+	s := profiles.Store{Dir: profiles.DefaultDir()}
+	p, err := s.Load("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "Remote_Work"
+	if s.Save(p) != nil {
+		t.Fatal("profile save")
+	}
+	other, err := Open(t.Context(), p.Name)
+	if err != nil {
+		t.Fatal("existing profile alias rejected", err)
+	}
+	other.Close()
+}
