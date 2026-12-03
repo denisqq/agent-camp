@@ -65,3 +65,44 @@ func (c *Client) CheckBinding(ctx context.Context, b Binding) error {
 	}
 	return nil
 }
+
+// CheckWritableBinding checks the space's advertised write action. The write
+// operation still enforces the effective ACL on each concrete document path.
+func (c *Client) CheckWritableBinding(ctx context.Context, b Binding) error {
+	if err := c.CheckBinding(ctx, b); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	cursor := ""
+	for {
+		page, err := c.Map(ctx, MapRequest{Cursor: cursor})
+		if err != nil {
+			return err
+		}
+		spaces, ok := page["spaces"].([]any)
+		if !ok {
+			return ErrInvalid
+		}
+		for _, entry := range spaces {
+			space, _ := entry.(map[string]any)
+			if space["id"] != b.SpaceID {
+				continue
+			}
+			actions, _ := space["actions"].([]any)
+			for _, action := range actions {
+				if action == "write" {
+					return nil
+				}
+			}
+			return ErrDenied
+		}
+		cursor, _ = page["cursor"].(string)
+		if cursor == "" {
+			return ErrDenied
+		}
+		if seen[cursor] {
+			return ErrUnavailable
+		}
+		seen[cursor] = true
+	}
+}

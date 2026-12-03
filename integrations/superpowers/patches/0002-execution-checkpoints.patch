@@ -49,7 +49,7 @@ diff --git a/skills/subagent-driven-development/SKILL.md b/skills/subagent-drive
 index 4519578..f166805 100644
 --- a/skills/subagent-driven-development/SKILL.md
 +++ b/skills/subagent-driven-development/SKILL.md
-@@ -337,3 +337,16 @@ covers the whole-branch review, its single fix wave, and how you finish.
+@@ -337,3 +337,17 @@ covers the whole-branch review, its single fix wave, and how you finish.
  | "Reviews slow the loop down" | The loop without reviews is just unverified churn. Reviews are the loop's brakes and steering. |
  | "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Controllers without one have re-dispatched entire completed task sequences. |
  | "The implementer spawned its own reviewer — free extra assurance" | It's a duplicate seat reviewing the same diff; the task review is the gate. A worker-spawned reviewer is a defect to flag, not rigor. |
@@ -59,7 +59,8 @@ index 4519578..f166805 100644
 +With Camp enabled, task-brief adds the workspace binding and coordinator ledger.
 +Pass task/execution refs, approved input revisions/hashes and bounded Camp refs to
 +each worker explicitly. A worker records separate review/result checkpoints using
-+its own actor identity and ledger, and inherited `--task-key`/`--execution-id` from
++its own actor identity and ledger, `--destination-ledger` pointing to the coordinator
++ledger, and inherited `--task-key`/`--execution-id` from
 +the brief refs, never an aggregate BriefUpdate. The coordinator
 +reads those results and records `review.recorded` and handoff through the native
 +provider. A passed worker test is historical evidence, not proof of the whole plan.
@@ -88,13 +89,19 @@ diff --git a/skills/subagent-driven-development/scripts/task-brief b/skills/suba
 index a490211..c3f3fec 100755
 --- a/skills/subagent-driven-development/scripts/task-brief
 +++ b/skills/subagent-driven-development/scripts/task-brief
-@@ -105,4 +105,20 @@ if [ ! -s "$out" ]; then
+@@ -105,4 +105,26 @@ if [ ! -s "$out" ]; then
    exit 3
  fi
  
-+repo=$("${BASH:-bash}" "$here/sdd-repo" --with-commit)
-+workspace=$("${BASH:-bash}" "$here/sdd-workspace" "$plan")
-+if [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$workspace/progress.md" 2>/dev/null; then
++repo=$("${BASH:-bash}" "$here/sdd-repo" --with-commit 2>/dev/null) || repo=""
++if [ -z "$repo" ]; then
++  workspace=""
++elif [ -f "$repo/.camp/workspace.json" ]; then
++  workspace=$("${BASH:-bash}" "$here/sdd-workspace" "$plan")
++else
++  workspace=$(CAMP_SDD_LOOKUP_ONLY=1 "${BASH:-bash}" "$here/sdd-workspace" "$plan")
++fi
++if [ -n "$workspace" ] && { [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$workspace/progress.md" 2>/dev/null; }; then
 +  provider="$here/../../../scripts/workspace-provider"
 +  if ! bash "$provider" record "$repo" --ledger "$workspace/progress.md" --plan "$plan" --type execution.started --base "$(git -C "$repo" rev-parse HEAD)" >/dev/null; then
 +    echo "Camp execution checkpoint not saved; preserve the ledger" >&2
@@ -175,3 +182,23 @@ index 0000000..ae271ae
 +[ "$rc" = 7 ] && [ "$(wc -l < "$tmp/calls")" = "$before" ]
 +[ -f "$repo/.superpowers/sdd/plan/progress.md" ]
 +printf 'task events preserve verification and local evidence\n'
+
+diff --git a/skills/subagent-driven-development/scripts/sdd-workspace b/skills/subagent-driven-development/scripts/sdd-workspace
+--- a/skills/subagent-driven-development/scripts/sdd-workspace
++++ b/skills/subagent-driven-development/scripts/sdd-workspace
+@@ -84,6 +84,7 @@ owns() {
+   if [ -e "$1/plan-path" ]; then
+     [ "$(cat "$1/plan-path")" = "$plan_id" ]
+   else
++    [ "${CAMP_SDD_LOOKUP_ONLY:-}" != 1 ] || exit 0
+     mkdir -p "$1"
+     printf '%s\n' "$plan_id" > "$1/plan-path"
+   fi
+@@ -102,6 +103,6 @@ fi
+ # Create-only: a repo may commit its own .gitignore here (e.g. to version
+ # progress.md ledgers); overwriting it would revert that on every run.
+-[ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
++[ "${CAMP_SDD_LOOKUP_ONLY:-}" = 1 ] || [ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
+ 
+ # On Windows (Git Bash, MSYS2, Cygwin) print C:/Users/... rather than
+ # /c/Users/... or /tmp/...: the caller may be PowerShell or another native

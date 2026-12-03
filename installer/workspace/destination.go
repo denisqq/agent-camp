@@ -16,10 +16,11 @@ import (
 // A workflow choice is private to this device. A copied progress file cannot
 // select a new account or silently redirect subsequent checkpoints.
 type Destination struct {
-	Binding Binding
-	Profile string
-	Repo    string
-	Plan    string
+	Binding   Binding
+	Profile   string
+	ServerURL string `json:",omitempty"`
+	Repo      string
+	Plan      string
 }
 
 // A fresh ledger gets a fresh key even when Superpowers reuses its scratch path.

@@ -28,6 +28,7 @@ type RecordRequest struct {
 	Repo, InheritLedger, VerificationCommandFile, VerificationLog                                    string
 	Binding                                                                                          Binding
 	TestExit                                                                                         int
+	Preview                                                                                          bool
 }
 type ledgerOwner struct {
 	Version     int     `json:"version"`
@@ -424,10 +425,14 @@ func PrepareRecord(r RecordRequest) (Checkpoint, error) {
 		}
 		payload["design_approvals"] = approvals
 	}
-	err = withLedger(r.Ledger, true, func(f *os.File) error {
-		st, err := readLedger(f)
-		if err != nil {
-			return err
+	prepare := func(f *os.File) error {
+		var st ledgerState
+		if f != nil {
+			var err error
+			st, err = readLedger(f)
+			if err != nil {
+				return err
+			}
 		}
 		owner := st.Owner
 		if owner == nil {
@@ -483,6 +488,9 @@ func PrepareRecord(r RecordRequest) (Checkpoint, error) {
 		if _, err := checkpointCode(r.Binding, out); err != nil {
 			return err
 		}
+		if r.Preview {
+			return nil
+		}
 		data, _ := json.Marshal(out)
 		prefix := ""
 		if st.Owner == nil {
@@ -491,7 +499,16 @@ func PrepareRecord(r RecordRequest) (Checkpoint, error) {
 		}
 		_, err = fmt.Fprintf(f, "%s\n%s%s\n", prefix, checkpointPrefix, data)
 		return err
-	})
+	}
+	if r.Preview {
+		if _, err := os.Stat(r.Ledger); os.IsNotExist(err) {
+			err = prepare(nil)
+			return out, err
+		}
+		err = withLedger(r.Ledger, false, prepare)
+		return out, err
+	}
+	err = withLedger(r.Ledger, true, prepare)
 	return out, err
 }
 func MarkSaved(ledger, eventID string) error {
@@ -602,4 +619,17 @@ func LedgerRefs(ledger string) (map[string]any, error) {
 		inputs = append(inputs, latest[k])
 	}
 	return map[string]any{"task": st.Checkpoints[len(st.Checkpoints)-1].Event.TaskRef, "inputs": inputs, "approvals": approvals}, nil
+}
+
+func HasCheckpointLedger(ledger string) (bool, error) {
+	if _, err := os.Stat(ledger); os.IsNotExist(err) {
+		return false, nil
+	}
+	var found bool
+	err := withLedger(ledger, false, func(f *os.File) error {
+		st, err := readLedger(f)
+		found = len(st.Checkpoints) > 0
+		return err
+	})
+	return found, err
 }

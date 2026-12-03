@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -341,6 +343,34 @@ func TestWorkflowDestinationWithoutFolder(t *testing.T) {
 	run("design", "--type", "design.approved", "--approved-by", "user", "--scope", "design", "--profile", "fixture", "--space", b.SpaceID, "--root-id", b.RootDocumentID, "--root-path", b.RootPath)
 	run("plan", "--type", "plan.recorded", "--inherit-ledger", filepath.Join(repo, "design.progress"))
 	run("plan", "--type", "task.started")
+	// A worker uses a separate ledger but shares the execution and destination.
+	planLedger := filepath.Join(repo, "plan.progress")
+	refs, err := workspace.LedgerRefs(planLedger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := refs["task"].(workspace.TaskRef)
+	worker := filepath.Join(repo, "worker.progress")
+	cmd := exec.Command(binary, "workspace", "record", "--json", "--repo", repo,
+		"--ledger", worker, "--plan", filepath.Join(repo, "plan"), "--type", "review.recorded",
+		"--actor", "worker", "--task-key", task.TaskKey, "--execution-id", task.ExecutionID,
+		"--destination-ledger", planLedger)
+	if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte(`"status":"accepted"`)) {
+		t.Fatalf("worker record: %v %s", err, out)
+	}
+	d, ok, err := workspace.WorkflowDestination(worker, repo, filepath.Join(repo, "plan"))
+	if err != nil || !ok || d.Binding.RootPath != "/work" {
+		t.Fatal(d, ok, err)
+	}
+
+	// A malformed first request must leave the ledger free to choose a destination.
+	bad := exec.Command(binary, "workspace", "record", "--json", "--repo", repo,
+		"--ledger", filepath.Join(repo, "other.progress"), "--plan", filepath.Join(repo, "other"),
+		"--type", "design.approved", "--space", "fixture")
+	if out, err := bad.CombinedOutput(); err == nil {
+		t.Fatalf("invalid approval accepted: %s", out)
+	}
+
 	run("other", "--type", "plan.recorded", "--space", "second")
 	for file, root := range map[string]string{"design": "/work", "plan": "/work", "other": "/"} {
 		d, ok, err := workspace.WorkflowDestination(filepath.Join(repo, file+".progress"), repo, filepath.Join(repo, file))
@@ -365,6 +395,14 @@ func TestWorkflowDestinationWithoutFolder(t *testing.T) {
 		plan := filepath.Join(repo, "native.md")
 		if err := os.WriteFile(plan, []byte("# Plan\n## Task 1: smoke\nVerify smoke.\n"), 0600); err != nil {
 			t.Fatal(err)
+		}
+		export := exec.Command("bash", filepath.Join(source, "skills/subagent-driven-development/scripts/task-brief"), "native.md", "1", filepath.Join(t.TempDir(), "brief.md"))
+		export.Dir = repo
+		if out, err := export.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		if _, err := os.Stat(filepath.Join(repo, ".superpowers")); !os.IsNotExist(err) {
+			t.Fatal("explicit brief export created scratch", err)
 		}
 		ledger := filepath.Join(repo, ".superpowers/sdd/native/progress.md")
 		cmd = exec.Command(binary, "workspace", "record", "--repo", repo, "--ledger", ledger, "--plan", plan, "--artifact", plan, "--type", "plan.recorded", "--profile", "fixture", "--space", "fixture", "--json")
@@ -392,5 +430,75 @@ func TestWorkflowDestinationWithoutFolder(t *testing.T) {
 	if err != nil || folder.SpaceID != "second" {
 		t.Fatal("remember folder failed", folder, err)
 	}
+	// Pin a plan that starts using the folder default, then change that default.
+	if err := os.WriteFile(filepath.Join(repo, "default"), []byte("plan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("default", "--type", "plan.recorded")
+	if err := os.WriteFile(filepath.Join(repo, "change"), []byte("plan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("change", "--type", "plan.recorded", "--space", "fixture", "--remember-folder")
+	run("default", "--type", "task.started")
+	pinned, ok, err := workspace.WorkflowDestination(filepath.Join(repo, "default.progress"), repo, filepath.Join(repo, "default"))
+	if err != nil || !ok || pinned.Binding.SpaceID != "second" {
+		t.Fatal(pinned, ok, err)
+	}
 	run("plan", "--type", "task.started", "--task", "2")
+}
+
+func TestFirstWorkflowRecordSurvivesUnavailableCamp(t *testing.T) {
+	binary := os.Getenv("CAMP_TEST_CLI")
+	if binary == "" {
+		t.Skip("requires compiled CLI")
+	}
+	liveClient(t)
+	ps := profiles.Store{Dir: profiles.DefaultDir()}
+	p, err := ps.Load("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := url.Parse(p.ServerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var online atomic.Bool
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !online.Load() {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	p.ServerURL = server.URL
+	p.Launcher = binary
+	if err := ps.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	plan := filepath.Join(repo, "plan.md")
+	ledger := filepath.Join(repo, "progress.md")
+	if err := os.WriteFile(plan, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--json", "--repo", repo, "--ledger", ledger, "--plan", plan}
+	cmd := exec.Command(binary, append([]string{"workspace", "record"}, append(args, "--type", "plan.recorded", "--artifact", plan, "--space", "fixture")...)...)
+	out, err := cmd.CombinedOutput()
+	if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != 4 {
+		t.Fatalf("expected offline error: %v %s", err, out)
+	}
+	pending, err := workspace.Unsaved(ledger)
+	if err != nil || len(pending) != 1 || pending[0].Event.Payload["artifact_text"] != "original" {
+		t.Fatal(pending, err)
+	}
+	online.Store(true)
+	cmd = exec.Command(binary, append([]string{"workspace", "resume"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte(`"status":"accepted"`)) {
+		t.Fatalf("resume: %v %s", err, out)
+	}
+	if err := workspace.CheckCleanup(ledger); err != nil {
+		t.Fatal(err)
+	}
 }
