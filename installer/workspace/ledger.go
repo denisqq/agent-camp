@@ -8,16 +8,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const checkpointPrefix = "Camp checkpoint: "
 const savedPrefix = "Camp saved: "
+const destinationPrefix = "Camp destination key: "
 const ownerPrefix = "Camp owner: "
 
 type RecordRequest struct {
@@ -35,9 +38,10 @@ type ledgerOwner struct {
 	ExecutionID string  `json:"execution_id"`
 }
 type ledgerState struct {
-	Owner       *ledgerOwner
-	Checkpoints []Checkpoint
-	Saved       map[string]bool
+	DestinationKey string
+	Owner          *ledgerOwner
+	Checkpoints    []Checkpoint
+	Saved          map[string]bool
 }
 
 func canonical(p string) (string, error) {
@@ -116,6 +120,12 @@ func readLedger(f *os.File) (ledgerState, error) {
 	for s.Scan() {
 		line := s.Text()
 		switch {
+		case strings.HasPrefix(line, destinationPrefix):
+			key := strings.TrimPrefix(line, destinationPrefix)
+			if _, err := hex.DecodeString(key); err != nil || len(key) != 32 || st.DestinationKey != "" {
+				return st, ErrInvalid
+			}
+			st.DestinationKey = key
 		case strings.HasPrefix(line, ownerPrefix):
 			if st.Owner != nil {
 				return st, ErrInvalid
@@ -361,8 +371,12 @@ func PrepareRecord(r RecordRequest) (Checkpoint, error) {
 		}
 		content, err := io.ReadAll(io.LimitReader(f, 24001))
 		f.Close()
-		if err != nil || len(content) > 24000 {
+		if err != nil || len(content) > 24000 || !utf8.Valid(content) {
 			return out, ErrInvalid
+		}
+		digest := sha256.Sum256(content)
+		if hex.EncodeToString(digest[:]) != artifact.SHA256 {
+			return out, ErrConflict
 		}
 		inputs = append(inputs, artifact)
 		payload["artifact_text"] = string(content)
@@ -401,11 +415,7 @@ func PrepareRecord(r RecordRequest) (Checkpoint, error) {
 		if len(latest) == 0 {
 			return out, ErrInvalid
 		}
-		keys := make([]string, 0, len(latest))
-		for k := range latest {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(latest))
 		var approvals []map[string]any
 		for _, k := range keys {
 			e := latest[k]
@@ -586,11 +596,7 @@ func LedgerRefs(ledger string) (map[string]any, error) {
 			approvals = append(approvals, map[string]any{"event_id": cp.Event.EventID, "type": cp.Event.Type, "content_hash": cp.Event.Payload["content_hash"]})
 		}
 	}
-	keys := make([]string, 0, len(latest))
-	for k := range latest {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(latest))
 	inputs := make([]SourceRef, 0, len(keys))
 	for _, k := range keys {
 		inputs = append(inputs, latest[k])

@@ -86,11 +86,12 @@ func Preview(keys []string) (Plan, error) {
 				return p, err
 			}
 			doc := map[string]any{}
-			if !missing && json.Unmarshal(before, &doc) != nil {
-				return p, ErrConflict
-			}
-			if doc == nil {
-				return p, ErrConflict
+			if !missing {
+				decoder := json.NewDecoder(bytes.NewReader(before))
+				decoder.UseNumber()
+				if !json.Valid(before) || decoder.Decode(&doc) != nil || doc == nil {
+					return p, ErrConflict
+				}
 			}
 			plugins, err := object(doc, "enabledPlugins")
 			if err != nil {
@@ -100,22 +101,24 @@ func Preview(keys []string) (Plan, error) {
 			if err != nil {
 				return p, err
 			}
-			expected := map[string]any{"source": map[string]any{"source": "directory", "path": p.Source}, "autoUpdate": false}
-			if existing, ok := marketplaces["camp-superpowers"]; ok {
-				data, _ := json.Marshal(existing)
-				want, _ := json.Marshal(expected)
-				if !bytes.Equal(data, want) {
-					old, ok := existing.(map[string]any)
-					source, _ := old["source"].(map[string]any)
-					oldPath, _ := source["path"].(string)
-					rel, err := filepath.Rel(filepath.Dir(p.Source), oldPath)
-					if !ok || old["autoUpdate"] != false || source["source"] != "directory" || err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || verifyManifest(oldPath, false) != nil {
-						return p, fmt.Errorf("%w: camp-superpowers marketplace is owned by another path or was edited", ErrConflict)
+			const market = "camp-superpowers"
+			if existing, ok := marketplaces[market]; ok {
+				entry, _ := existing.(map[string]any)
+				source, _ := entry["source"].(map[string]any)
+				oldPath, _ := source["path"].(string)
+				if entry["autoUpdate"] != false || source["source"] != "directory" || oldPath == "" {
+					return p, fmt.Errorf("%w: %s marketplace settings changed", ErrConflict, market)
+				}
+				if oldPath != p.Source {
+					if filepath.Dir(oldPath) != filepath.Dir(p.Source) || verifyManifest(oldPath, false) != nil {
+						return p, fmt.Errorf("%w: %s marketplace source is unmanaged or edited", ErrConflict, market)
 					}
 					p.Switches = append(p.Switches, "Camp-managed Superpowers source: "+oldPath)
+					source["path"] = p.Source
 				}
+			} else {
+				marketplaces[market] = map[string]any{"source": map[string]any{"source": "directory", "path": p.Source}, "autoUpdate": false}
 			}
-			marketplaces["camp-superpowers"] = expected
 			for name, enabled := range plugins {
 				if strings.HasPrefix(name, "superpowers@") && name != "superpowers@camp-superpowers" && enabled == true {
 					plugins[name] = false

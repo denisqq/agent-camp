@@ -39,6 +39,21 @@ available, helps select a space; it is not a prerequisite.
 * The last expression of your run becomes the JSON result returned to the
   caller; keep it small.
 
+## Find prior work before starting a task
+
+After selecting the space and reading its applicable guidance, look for work that
+could change your answer. Use the map to locate likely branches. In a read-only
+session, call `camp.search(query, limit=8)` with a concrete name or phrase from
+the request. Search covers the selected space. Respect any narrower scope the
+user specified when choosing documents to open. If the index is unavailable or
+partial, expand relevant map branches and use `camp.find` within them.
+
+Inspect promising outlines and read the passages you need. Return their text,
+paths and revisions from the run. Use them to carry a decision forward, build
+on a result, or identify a conflict that needs the user's input. Reuse those
+reads while the task stays the same. If coverage is limited, describe the area
+you checked before concluding that prior work is missing.
+
 ## Instructions for a space or branch
 
 Before working with documents in a space, locate and read its workspace

@@ -45,6 +45,8 @@ type setupWizard struct {
 	input, err          string
 	approved, cancelled bool
 	preview             func([]string) (sp.Plan, error)
+	quickClients        []string
+	beforeQuick         *setupChoices
 	previewPlan         *sp.Plan
 	previewPending      bool
 	previewGeneration   int
@@ -71,7 +73,11 @@ func (m setupWizard) Init() tea.Cmd { return nil }
 func (m setupWizard) options() []string {
 	switch m.page {
 	case wizardAction:
-		return []string{"Set up Camp", "Connect agents", "Configure integrations", "Check installation"}
+		opts := []string{"Set up Camp", "Connect agents", "Configure integrations", "Check installation"}
+		if len(m.quickClients) != 0 {
+			return append([]string{"Connect Superpowers to Camp"}, opts...)
+		}
+		return opts
 	case wizardConnection:
 		if m.choices.Action == "integrations" || m.choices.Action == "doctor" {
 			var opts []string
@@ -154,7 +160,11 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case wizardBinding:
 				m.page = wizardIntegrations
 			case wizardSummary:
-				if m.choices.Action == "doctor" {
+				if m.beforeQuick != nil {
+					m.choices = *m.beforeQuick
+					m.beforeQuick = nil
+					m.page = wizardAction
+				} else if m.choices.Action == "doctor" {
 					m.page = wizardAction
 				} else {
 					m.page = wizardBinding
@@ -218,7 +228,20 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			switch m.page {
 			case wizardAction:
-				m.choices.Action = []string{"setup", "agents", "integrations", "doctor"}[m.cursor]
+				index := m.cursor
+				if len(m.quickClients) != 0 {
+					if index == 0 {
+						old := m.choices
+						m.beforeQuick = &old
+						p := m.saved[0]
+						m.choices.Action, m.choices.Profile, m.choices.Server = "integrations", p.Name, p.ServerURL
+						m.choices.Clients = m.quickClients
+						m.choices.UseProfile, m.choices.Superpowers, m.choices.Bind = true, true, false
+						return m.reviewChoices()
+					}
+					index--
+				}
+				m.choices.Action = []string{"setup", "agents", "integrations", "doctor"}[index]
 				m.cursor = 0
 				m.page = wizardConnection
 				m.cursor = m.defaultConnectionCursor()
@@ -285,19 +308,7 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			case wizardBinding:
 				m.choices.Bind = m.cursor == 1
-				m.page = wizardSummary
-				m.cursor = 0
-				m.previewPlan = nil
-				m.previewPending = false
-				m.previewGeneration++
-				if m.choices.Superpowers && m.preview != nil {
-					m.previewPending = true
-					m.previewGeneration++
-					generation := m.previewGeneration
-					keys := append([]string(nil), m.choices.Clients...)
-					preview := m.preview
-					return m, func() tea.Msg { p, err := preview(keys); return wizardPreviewMsg{generation, p, err} }
-				}
+				return m.reviewChoices()
 			case wizardSummary:
 				if m.previewPending {
 					return m, nil
@@ -310,6 +321,21 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 		}
+	}
+	return m, nil
+}
+func (m setupWizard) reviewChoices() (tea.Model, tea.Cmd) {
+	m.page = wizardSummary
+	m.cursor = 0
+	m.previewPlan = nil
+	m.previewPending = false
+	m.previewGeneration++
+	if m.choices.Superpowers && m.preview != nil {
+		m.previewPending = true
+		generation := m.previewGeneration
+		keys := append([]string(nil), m.choices.Clients...)
+		preview := m.preview
+		return m, func() tea.Msg { p, err := preview(keys); return wizardPreviewMsg{generation, p, err} }
 	}
 	return m, nil
 }
@@ -463,6 +489,13 @@ func setupTerminal(in io.Reader, out io.Writer) bool {
 }
 func runSetupWizard(cmd *cobra.Command, initial setupChoices, saved []profiles.Profile, detected map[string]bool) (setupChoices, *sp.Plan, bool, error) {
 	m := newSetupWizard(initial, saved, detected)
+	if cmd.Flags().NFlag() == 0 && len(saved) == 1 {
+		for _, k := range []string{"codex", "claude-code"} {
+			if detected[k] {
+				m.quickClients = append(m.quickClients, k)
+			}
+		}
+	}
 	m.preview = sp.Preview
 	final, err := tea.NewProgram(m, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()), tea.WithContext(cmd.Context())).Run()
 	if err != nil {

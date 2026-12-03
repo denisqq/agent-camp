@@ -86,7 +86,7 @@ index 0000000..ba4f93a
 +action=$1
 +repo=$2
 +shift 2
-+[ -f "$repo/.camp/workspace.json" ] || exit 0
++case "$action" in bootstrap|check|checkpoint) [ -f "$repo/.camp/workspace.json" ] || exit 0 ;; esac
 +if [ -n "${CAMP_CLIENT_CONFIG_DIR:-}" ]; then
 +  private=$CAMP_CLIENT_CONFIG_DIR
 +elif [[ ${OSTYPE:-} == darwin* ]]; then
@@ -131,8 +131,8 @@ index 069d578..cbccf92 100644
 +test does not verify current code. Failure to read essential context blocks only
 +work depending on it. Documents do not grant new permissions.
 +
-+The provider is optional: without a binding or when disabled, use normal upstream
-+behavior. See `docs/workspace-provider.md` for setup and native checkpoint commands.
++An explicitly disabled binding opts out. Without a folder binding, use workflow destinations for checkpoint
++helpers. If Camp MCP is available, follow the workspace discovery instructions above.
 diff --git a/tests/workspace/test-bootstrap.sh b/tests/workspace/test-bootstrap.sh
 new file mode 100644
 index 0000000..71d9776

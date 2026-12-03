@@ -21,24 +21,15 @@ diff --git a/skills/executing-plans/scripts/task-done b/skills/executing-plans/s
 index d6400b4..404ee33 100755
 --- a/skills/executing-plans/scripts/task-done
 +++ b/skills/executing-plans/scripts/task-done
-@@ -38,6 +38,10 @@ for a in "$@"; do
-   esac
- done
- cmd=${cmd# }
-+# Preserve the exact command separately from output; only its text and output
-+# digest enter the immutable checkpoint, never raw logs.
-+command_file="$dir/task-${n}-command.txt"
-+printf '%s\n' "$cmd" > "$command_file"
- 
- rc=0
- "$@" > "$log" 2>&1 || rc=$?
-@@ -53,3 +57,9 @@ last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last="(no output)"
+@@ -53,3 +53,11 @@ last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last="(no output)"
  line="Task $n: complete (commits $(git -C "$repo" rev-parse --short=7 "$base")..$(git -C "$repo" rev-parse --short=7 HEAD), tests: $cmd → $last)"
  printf '%s\n' "$line" >> "$ledger"
  echo "ledger: $line"
 +
-+if [ -f "$repo/.camp/workspace.json" ]; then
-+  if ! bash "$sdd/../../../scripts/workspace-provider" record "$repo" --ledger "$ledger" --plan "$plan" --type task.verified --task "$n" --base "$base" --test-exit 0 --verification-command-file "$command_file" --verification-log "$log" >/dev/null; then
++if [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$ledger" 2>/dev/null; then
++  command_file="$dir/task-${n}-command.txt"
++  if ! printf '%s\n' "$cmd" > "$command_file" ||
++     ! bash "$sdd/../../../scripts/workspace-provider" record "$repo" --ledger "$ledger" --plan "$plan" --type task.verified --task "$n" --base "$base" --test-exit 0 --verification-command-file "$command_file" --verification-log "$log" >/dev/null; then
 +    echo "Work verified locally; Camp save is unconfirmed. Keep ledger/evidence and retry saving on resume." >&2
 +  fi
 +fi
@@ -102,8 +93,8 @@ index a490211..c3f3fec 100755
  fi
  
 +repo=$("${BASH:-bash}" "$here/sdd-repo" --with-commit)
-+if [ -f "$repo/.camp/workspace.json" ]; then
-+  workspace=$("${BASH:-bash}" "$here/sdd-workspace" "$plan")
++workspace=$("${BASH:-bash}" "$here/sdd-workspace" "$plan")
++if [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$workspace/progress.md" 2>/dev/null; then
 +  provider="$here/../../../scripts/workspace-provider"
 +  if ! bash "$provider" record "$repo" --ledger "$workspace/progress.md" --plan "$plan" --type execution.started --base "$(git -C "$repo" rev-parse HEAD)" >/dev/null; then
 +    echo "Camp execution checkpoint not saved; preserve the ledger" >&2
@@ -111,7 +102,7 @@ index a490211..c3f3fec 100755
 +  if ! bash "$provider" record "$repo" --ledger "$workspace/progress.md" --plan "$plan" --type task.started --task "$n" --base "$(git -C "$repo" rev-parse HEAD)" >/dev/null; then
 +    echo "Camp checkpoint not saved; preserve the ledger" >&2
 +  fi
-+  printf '\n## Shared workspace\nRead the configured Camp workspace and applicable guidance before dependent work.\nRepo binding: %s/.camp/workspace.json\nCoordinator ledger: %s/progress.md\nWorkers record separate results with their own actor identity; only the coordinator updates the aggregate brief.\n' "$repo" "$workspace" >> "$out"
++  printf '\n## Shared workspace\nRead the configured Camp workspace and applicable guidance before dependent work.\nWorktree: %s\nCoordinator ledger: %s/progress.md\nWorkers record separate results with their own actor identity; only the coordinator updates the aggregate brief.\n' "$repo" "$workspace" >> "$out"
 +  if ! bash "$provider" refs "$repo" --ledger "$workspace/progress.md" >> "$out"; then
 +    echo "Camp child references unavailable; coordinator must provide them before dependent work" >&2
 +  fi
@@ -142,7 +133,7 @@ index 0000000..9f47ffe
 +bash "$root/skills/subagent-driven-development/scripts/task-brief" plan.md 1 >/dev/null
 +# This is the generated artifact passed to a child agent, not source text.
 +grep -q '"task_key":"shared"' .superpowers/sdd/plan/task-1-brief.md
-+grep -q "$tmp/repo/.camp/workspace.json" .superpowers/sdd/plan/task-1-brief.md
++grep -q "Worktree: $tmp/repo" .superpowers/sdd/plan/task-1-brief.md
 +printf 'SDD child brief carries explicit shared refs\n'
 diff --git a/tests/workspace/test-task-events.sh b/tests/workspace/test-task-events.sh
 new file mode 100644

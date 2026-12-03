@@ -168,3 +168,26 @@ func TestWizardPrefersExactSavedProfileAtSameEndpoint(t *testing.T) {
 		t.Fatal("wrong account is the default", m.cursor)
 	}
 }
+
+func TestQuickSuperpowersUsesSavedConnectionAndRestoresOnBack(t *testing.T) {
+	m := newSetupWizard(setupChoices{Clients: []string{"hermes"}}, []profiles.Profile{{Name: "work", ServerURL: "https://camp.example"}}, nil)
+	m.quickClients = []string{"codex"}
+	m.preview = func([]string) (sp.Plan, error) { return sp.Plan{}, nil }
+	next, preview := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(setupWizard)
+	if preview == nil || m.page != wizardSummary || m.choices.Profile != "work" || m.choices.Bind || !m.choices.Superpowers || !m.choices.UseProfile || m.choices.Clients[0] != "codex" {
+		t.Fatal(m)
+	}
+	if wizardKey(m, "enter").approved {
+		t.Fatal("approved before preview")
+	}
+	next, _ = m.Update(preview())
+	m = next.(setupWizard)
+	if !wizardKey(m, "enter").approved {
+		t.Fatal("failed to confirm")
+	}
+	m = wizardKey(m, "esc")
+	if m.page != wizardAction || m.choices.Superpowers || m.choices.Clients[0] != "hermes" {
+		t.Fatal("back lost original choices")
+	}
+}

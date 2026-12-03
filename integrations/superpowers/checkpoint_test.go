@@ -306,3 +306,91 @@ func TestNativeHelpersWithRealCLI(t *testing.T) {
 		t.Fatal("native verification evidence not saved")
 	}
 }
+
+func TestWorkflowDestinationWithoutFolder(t *testing.T) {
+	binary := os.Getenv("CAMP_TEST_CLI")
+	if binary == "" {
+		t.Skip("requires compiled CLI")
+	}
+	_, store, b := liveClient(t)
+	if _, err := store.CreateSpace(t.Context(), camp.Space{ID: "second", Kind: "personal", Owner: "system"}); err != nil {
+		t.Fatal(err)
+	}
+	ps := profiles.Store{Dir: profiles.DefaultDir()}
+	p, err := ps.Load("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Launcher = binary
+	if err := ps.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	run := func(file string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(binary, append([]string{"workspace", "record", "--repo", repo, "--ledger", filepath.Join(repo, file+".progress"), "--plan", filepath.Join(repo, file), "--artifact", filepath.Join(repo, file), "--json"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("accepted")) {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	for _, file := range []string{"design", "plan", "other"} {
+		if err := os.WriteFile(filepath.Join(repo, file), []byte(file), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("design", "--type", "design.approved", "--approved-by", "user", "--scope", "design", "--profile", "fixture", "--space", b.SpaceID, "--root-id", b.RootDocumentID, "--root-path", b.RootPath)
+	run("plan", "--type", "plan.recorded", "--inherit-ledger", filepath.Join(repo, "design.progress"))
+	run("plan", "--type", "task.started")
+	run("other", "--type", "plan.recorded", "--space", "second")
+	for file, root := range map[string]string{"design": "/work", "plan": "/work", "other": "/"} {
+		d, ok, err := workspace.WorkflowDestination(filepath.Join(repo, file+".progress"), repo, filepath.Join(repo, file))
+		if err != nil || !ok || d.Binding.RootPath != root || (file == "other" && d.Binding.SpaceID != "second") {
+			t.Fatal(file, d, err)
+		}
+		cmd := exec.Command(binary, "workspace", "resume", "--repo", repo, "--ledger", filepath.Join(repo, file+".progress"), "--plan", filepath.Join(repo, file), "--json")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	source := os.Getenv("CAMP_TEST_SUPERPOWERS")
+	if source != "" {
+		cmd := exec.Command("git", "init", "-q", repo)
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		cmd = exec.Command("git", "-C", repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		plan := filepath.Join(repo, "native.md")
+		if err := os.WriteFile(plan, []byte("# Plan\n## Task 1: smoke\nVerify smoke.\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		ledger := filepath.Join(repo, ".superpowers/sdd/native/progress.md")
+		cmd = exec.Command(binary, "workspace", "record", "--repo", repo, "--ledger", ledger, "--plan", plan, "--artifact", plan, "--type", "plan.recorded", "--profile", "fixture", "--space", "fixture", "--json")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		for _, args := range [][]string{{"task-start", "native.md", "1"}, {"task-done", "native.md", "1", "HEAD", "--", "true"}} {
+			cmd = exec.Command("bash", append([]string{filepath.Join(source, "skills/executing-plans/scripts", args[0])}, args[1:]...)...)
+			cmd.Dir = repo
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(err, string(out))
+			}
+		}
+		raw, err := os.ReadFile(ledger)
+		if err != nil || !bytes.Contains(raw, []byte(`"type":"task.verified"`)) || workspace.CheckCleanup(ledger) != nil {
+			t.Fatal("unbound native helpers failed", err, string(raw))
+		}
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".camp")); !os.IsNotExist(err) {
+		t.Fatal("unexpected folder binding", err)
+	}
+
+	run("other", "--type", "plan.recorded", "--space", "second", "--remember-folder")
+	folder, err := workspace.LoadBinding(repo)
+	if err != nil || folder.SpaceID != "second" {
+		t.Fatal("remember folder failed", folder, err)
+	}
+	run("plan", "--type", "task.started", "--task", "2")
+}

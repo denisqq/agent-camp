@@ -221,3 +221,35 @@ func TestTaskStartRejectsChangedApproval(t *testing.T) {
 		t.Fatal("started changed plan without renewed approval")
 	}
 }
+
+func TestRecordRejectsInvalidArtifactText(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "design.md")
+	if err := os.WriteFile(p, []byte{0xff}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := PrepareRecord(RecordRequest{Ledger: filepath.Join(dir, "progress.md"), Plan: p, Artifact: p, Type: "design.recorded"})
+	if err != ErrInvalid {
+		t.Fatalf("got %v, want invalid artifact", err)
+	}
+}
+
+func TestFreshLedgerAtReusedPathHasNoDestination(t *testing.T) {
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	repo := t.TempDir()
+	plan := filepath.Join(repo, "plan.md")
+	ledger := filepath.Join(repo, "progress")
+	if err := os.WriteFile(plan, []byte("plan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d := Destination{Repo: repo, Plan: plan, Profile: "fixture", Binding: Binding{Version: 1, ServerID: "server", RepoID: "repo", SpaceID: "space", RootPath: "/", Enabled: true}}
+	if err := SaveWorkflowDestination(ledger, d, "/bin/camp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(ledger); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := WorkflowDestination(ledger, repo, plan); ok || err != nil {
+		t.Fatalf("fresh work reused old destination: %v", err)
+	}
+}

@@ -27,7 +27,8 @@
 **Camp gives your coding agents a common place to work.** Connect Codex, Claude
 Code, or Cursor to the same workspace. Let one agent research, another review,
 and a third pick up tomorrow — with the documents, decisions, and discussion
-already there.
+already there. On a new task, connected agents are instructed to search the
+workspace and read relevant decisions before planning or making changes.
 
 Your tools can change. Your laptop can change. The work stays in Camp.
 

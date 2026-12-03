@@ -8,6 +8,10 @@ and handoffs before acting. Never invent space IDs or select the first space
 arbitrarily; ask once if the appropriate space remains ambiguous after discovery.
 An optional project-to-space association is additional context, never a prerequisite.
 
+Before planning or acting on a new task, search the selected space for the names
+and terms in the request. Read relevant decisions or handoffs and use what they
+settle. If search is unavailable or partial, inspect likely branches on the map.
+
 Navigate progressively: inspect metadata and outlines, then read bounded source
 text. Check space and ancestor-branch instructions even for a known target path.
 Return applicable instruction text from a read-only run and consider it before a

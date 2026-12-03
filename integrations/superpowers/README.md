@@ -5,7 +5,7 @@ skills and execution helpers. Camp remains a document workspace. Git owns the
 original code/design/plans; existing Superpowers ledgers retain exact checkpoints
 until Camp confirms their save. There is no Outbox or background delivery service.
 
-The three source patches target Superpowers 7.0.2 at
+The source patches target Superpowers 7.0.2 at
 `22f0b463e7a5e579904dd6211a520321035526f7`. They are local integration artifacts,
 not an upstream release or a replacement for the installed plugin. Do not apply
 them to a plugin cache: use a separate source checkout and the harness's supported
@@ -33,6 +33,16 @@ skills symlink; Claude receives a local-directory marketplace. Existing sources
 are preserved; enabled user-level Claude Superpowers entries are switched off
 when the managed source is selected. An unmanaged real skills directory conflicts.
 The summary shows the pinned v7.0.2 source and affected paths before applying.
+
+With one saved Camp connection and Codex or Claude Code detected, bare interactive
+`camp setup` offers **Connect Superpowers to Camp** first. Review the
+detected clients and source switches, then confirm. This installs for the user
+from any directory. In a new session the agent discovers spaces via Camp MCP
+and selects one using the task context. At first save the agent proposes a destination for the current design or plan.
+The saved choice follows its progress ledger, including design-to-plan inheritance.
+Different plans in one folder may select different spaces or branches. A folder
+binding is an optional default.
+Use the full setup menu to select different clients.
 
 The wizard can bind the current folder to an explicitly selected accessible space.
 For automation:

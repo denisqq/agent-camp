@@ -248,7 +248,7 @@ func interactiveSetup(cmd *cobra.Command) error {
 		return err
 	}
 	if choices.Superpowers && !choices.Bind {
-		fmt.Fprintln(cmd.OutOrStdout(), "Choose a space for each folder later with camp setup or camp workspace configure.")
+		fmt.Fprintln(cmd.OutOrStdout(), "Start a new agent session to discover Camp spaces. Choose where to save when you start work.")
 	}
 	return nil
 }
