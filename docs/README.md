@@ -3,6 +3,9 @@
 | Document | Read it for |
 |---|---|
 | [Project overview](../README.md) | Purpose, examples, quickstart, and deployment options. |
+| [Get started](GETTING-STARTED.md) | Install Camp and open a workspace in your agent. |
+| [Connect another device](CONNECT.md) | Open registration, invitations, and saved connections. |
+| [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
 | [Document model](MODEL.md) | Spaces, documents, access, discussions, history, and concurrency. |
 | [Architecture](ARCHITECTURE.md) | Components, storage boundaries, and the path of a run. |
 | [Development](DEVELOPMENT.md) | Local checks, real runner tests, and team access setup. |

@@ -1,0 +1,19 @@
+:root {
+  --ifm-color-primary: #226451;
+  --ifm-color-primary-dark: #1e5a49;
+  --ifm-color-primary-darker: #1c5545;
+  --ifm-color-primary-darkest: #174639;
+  --ifm-color-primary-light: #266e59;
+  --ifm-color-primary-lighter: #28735d;
+  --ifm-color-primary-lightest: #2d8269;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #8ed3b7;
+  --ifm-color-primary-dark: #71c7a4;
+  --ifm-color-primary-darker: #63c19a;
+  --ifm-color-primary-darkest: #43a981;
+  --ifm-color-primary-light: #abdfca;
+  --ifm-color-primary-lighter: #b9e5d4;
+  --ifm-color-primary-lightest: #e4f5ee;
+}
