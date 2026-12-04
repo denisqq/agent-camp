@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en" dir="ltr" class="docs-wrapper plugin-docs plugin-id-default docs-version-current docs-doc-page docs-doc-id-DEVELOPMENT" data-has-hydrated="false">
+<head>
+<meta charset="UTF-8">
+<meta name="generator" content="Docusaurus v3.10.2">
+<title data-rh="true">Development | Agent Camp</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://denisqq.github.io/agent-camp/development/"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Development | Agent Camp"><meta data-rh="true" name="description" content="Checks"><meta data-rh="true" property="og:description" content="Checks"><link data-rh="true" rel="canonical" href="https://denisqq.github.io/agent-camp/development/"><link data-rh="true" rel="alternate" href="https://denisqq.github.io/agent-camp/development/" hreflang="en"><link data-rh="true" rel="alternate" href="https://denisqq.github.io/agent-camp/development/" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Development","item":"https://denisqq.github.io/agent-camp/development"}]}</script><link rel="stylesheet" href="/agent-camp/assets/css/styles.4e255e32.css">
+<script src="/agent-camp/assets/js/runtime~main.ad682330.js" defer="defer"></script>
+<script src="/agent-camp/assets/js/main.54a9dabf.js" defer="defer"></script>
+</head>
+<body>
+<svg style="display: none;"><defs>
+<symbol id="theme-svg-external-link" viewBox="0 0 24 24"><path fill="currentColor" d="M21 13v10h-21v-19h12v2h-10v15h17v-8h2zm3-12h-10.988l4.035 4-6.977 7.07 2.828 2.828 6.977-7.07 4.125 4.172v-11z"/></symbol>
+</defs></svg>
+<script>!function(){var t=function(){try{return new URLSearchParams(window.location.search).get("docusaurus-theme")}catch(t){}}()||function(){try{return window.localStorage.getItem("theme")}catch(t){}}();document.documentElement.setAttribute("data-theme",t||"light"),document.documentElement.setAttribute("data-theme-choice",t||"light")}(),function(){try{const c=new URLSearchParams(window.location.search).entries();for(var[t,e]of c)if(t.startsWith("docusaurus-data-")){var a=t.replace("docusaurus-data-","data-");document.documentElement.setAttribute(a,e)}}catch(t){}}()</script><div id="__docusaurus"><div role="region" aria-label="Skip to main content"><a class="skipToContent_fXgn" href="#__docusaurus_skipToContent_fallback">Skip to main content</a></div><nav aria-label="Main" class="theme-layout-navbar navbar navbar--fixed-top"><div class="navbar__inner"><div class="theme-layout-navbar-left navbar__items"><button aria-label="Toggle navigation bar" aria-expanded="false" class="navbar__toggle clean-btn" type="button"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M4 7h22M4 15h22M4 23h22"></path></svg></button><a class="navbar__brand" href="/agent-camp/"><b class="navbar__title text--truncate">Agent Camp</b></a><a aria-current="page" class="navbar__item navbar__link navbar__link--active" href="/agent-camp/">Guides</a></div><div class="theme-layout-navbar-right navbar__items navbar__items--right"><a href="https://github.com/denisqq/agent-camp/releases" target="_blank" rel="noopener noreferrer" class="navbar__item navbar__link">Releases<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a><a href="https://github.com/denisqq/agent-camp" target="_blank" rel="noopener noreferrer" class="navbar__item navbar__link">GitHub<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a><div class="toggle_vylO colorModeToggle_DEke"><button class="clean-btn toggleButton_gllP toggleButtonDisabled_aARS" type="button" disabled="" title="system mode" aria-label="Switch between dark and light mode (currently system mode)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP lightToggleIcon_pyhR"><path fill="currentColor" d="M12,9c1.65,0,3,1.35,3,3s-1.35,3-3,3s-3-1.35-3-3S10.35,9,12,9 M12,7c-2.76,0-5,2.24-5,5s2.24,5,5,5s5-2.24,5-5 S14.76,7,12,7L12,7z M2,13l2,0c0.55,0,1-0.45,1-1s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S1.45,13,2,13z M20,13l2,0c0.55,0,1-0.45,1-1 s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S19.45,13,20,13z M11,2v2c0,0.55,0.45,1,1,1s1-0.45,1-1V2c0-0.55-0.45-1-1-1S11,1.45,11,2z M11,20v2c0,0.55,0.45,1,1,1s1-0.45,1-1v-2c0-0.55-0.45-1-1-1C11.45,19,11,19.45,11,20z M5.99,4.58c-0.39-0.39-1.03-0.39-1.41,0 c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0s0.39-1.03,0-1.41L5.99,4.58z M18.36,16.95 c-0.39-0.39-1.03-0.39-1.41,0c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0c0.39-0.39,0.39-1.03,0-1.41 L18.36,16.95z M19.42,5.99c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06c-0.39,0.39-0.39,1.03,0,1.41 s1.03,0.39,1.41,0L19.42,5.99z M7.05,18.36c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06 c-0.39,0.39-0.39,1.03,0,1.41s1.03,0.39,1.41,0L7.05,18.36z"></path></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP darkToggleIcon_wfgR"><path fill="currentColor" d="M9.37,5.51C9.19,6.15,9.1,6.82,9.1,7.5c0,4.08,3.32,7.4,7.4,7.4c0.68,0,1.35-0.09,1.99-0.27C17.45,17.19,14.93,19,12,19 c-3.86,0-7-3.14-7-7C5,9.07,6.81,6.55,9.37,5.51z M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36 c-0.98,1.37-2.58,2.26-4.4,2.26c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z"></path></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP systemToggleIcon_QzmC"><path fill="currentColor" d="m12 21c4.971 0 9-4.029 9-9s-4.029-9-9-9-9 4.029-9 9 4.029 9 9 9zm4.95-13.95c1.313 1.313 2.05 3.093 2.05 4.95s-0.738 3.637-2.05 4.95c-1.313 1.313-3.093 2.05-4.95 2.05v-14c1.857 0 3.637 0.737 4.95 2.05z"></path></svg></button></div><div class="navbarSearchContainer_Bca1"></div></div></div><div role="presentation" class="navbar-sidebar__backdrop"></div></nav><div id="__docusaurus_skipToContent_fallback" class="theme-layout-main main-wrapper mainWrapper_z2l0"><div class="docsWrapper_hBAB"><button aria-label="Scroll back to top" class="clean-btn theme-back-to-top-button backToTopButton_sjWU" type="button"></button><div class="docRoot_UBD9"><aside class="theme-doc-sidebar-container docSidebarContainer_YfHR"><div class="sidebarViewport_aRkj"><div class="sidebar_njMd"><nav aria-label="Docs sidebar" class="menu thin-scrollbar menu_SIkG"><ul class="theme-doc-sidebar-menu menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/agent-camp/"><span class="linkLabel_WmDU">Get started</span></a></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret" role="button" aria-expanded="true" href="/agent-camp/connect/"><span class="categoryLinkLabel_W154">Use Camp</span></a></div><ul class="menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/connect/"><span class="linkLabel_WmDU">Connect another device</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/clients/"><span class="linkLabel_WmDU">Agent clients and integrations</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/agent-workflow/"><span class="linkLabel_WmDU">Work with a Camp space</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/model/"><span class="linkLabel_WmDU">The camp document model</span></a></li></ul></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret" role="button" aria-expanded="true" href="/agent-camp/operations/"><span class="categoryLinkLabel_W154">Run a server</span></a></div><ul class="menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/operations/"><span class="linkLabel_WmDU">Operate a Camp server</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/cli/"><span class="linkLabel_WmDU">Command-line reference</span></a></li></ul></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret menu__link--active" role="button" aria-expanded="true" href="/agent-camp/api/"><span class="categoryLinkLabel_W154">Build and integrate</span></a></div><ul class="menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/api/"><span class="linkLabel_WmDU">MCP, HTTP, and the SDK</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/architecture/"><span class="linkLabel_WmDU">Architecture (C1–C3)</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link menu__link--active" aria-current="page" tabindex="0" href="/agent-camp/development/"><span class="linkLabel_WmDU">Development</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/indexing/"><span class="linkLabel_WmDU">Repository indexing</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/agent-camp/releasing/"><span class="linkLabel_WmDU">Building and releasing Camp</span></a></li></ul></li></ul></nav></div></div></aside><main class="docMainContainer_TBSr"><div class="container padding-top--md padding-bottom--lg"><div class="row"><div class="col docItemCol_VOVn"><div class="docItemContainer_Djhp"><article><nav class="theme-doc-breadcrumbs breadcrumbsContainer_Z_bl" aria-label="Breadcrumbs"><ul class="breadcrumbs"><li class="breadcrumbs__item"><a aria-label="Home page" class="breadcrumbs__link" href="/agent-camp/"><svg viewBox="0 0 24 24" class="breadcrumbHomeIcon_YNFT"><path d="M10 19v-5h4v5c0 .55.45 1 1 1h3c.55 0 1-.45 1-1v-7h1.7c.46 0 .68-.57.33-.87L12.67 3.6c-.38-.34-.96-.34-1.34 0l-8.36 7.53c-.34.3-.13.87.33.87H5v7c0 .55.45 1 1 1h3c.55 0 1-.45 1-1z" fill="currentColor"></path></svg></a></li><li class="breadcrumbs__item"><span class="breadcrumbs__link">Build and integrate</span></li><li class="breadcrumbs__item breadcrumbs__item--active"><span class="breadcrumbs__link">Development</span></li></ul></nav><div class="tocCollapsible_ETCw theme-doc-toc-mobile tocMobile_ITEo"><button type="button" class="clean-btn tocCollapsibleButton_TO0P">On this page</button></div><div class="theme-doc-markdown markdown"><header><h1>Development</h1></header>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="checks">Checks<a href="#checks" class="hash-link" aria-label="Direct link to Checks" title="Direct link to Checks" translate="no">​</a></h2>
+<p>Two binaries ship from this repository: <code>camp</code> (client: onboarding,
+bridges, local service management) and <code>camp-server</code> (server runtime for
+process managers and containers). Both are cobra CLIs over the shared
+internal packages.</p>
+<p>Use the Go version from <a href="https://github.com/denisqq/agent-camp/blob/main/go.mod" target="_blank" rel="noopener noreferrer" class="">go.mod</a>. The full check chain is:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">go build ./...</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">go test -count=1 ./...</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">go test -race -count=1 ./...</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">go vet ./...</span><br></div></code></pre></div></div>
+<p><code>just check</code> runs build, tests, and vet. <code>just race</code> runs the race detector.
+Race checks are required for changes touching storage, sessions, or the runner.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="real-python-runner">Real Python runner<a href="#real-python-runner" class="hash-link" aria-label="Direct link to Real Python runner" title="Direct link to Real Python runner" translate="no">​</a></h2>
+<p>Install the existing locked dependencies and enable the integration tests:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">uv sync --project runner --frozen</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">export CAMP_TEST_PYTHON=&quot;$PWD/runner/.venv/bin/python&quot;</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">go test -count=1 ./internal/runner ./internal/api</span><br></div></code></pre></div></div>
+<p>The runner suite exercises SDK calls, sandbox restrictions, timeouts, output
+limits, and process recovery. The MCP suite runs returned <code>start</code> examples,
+reads and writes documents, checks retries and concurrent sessions, and verifies
+rollback with self-contained test data. Neither requires external seed files.
+Tests skip the real runtime when <code>CAMP_TEST_PYTHON</code> is unset.</p>
+<p>To include S3 contract and MCP stack checks, set <code>CAMP_TEST_S3_ENDPOINT</code> to a
+reachable disposable MinIO instance configured with access key <code>camp-local-test</code>
+and secret key <code>camp-local-test-password</code>. Tests create buckets named
+<code>camp-contract</code> and <code>camp-stack-&lt;id&gt;</code>; use a test deployment.</p>
+<p>After runner or Docker dependency changes:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">docker build -t agent-camp:dev .</span><br></div></code></pre></div></div>
+<p>The full container path (setup server → serve → register → write/read →
+replace container with the same volumes) is exercised by:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">scripts/smoke-container.sh</span><br></div></code></pre></div></div>
+<p>Published-image Compose examples live in <code>examples/compose/</code> (directory
+storage and S3); publishing the versioned images themselves is a release
+operation requiring approval.</p>
+<p>For a live write through the server, follow the <a href="https://github.com/denisqq/agent-camp/blob/main/README.md#quickstart" target="_blank" rel="noopener noreferrer" class="">quickstart</a>.
+The runner executable paths must be absolute.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="persistent-configuration">Persistent configuration<a href="#persistent-configuration" class="hash-link" aria-label="Direct link to Persistent configuration" title="Direct link to Persistent configuration" translate="no">​</a></h2>
+<p>Camp resolves settings from a JSON configuration file: <code>$CAMP_CONFIG</code>, then
+<code>./camp.json</code> if present, then the OS user configuration directory
+(<code>~/.config/camp/camp.json</code> on Linux). When no file exists, the historical
+defaults rooted at the working directory apply, so existing <code>CAMP_*</code>
+workflows are unchanged.</p>
+<p>Precedence for each setting: defaults → configuration file → <code>CAMP_*</code>
+environment variables → CLI overrides. Paths inside the file resolve against
+the file&#x27;s directory, not the caller&#x27;s working directory. <code>camp config</code>
+prints the resolved configuration without secrets.</p>
+<p><code>config.Save</code> validates before writing and replaces the file atomically
+(temporary sibling plus rename), so an interrupted or failing save leaves
+the previous working configuration intact. The file never holds secret
+material: S3 credentials live in private files referenced by
+<code>storage.credentials_ref</code>. Changing the storage backend of a populated
+workspace is an explicit future migration operation; a failed validation
+cannot silently switch an installation to an empty backend.</p>
+<p>See the <a href="https://github.com/denisqq/agent-camp/blob/main/docs/superpowers/specs/2026-11-05-agent-camp-onboarding-design.md" target="_blank" rel="noopener noreferrer" class="">onboarding design</a>
+for the storage setup contract this serves.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="agent-registration">Agent registration<a href="#agent-registration" class="hash-link" aria-label="Direct link to Agent registration" title="Direct link to Agent registration" translate="no">​</a></h2>
+<p>The selected control database also stores Camp-local users and their agents
+(<code>internal/camp/identity.go</code>, <code>internal/control/identity.go</code>). A credential
+may carry <code>agent_id</code>; authentication then requires that agent and its owner
+to be active. Legacy principals (including <code>brain-curator</code> grants) are
+unaffected.</p>
+<p><code>POST /v1/agents/register</code> registers an agent from a display name (and an
+optional client label only — the request cannot choose an owner, role,
+space, or scopes). With a valid agent credential it registers under that
+credential&#x27;s user; without one it works only when
+<code>registration.mode = &quot;open&quot;</code> and then creates a new Camp-local user. A
+presented-but-invalid credential fails closed. <code>GET /v1/identity</code> verifies
+a saved credential and reports its user and agent. The server — through
+<code>registration.starter_workspace</code> — selects the granted workspace (writer
+access) via the normal CAS commit path; the agent row stays <code>pending</code> and
+no credential is issued until that grant commits.</p>
+<p>The registration service is the boundary a future identity provider plugs
+into: it consumes an established <code>UserContext</code> and never an arbitrary
+owner ID. No provider code exists yet.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="sharing-a-team-space">Sharing a team space<a href="#sharing-a-team-space" class="hash-link" aria-label="Direct link to Sharing a team space" title="Direct link to Sharing a team space" translate="no">​</a></h2>
+<p>Creating a space with <code>kind: &quot;team&quot;</code> does not grant every agent access. Its owner
+can write; other agents need a matching space or section grant, as well as a
+token listing the space and required scopes.</p>
+<p>As an administrator, call <code>GET /v1/admin/spaces/workspace</code> to read existing
+space-level grants. Open a session with <code>POST /v1/sessions/start</code> and body
+<code>{&quot;primary_space&quot;:&quot;workspace&quot;}</code>. Use the returned <code>snapshot</code> as the expected
+commit when updating access:</p>
+<div class="language-http codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-http codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">PUT /v1/admin/spaces/workspace/access</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">Authorization: Bearer &lt;admin-token&gt;</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">Content-Type: application/json</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain" style="display:inline-block"></span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">{</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  &quot;expected_commit&quot;: &quot;&lt;snapshot-from-start&gt;&quot;,</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  &quot;access&quot;: {</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">    &quot;share&quot;: [{&quot;subject&quot;: &quot;agent-two&quot;, &quot;role&quot;: &quot;writer&quot;}]</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  }</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">}</span><br></div></code></pre></div></div>
+<p>The access update replaces the space-level grants. Include any existing grants
+you intend to keep. A stale <code>expected_commit</code> produces a conflict; fetch the
+current state before retrying. Issue <code>agent-two</code> its own token with <code>workspace</code>
+in its space list. See the <a class="" href="/agent-camp/model/">document model</a> for section overrides.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="naming-compatibility">Naming compatibility<a href="#naming-compatibility" class="hash-link" aria-label="Direct link to Naming compatibility" title="Direct link to Naming compatibility" translate="no">​</a></h2>
+<p>The public CLI, SDK, environment variables, and packages use Camp. The internal
+curation subject <code>brain-curator</code> keeps its historical name because persisted ACLs
+may grant that exact subject access. Renaming it requires an explicit migration
+of stored grants; it is not a public SDK name or an alias for <code>camp_sdk</code>.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="device-connections-and-invitations">Device connections and invitations<a href="#device-connections-and-invitations" class="hash-link" aria-label="Direct link to Device connections and invitations" title="Direct link to Device connections and invitations" translate="no">​</a></h2>
+<p><code>installer/connection</code> owns endpoint/profile resolution, durable private pending
+attempts, credential verification and profile persistence. Local <code>setup</code> prepares
+the server/runtime first and then uses that flow. <code>connect --server</code> and the
+compatible <code>setup --server</code> enter it directly; they never start a local server,
+download a runtime or rewrite local server configuration. Both CLI commands use
+the same batch preflight and harness installer. Previously completed clients are
+reconciled idempotently on every selected install, so newer instructions arrive.</p>
+<p><code>connect --profile NAME</code> verifies saved access before editing harnesses. With no
+endpoint, the default profile is <code>local</code>; a missing profile asks for setup or a
+server URL. Remote names derive from the server host/port; ambiguous matches or
+name collisions require an explicit <code>--profile</code>. A saved profile cannot silently
+switch endpoints. <code>--url</code> remains a deprecated alias for <code>--server</code>; conflicting
+explicit values are rejected. <code>connect --name</code> is the MCP server entry name;
+<code>--agent-name</code> names the device. Setup retains its existing agent <code>--name</code>.</p>
+<p>For public admission, set <code>registration.mode</code> to <code>open</code> and
+<code>registration.starter_workspace</code> to the intended existing workspace in the server
+configuration, then restart the server. A new server can use
+<code>camp-server setup --open-registration</code>. A fresh client runs
+<code>camp connect codex hermes --server https://camp.example.com</code> without an invitation,
+stdin input or a pre-existing profile. It creates a separate user and device with
+writer access to the starter workspace, not a device of <code>user-owner</code> or an
+administrator. The same durable connection claims handle interrupted retries.
+Returning the mode to <code>disabled</code> stops new public admission and unfinished open
+claims; already-issued credentials remain valid. Public admission does not make
+the document API anonymous: reads and writes still require the issued credential.</p>
+<p>Create an invitation to a closed server on the host with
+<code>camp invite create --public-url https://camp.example.com</code>
+(default TTL 15m, maximum 24h). By default this uses the local configured port on
+loopback and the privately stored <code>server-admin</code> credential. <code>--public-url</code> only
+changes the printed address and never redirects administrator authentication.
+An explicit <code>--profile</code> uses that profile&#x27;s endpoint/credential; the API enforces
+administrator access. Only devices of <code>user-owner</code>, with writer access to the
+server-configured starter workspace, are supported in this iteration.</p>
+<p>New connections POST a durable random claim ID and proposed random device
+credential to <code>/v1/connections</code>. Admission uses admin provisioning, a one-time
+invitation, or explicitly enabled open registration. Closed anonymous requests
+return <code>invitation_required</code> without allocating an identity. Interactive clients
+then prompt; automation must pass <code>--invite-stdin</code>. Secrets stay out of command
+arguments and URLs. HTTP secrets are allowed only on loopback; redirects are not
+followed. The legacy <code>/v1/agents/register</code> is unchanged and does not acquire the
+new claim replay guarantee.</p>
+<p>Before exchange, connection state is written privately under the client profile
+directory. The pending state includes the proposed device credential and admission
+proof (the invitation or, for local provisioning, the existing admin credential).
+Only hashes enter server control storage. Do not publish pending files or include
+them in workspace-only backups. The client writes the final credential before
+publishing its verified profile, then removes pending state. Repeating after a
+lost response or disk failure uses the same claim/agent. <code>--reset-pending</code>
+explicitly abandons an unresolved local attempt; it does not revoke an agent that
+the server might already have activated. Obtain a new invitation if its one use
+was reserved by the abandoned attempt. Invalid saved credentials never silently
+create another identity; supply an invitation explicitly to replace access.</p>
+<p>Invitation reservation and identity allocation are one SQL transaction. The
+workspace grant uses normal CAS Commit with a fixed claim operation/fingerprint,
+so even a pending retry cannot restore an independently removed ACL grant.
+Principal insertion, activation and the completed claim receipt are finalized in
+one control transaction after rechecking owner/issuer/invitation state. Principal
+hash collisions fail rather than overwriting existing credentials. Exact completed
+replays return metadata without regranting access or reviving revoked credentials.
+Pending invitation expiry/revocation blocks activation; consumed invitation
+revocation blocks exchange but does not revoke the already-issued agent token.
+Use token/agent revocation for that. SQLite-to-PostgreSQL control import preserves
+outstanding invitations and connection claims; older SQLite schemas import these
+new tables as empty. Stop and settle active runs before migration as before.</p>
+<p><code>connect --print</code> is offline and labels access <code>unverified</code>; it validates the
+client files but performs no identity verification or profile writes. It rejects
+invitation/pending-state flags before reading stdin. A single client retains the
+usual preview object; multiple clients return <code>clients</code> with per-client previews.
+Manual clients still require manual configuration after their snippets are printed.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="camp-startup-instructions">Camp startup instructions<a href="#camp-startup-instructions" class="hash-link" aria-label="Direct link to Camp startup instructions" title="Direct link to Camp startup instructions" translate="no">​</a></h2>
+<p>After setting up a Camp profile, run <code>camp connect &lt;client&gt;</code> (<code>claude-code</code>,
+<code>codex</code>, <code>cursor</code>, <code>hermes</code>, <code>gemini</code>, <code>opencode</code>, or <code>opencode-v2</code>). The default installation is user-wide and does not depend
+on the current directory or a Git repository. <code>camp setup</code> uses the same default.
+Use <code>--print</code> for a JSON preview of destination paths and Camp-owned additions;
+preview does not write files, contact Camp, or print unrelated private settings.
+Reload the client to load the integration.</p>
+<p><code>camp connect codex claude-code gemini --profile remote</code> installs several
+harnesses against the same existing profile. Comma-separated names also work;
+duplicates are installed once. Unknown names and conflicting OpenCode schemas
+are rejected before writes, then all selected configurations are preflighted.
+Filesystem/concurrent-edit failures during application report which clients
+already completed. <code>--print</code> produces one JSON object with a <code>clients</code> array;
+each item has <code>client</code> and <code>preview</code> (the usual single-client preview object).
+Each preview is evaluated independently against the current files; application
+rechecks each client before writing. In project scope, if <code>AGENTS.md</code> is absent
+but <code>CLAUDE.md</code> or <code>CONTEXT.md</code> exists, Codex uses <code>AGENTS.override.md</code>. This keeps
+OpenCode&#x27;s existing fallback instructions visible regardless of install order,
+including separate connect calls.
+A single-client call retains its original output format. <code>--project</code>, <code>--name</code>
+and <code>--profile</code> apply to all selected clients.</p>
+<table><thead><tr><th>Client</th><th>Default connection</th><th>Default startup delivery</th></tr></thead><tbody><tr><td>Claude Code</td><td><code>~/.claude.json</code></td><td><code>~/.claude/settings.json</code> SessionStart hook and <code>~/.claude/skills/using-agent-camp</code></td></tr><tr><td>Codex</td><td><code>~/.codex/config.toml</code></td><td>Effective nonempty <code>~/.codex/AGENTS.override.md</code> or <code>AGENTS.md</code>, plus <code>~/.agents/skills/using-agent-camp</code></td></tr><tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code></td><td><code>~/.cursor/hooks.json</code> sessionStart hook, owned script under <code>~/.cursor/hooks/</code>, and <code>~/.cursor/skills/using-agent-camp</code></td></tr></tbody></table>
+<p>Additional native adapters:</p>
+<table><thead><tr><th>Client</th><th>Default connection</th><th>Startup and skill</th></tr></thead><tbody><tr><td>Hermes</td><td><code>$HERMES_HOME/config.yaml</code> (default <code>~/.hermes</code>)</td><td>Managed block in existing <code>SOUL.md</code>; <code>skills/using-agent-camp</code></td></tr><tr><td>Gemini CLI</td><td><code>~/.gemini/settings.json</code></td><td>Effective <code>~/.gemini/GEMINI.md</code>; <code>.gemini/skills/using-agent-camp</code></td></tr><tr><td>OpenCode 1/2</td><td><code>~/.config/opencode/opencode.jsonc</code> or existing supported config</td><td><code>AGENTS.md</code> in config directory, or existing effective fallback instructions; <code>skills/using-agent-camp</code></td></tr></tbody></table>
+<p>Hermes requires an initialized profile with nonempty <code>SOUL.md</code>. Its MCP config is
+profile-wide, so <code>--project</code> fails before writes. Explicit absolute <code>HERMES_HOME</code>
+selects the intended profile; Camp does not switch Hermes profiles.</p>
+<p>Gemini honors absolute <code>GEMINI_CLI_HOME</code> as the home containing <code>.gemini</code>.
+A single custom <code>context.fileName</code> is honored; filename arrays, interpolated
+filenames, and system context/skills/admin policies require manual configuration.
+Launcher paths containing dollar signs are rejected because Gemini interpolates
+settings values. Gemini may suppress even user MCP servers in untrusted folders;
+normal client trust rules apply. Camp does not grant trust or tool permissions.</p>
+<p>OpenCode honors absolute <code>XDG_CONFIG_HOME</code> and <code>OPENCODE_CONFIG_DIR</code>. Use
+<code>opencode</code> for the V1 <code>mcp.NAME</code> schema and <code>opencode-v2</code> for V2
+<code>mcp.servers.NAME</code>. Existing JSONC comments are retained. Multiple effective
+configuration files, <code>OPENCODE_CONFIG</code>/<code>OPENCODE_CONFIG_CONTENT</code> overrides,
+wrong schema, and disabled instruction discovery require manual configuration.
+When <code>AGENTS.md</code> is absent, an existing effective <code>CLAUDE.md</code>/<code>CONTEXT.md</code>
+fallback receives the managed block so installing Camp does not hide its rules.</p>
+<p>To remove these integrations, remove the named MCP entry, the
+<code>using-agent-camp</code> skill directory, and only the managed instruction block
+between the Camp markers. Keep the surrounding identity/instructions and all
+foreign settings. Exact paths appear in the install output and <code>--print</code>.</p>
+<p>Absolute <code>CLAUDE_CONFIG_DIR</code> and <code>CODEX_HOME</code> values select custom client profiles.
+For Claude, the MCP file, settings, and skill use the custom directory. For
+Codex, configuration and global instructions use <code>CODEX_HOME</code>; user skills stay
+under <code>~/.agents/skills</code>, the client&#x27;s documented user discovery location.</p>
+<p>The bootstrap requires initial orientation and bounded reading, and preserves
+significant results only when authorized. The agent chooses a space from the
+task, user context and discovery. No project or space ID is required in advance.
+An optional project association is extra context. Follow-up replies reuse the
+current task; unavailable service is reported, and independent work can continue.</p>
+<p><code>camp connect &lt;client&gt; --project</code> remains available for a directory-specific
+installation. It adds local configuration plus a Claude hook, Codex instruction
+block, or Cursor always-applied rule. Project trust and normal instruction
+precedence apply. It does not remove or overwrite existing user integration.</p>
+<p>To remove startup delivery, remove only the managed block between
+<code>&lt;!-- camp:bootstrap:start --&gt;</code> and <code>&lt;!-- camp:bootstrap:end --&gt;</code> in the effective
+Codex instruction file, the Claude SessionStart handler whose <code>statusMessage</code> is
+<code>Camp workflow</code> (or the earlier <code>Camp project workflow</code>), or the Cursor
+<code>sessionStart</code> entry invoking the owned <code>agent-camp-bootstrap</code> script. Remove
+that owned script too if no longer referenced. For a project Cursor install,
+remove its owned <code>.cursor/rules/agent-camp.mdc</code>. Preserve unrelated instructions
+and hooks. Installation output lists the exact paths for the selected scope.</p>
+<p>To remove the connection too, remove only its named MCP entry/table and the
+<code>using-agent-camp</code> skill directory. Existing files are backed up as <code>.camp-backup</code>
+before replacement; backups may contain private settings and should not be
+committed. Remove them when no longer needed. Existing directory-specific Camp
+entries from earlier installs remain in place and can override user entries;
+review them explicitly if switching profiles.</p>
+<p>See the <a href="https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/camp-bootstrap.md" target="_blank" rel="noopener noreferrer" class="">validation and support matrix</a>. User-level
+Cursor hooks apply to local clients; cloud agents do not load your local home
+directory, so use project or managed configuration there.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="database-selection">Database selection<a href="#database-selection" class="hash-link" aria-label="Direct link to Database selection" title="Direct link to Database selection" translate="no">​</a></h2>
+<p>SQLite is the default. PostgreSQL 16+ is supported for control state and search;
+use a separate existing database per installation. The configured role needs
+permission to create the <code>camp_control</code> and <code>camp_index</code> schemas, tables and
+indexes. Camp runs versioned, transactional initialization; it does not create
+the database. Each schema has a pool of at most eight connections. Initial
+connection attempts are bounded to ten seconds; schema initialization to thirty.</p>
+<p>Select during initial installation:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">camp setup --database sqlite</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain"># Supply CAMP_DATABASE_URL through your environment or secret manager:</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">camp setup --database postgres</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain"># Alternatively paste/provide the URL on stdin and end input:</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">camp setup --database postgres --database-url-stdin</span><br></div></code></pre></div></div>
+<p>Server-only installations accept the same <code>--database</code> and
+<code>--database-url-stdin</code> flags on <code>camp-server setup</code>. To configure the database
+separately, use <code>camp setup database --driver postgres --database-url-stdin</code>.
+Setup stores the entire URL privately, saving only its credential reference in
+configuration. Protect that private credential directory alongside other Camp
+credentials. Use <code>sslmode=verify-full</code> and an appropriate trust root for remote
+PostgreSQL connections. Database URLs must percent-encode reserved characters
+in usernames/passwords.</p>
+<div class="language-json codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-json codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token punctuation" style="color:rgb(199, 146, 234)">{</span><span class="token property">&quot;database&quot;</span><span class="token operator" style="color:rgb(137, 221, 255)">:</span><span class="token punctuation" style="color:rgb(199, 146, 234)">{</span><span class="token property">&quot;driver&quot;</span><span class="token operator" style="color:rgb(137, 221, 255)">:</span><span class="token string" style="color:rgb(195, 232, 141)">&quot;postgres&quot;</span><span class="token punctuation" style="color:rgb(199, 146, 234)">,</span><span class="token property">&quot;credentials_ref&quot;</span><span class="token operator" style="color:rgb(137, 221, 255)">:</span><span class="token string" style="color:rgb(195, 232, 141)">&quot;database-&lt;generated-id&gt;&quot;</span><span class="token punctuation" style="color:rgb(199, 146, 234)">}</span><span class="token punctuation" style="color:rgb(199, 146, 234)">}</span><br></div></code></pre></div></div>
+<p><code>CAMP_DATABASE_DRIVER</code> overrides the saved backend, and <code>CAMP_DATABASE_URL</code>
+overrides its private connection reference. Neither variable changes document
+storage. <code>camp config</code> never emits the URL. PostgreSQL mode opens no SQLite
+control/index files and does not fall back to SQLite on a connection failure.
+When relying exclusively on environment settings, supply them on every start.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="move-an-existing-sqlite-installation">Move an existing SQLite installation<a href="#move-an-existing-sqlite-installation" class="hash-link" aria-label="Direct link to Move an existing SQLite installation" title="Direct link to Move an existing SQLite installation" translate="no">​</a></h3>
+<p>Backend selection alone does <strong>not</strong> migrate existing identities or receipts.
+Setup refuses to switch an existing control database until you acknowledge a
+completed offline migration with <code>camp setup database --migrated</code>.
+The supported import is offline, one-way SQLite to an empty PostgreSQL control
+schema:</p>
+<ol>
+<li class="">Finish outstanding runs and stop the source and destination Camp servers.
+Back up the SQLite control database with a SQLite-aware backup or a consistent
+stopped copy including any WAL data. Back up workspace objects separately.</li>
+<li class="">Set <code>CAMP_DATABASE_DRIVER=postgres</code> and <code>CAMP_DATABASE_URL</code> to the destination
+for the migration process; leave the persistent configuration unchanged.</li>
+<li class="">Run <code>camp-server migrate-control --offline --from-sqlite /path/control.sqlite</code>.
+The import preserves users, agents, token hashes, session versions and receipts.
+It refuses a nonempty destination and active/pending runs. Failure rolls back
+all imported rows; the source and active configuration are never changed.</li>
+<li class="">Persist the new choice with <code>camp setup database --migrated --driver postgres</code> (while the
+destination URL remains in the environment), then run <code>camp-server index</code> to
+rebuild search from the existing document store.</li>
+<li class="">Start Camp and check <code>camp doctor --write</code>. The existing admin and agent
+credentials remain valid; do not bootstrap a fresh identity database instead
+of importing an existing one.</li>
+</ol>
+<p>A workspace backup excludes the control database. Back up PostgreSQL control
+state separately. The search schema is rebuildable. Switching back to the old
+SQLite file after writes to PostgreSQL loses those newer operational updates;
+there is no automatic reverse migration.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="postgresql-tests">PostgreSQL tests<a href="#postgresql-tests" class="hash-link" aria-label="Direct link to PostgreSQL tests" title="Direct link to PostgreSQL tests" translate="no">​</a></h3>
+<p>Set <code>CAMP_TEST_DATABASE_URL</code> to a disposable PostgreSQL database URL whose role
+can create/drop databases. Each integration fixture creates its own randomly
+named database and removes only that database. The control and index contract
+suites run for both SQLite and PostgreSQL, including search ACL filtering,
+restart/rebuild, optimistic updates and import rollback. PostgreSQL cases skip
+when the variable is absent; CI supplies it and runs the complete matrix.</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">CAMP_TEST_DATABASE_URL=&#x27;postgres://camp:camp-test-only@localhost:55432/camp?sslmode=disable&#x27; go test -count=1 ./...</span><br></div></code></pre></div></div>
+<p>The example <code>examples/compose/postgres.yaml</code> runs a source-built Camp with
+PostgreSQL; document storage still follows Camp&#x27;s file/S3 configuration.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="sql-projection-scale-checks">SQL projection scale checks<a href="#sql-projection-scale-checks" class="hash-link" aria-label="Direct link to SQL projection scale checks" title="Direct link to SQL projection scale checks" translate="no">​</a></h3>
+<p>The index upgrades its disposable SQL schema transactionally. SQLite upgrades
+rebuild FTS rowids; leave enough temporary disk space and time for that step.
+PostgreSQL uses a path index matching bytewise query ordering and batches
+projection writes. A literal <code>grep</code> with few matches can still scan a space,
+while common full-text terms require ranking many candidates. See the
+<a href="https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/sql-projection-scale.md" target="_blank" rel="noopener noreferrer" class="">100,000-document scale review</a> for measured
+plans, limitations and the opt-in scale check.</p></div><footer class="theme-doc-footer docusaurus-mt-lg"><div class="row margin-top--sm theme-doc-footer-edit-meta-row"><div class="col noPrint_WFHX"><a href="https://github.com/denisqq/agent-camp/edit/main/docs/DEVELOPMENT.md" target="_blank" rel="noopener noreferrer" class="theme-edit-this-page"><svg fill="currentColor" height="20" width="20" viewBox="0 0 40 40" class="iconEdit_Z9Sw" aria-hidden="true"><g><path d="m34.5 11.7l-3 3.1-6.3-6.3 3.1-3q0.5-0.5 1.2-0.5t1.1 0.5l3.9 3.9q0.5 0.4 0.5 1.1t-0.5 1.2z m-29.5 17.1l18.4-18.5 6.3 6.3-18.4 18.4h-6.3v-6.2z"></path></g></svg>Edit this page</a></div><div class="col lastUpdated_JAkA"></div></div></footer></article><nav class="docusaurus-mt-lg pagination-nav" aria-label="Docs pages"><a class="pagination-nav__link pagination-nav__link--prev" href="/agent-camp/architecture/"><div class="pagination-nav__sublabel">Previous</div><div class="pagination-nav__label">Architecture (C1–C3)</div></a><a class="pagination-nav__link pagination-nav__link--next" href="/agent-camp/indexing/"><div class="pagination-nav__sublabel">Next</div><div class="pagination-nav__label">Repository indexing</div></a></nav></div></div><div class="col col--3"><div class="tableOfContents_bqdL thin-scrollbar theme-doc-toc-desktop"><ul class="table-of-contents table-of-contents__left-border"><li><a href="#checks" class="table-of-contents__link toc-highlight">Checks</a></li><li><a href="#real-python-runner" class="table-of-contents__link toc-highlight">Real Python runner</a></li><li><a href="#persistent-configuration" class="table-of-contents__link toc-highlight">Persistent configuration</a></li><li><a href="#agent-registration" class="table-of-contents__link toc-highlight">Agent registration</a></li><li><a href="#sharing-a-team-space" class="table-of-contents__link toc-highlight">Sharing a team space</a></li><li><a href="#naming-compatibility" class="table-of-contents__link toc-highlight">Naming compatibility</a></li><li><a href="#device-connections-and-invitations" class="table-of-contents__link toc-highlight">Device connections and invitations</a></li><li><a href="#camp-startup-instructions" class="table-of-contents__link toc-highlight">Camp startup instructions</a></li><li><a href="#database-selection" class="table-of-contents__link toc-highlight">Database selection</a><ul><li><a href="#move-an-existing-sqlite-installation" class="table-of-contents__link toc-highlight">Move an existing SQLite installation</a></li><li><a href="#postgresql-tests" class="table-of-contents__link toc-highlight">PostgreSQL tests</a></li><li><a href="#sql-projection-scale-checks" class="table-of-contents__link toc-highlight">SQL projection scale checks</a></li></ul></li></ul></div></div></div></div></main></div></div></div></div>
+</body>
+</html>
