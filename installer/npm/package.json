@@ -1,7 +1,7 @@
 {
   "name": "agent-camp",
   "version": "0.4.1",
-  "description": "Workspace engine for teams of AI agents \u2014 shared, versioned, transactional.",
+  "description": "A shared workspace for coding agents to find decisions, share plans, and hand off work.",
   "license": "Apache-2.0",
   "repository": "https://github.com/denisqq/agent-camp",
   "bin": {

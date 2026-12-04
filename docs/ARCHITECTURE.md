@@ -1,3 +1,7 @@
+---
+slug: /architecture
+---
+
 # Architecture (C1–C3)
 
 ## What is a space?
@@ -40,7 +44,7 @@ work (writes go to the primary space only).
                 │              AGENT-CAMP                    │
    ┌────────┐   │  ┌──────────────┐        ┌──────────────┐  │   ┌───────────────┐
    │ Agents │──▶│  │  MCP server  │        │  HTTP API    │◀─│──│  Operator     │
-   │ Claude │   │  │ map/start/run│        │  /v1 + admin │  │   │  (CLI: camp   │
+   │ Claude │   │  │ map/start/run│        │  /v1 + admin │  │   │  (camp-server │
    │ Codex  │   │  └──────┬───────┘        └──────┬───────┘  │   │  init/token)  │
    │ Cursor │   │         │                       │          │   └───────────────┘
    └────────┘   │  ┌──────┴───────────────────────┴───────┐  │
@@ -74,8 +78,8 @@ work (writes go to the primary space only).
 └─────────────────────────────────────────────────────────────────┘
      control plane ≠ memory:              ▲
      memory lives only in object storage  └── camp_sdk is visible only
-     (index/control are disposable          through host callbacks from
-     projections, rebuildable)               the sandbox
+     (the index is rebuildable)            through host callbacks from
+                                           the sandbox
 ```
 
 The key rule: **truth lives only in object storage**. Lose the index → it
@@ -121,7 +125,7 @@ Writes use optimistic concurrency control, not a global lock:
 * Reads never contend: sessions pin immutable snapshots; the search index
   syncs asynchronously from accepted commits.
 
-Read [MODEL.md](MODEL.md) for the logical document model and [AGENTS.md](../AGENTS.md)
+Read [MODEL.md](MODEL.md) for the logical document model and [AGENTS.md](https://github.com/denisqq/agent-camp/blob/main/AGENTS.md)
 for the invariants behind these diagrams.
 
 ## SQL backend choice
