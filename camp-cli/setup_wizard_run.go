@@ -2,8 +2,6 @@ package campcli
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/denisqq/agent-camp/camp-cli/clients"
+	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/installer/setup"
 	sp "github.com/denisqq/agent-camp/installer/superpowers"
@@ -218,8 +217,11 @@ func interactiveSetup(cmd *cobra.Command) error {
 		if choices.Server == "" {
 			choices.Profile = "local"
 		} else {
-			hash := sha256.Sum256([]byte(choices.Server))
-			choices.Profile = "remote-" + hex.EncodeToString(hash[:8])
+			profile, err := connection.Resolve(choices.Server, "", "", false)
+			if err != nil {
+				return err
+			}
+			choices.Profile = profile.Name
 		}
 	}
 	if choices.Action == "integrations" {
@@ -272,6 +274,9 @@ func setupWizardOperations(cmd *cobra.Command) wizardOperations {
 			fmt.Fprintln(cmd.OutOrStdout(), "Configuring Camp and selected agents…")
 			if err := configureSetupDatabase(cmd, c.Server); err != nil {
 				return err
+			}
+			if c.Server != "" {
+				return connectConfigured(cmd, c.Clients, connectOptions{Server: c.Server, Profile: c.Profile, AgentName: c.Name})
 			}
 			return setupRunProfile(ctx, c.Server, c.Name, c.Clients, false, c.StartService, c.Profile)
 		},

@@ -138,7 +138,7 @@ func (s *RegistrationService) pendingAgent(ctx context.Context, userID, name str
 		return Agent{}, err
 	}
 	for _, a := range agents {
-		if a.Status == AgentPending && a.DisplayName == name {
+		if a.Status == AgentPending && a.ConnectionClaimID == "" && a.DisplayName == name {
 			return a, nil
 		}
 	}
@@ -150,6 +150,10 @@ func (s *RegistrationService) pendingAgent(ctx context.Context, userID, name str
 // makes retries and concurrent registrations idempotent; a conflicting
 // commit from a concurrent registration is retried once.
 func (s *RegistrationService) grantWorkspace(ctx context.Context, agentID string) error {
+	return s.grantWorkspaceReceipt(ctx, agentID, "", "")
+}
+
+func (s *RegistrationService) grantWorkspaceReceipt(ctx context.Context, agentID, operation, fingerprint string) error {
 	for attempt := 0; attempt < 2; attempt++ {
 		base, err := s.Store.Load(ctx, s.Policy.StarterWorkspace)
 		if err != nil {
@@ -171,11 +175,27 @@ func (s *RegistrationService) grantWorkspace(ctx context.Context, agentID string
 				break
 			}
 		}
+		if operation != "" {
+			if prior, e := s.Store.Operation(ctx, base, operation); e == nil {
+				if prior.Fingerprint != fingerprint {
+					return ErrConflict
+				}
+				return nil
+			} else if !errors.Is(e, ErrNotFound) {
+				return e
+			}
+		}
 		if !duplicate {
 			access.Share = append(access.Share, ShareEntry{Subject: agentID, Role: "writer"})
+		}
+		if !duplicate || operation != "" {
 			space := base.Space
 			space.Access = access
-			if _, err = s.Store.Commit(ctx, base, nil, ID(), Receipt{Status: "completed"}, &space); err != nil {
+			op := operation
+			if op == "" {
+				op = ID()
+			}
+			if _, err = s.Store.Commit(ctx, base, nil, op, Receipt{Status: "completed", Fingerprint: fingerprint}, &space); err != nil {
 				if errors.Is(err, ErrConflict) {
 					continue
 				}

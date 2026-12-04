@@ -143,6 +143,85 @@ curation subject `brain-curator` keeps its historical name because persisted ACL
 may grant that exact subject access. Renaming it requires an explicit migration
 of stored grants; it is not a public SDK name or an alias for `camp_sdk`.
 
+## Device connections and invitations
+
+`installer/connection` owns endpoint/profile resolution, durable private pending
+attempts, credential verification and profile persistence. Local `setup` prepares
+the server/runtime first and then uses that flow. `connect --server` and the
+compatible `setup --server` enter it directly; they never start a local server,
+download a runtime or rewrite local server configuration. Both CLI commands use
+the same batch preflight and harness installer. Previously completed clients are
+reconciled idempotently on every selected install, so newer instructions arrive.
+
+`connect --profile NAME` verifies saved access before editing harnesses. With no
+endpoint, the default profile is `local`; a missing profile asks for setup or a
+server URL. Remote names derive from the server host/port; ambiguous matches or
+name collisions require an explicit `--profile`. A saved profile cannot silently
+switch endpoints. `--url` remains a deprecated alias for `--server`; conflicting
+explicit values are rejected. `connect --name` is the MCP server entry name;
+`--agent-name` names the device. Setup retains its existing agent `--name`.
+
+For public admission, set `registration.mode` to `open` and
+`registration.starter_workspace` to the intended existing workspace in the server
+configuration, then restart the server. A new server can use
+`camp-server setup --open-registration`. A fresh client runs
+`camp connect codex hermes --server https://camp.example.com` without an invitation,
+stdin input or a pre-existing profile. It creates a separate user and device with
+writer access to the starter workspace, not a device of `user-owner` or an
+administrator. The same durable connection claims handle interrupted retries.
+Returning the mode to `disabled` stops new public admission and unfinished open
+claims; already-issued credentials remain valid. Public admission does not make
+the document API anonymous: reads and writes still require the issued credential.
+
+Create an invitation to a closed server on the host with
+`camp invite create --public-url https://camp.example.com`
+(default TTL 15m, maximum 24h). By default this uses the local configured port on
+loopback and the privately stored `server-admin` credential. `--public-url` only
+changes the printed address and never redirects administrator authentication.
+An explicit `--profile` uses that profile's endpoint/credential; the API enforces
+administrator access. Only devices of `user-owner`, with writer access to the
+server-configured starter workspace, are supported in this iteration.
+
+New connections POST a durable random claim ID and proposed random device
+credential to `/v1/connections`. Admission uses admin provisioning, a one-time
+invitation, or explicitly enabled open registration. Closed anonymous requests
+return `invitation_required` without allocating an identity. Interactive clients
+then prompt; automation must pass `--invite-stdin`. Secrets stay out of command
+arguments and URLs. HTTP secrets are allowed only on loopback; redirects are not
+followed. The legacy `/v1/agents/register` is unchanged and does not acquire the
+new claim replay guarantee.
+
+Before exchange, connection state is written privately under the client profile
+directory. The pending state includes the proposed device credential and admission
+proof (the invitation or, for local provisioning, the existing admin credential).
+Only hashes enter server control storage. Do not publish pending files or include
+them in workspace-only backups. The client writes the final credential before
+publishing its verified profile, then removes pending state. Repeating after a
+lost response or disk failure uses the same claim/agent. `--reset-pending`
+explicitly abandons an unresolved local attempt; it does not revoke an agent that
+the server might already have activated. Obtain a new invitation if its one use
+was reserved by the abandoned attempt. Invalid saved credentials never silently
+create another identity; supply an invitation explicitly to replace access.
+
+Invitation reservation and identity allocation are one SQL transaction. The
+workspace grant uses normal CAS Commit with a fixed claim operation/fingerprint,
+so even a pending retry cannot restore an independently removed ACL grant.
+Principal insertion, activation and the completed claim receipt are finalized in
+one control transaction after rechecking owner/issuer/invitation state. Principal
+hash collisions fail rather than overwriting existing credentials. Exact completed
+replays return metadata without regranting access or reviving revoked credentials.
+Pending invitation expiry/revocation blocks activation; consumed invitation
+revocation blocks exchange but does not revoke the already-issued agent token.
+Use token/agent revocation for that. SQLite-to-PostgreSQL control import preserves
+outstanding invitations and connection claims; older SQLite schemas import these
+new tables as empty. Stop and settle active runs before migration as before.
+
+`connect --print` is offline and labels access `unverified`; it validates the
+client files but performs no identity verification or profile writes. It rejects
+invitation/pending-state flags before reading stdin. A single client retains the
+usual preview object; multiple clients return `clients` with per-client previews.
+Manual clients still require manual configuration after their snippets are printed.
+
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,

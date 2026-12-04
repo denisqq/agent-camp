@@ -466,7 +466,9 @@ func setupWantsWizard(cmd *cobra.Command, tty bool) bool {
 	nonInteractive, _ := cmd.Flags().GetBool("non-interactive")
 	interactive, _ := cmd.Flags().GetBool("interactive")
 	stdinSecret, _ := cmd.Flags().GetBool("database-url-stdin")
-	if !tty || jsonOut || nonInteractive || stdinSecret {
+	invite, _ := cmd.Flags().GetBool("invite-stdin")
+	profile, _ := cmd.Flags().GetString("profile")
+	if !tty || jsonOut || nonInteractive || stdinSecret || invite || profile != "" {
 		return false
 	}
 	if interactive {

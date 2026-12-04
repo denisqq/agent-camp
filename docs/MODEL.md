@@ -287,3 +287,21 @@ still produces a conflict. A failed sync preserves the previous completed index,
 whose watermark allows the engine to report staleness rather than completeness
 at a newer workspace snapshot. Existing authorization filtering applies equally
 to both backends.
+
+## Device connection claims
+
+Installation can provision an agent through a durable connection claim. Its
+fixed claim ID, credential hash and admission fingerprint bind retries to one
+agent; display names are never identity keys. Invitation/claim records live only
+in the control database. Local setup, open registration and invitation admission
+share this claim mechanism; the legacy raw registration endpoint is unchanged.
+
+The first invitation policy is administrator-issued access for another device of
+the instance owner, restricted to the configured starter workspace. Its secret
+is single-use, hashed at rest and expires (15 minutes by default). A pending
+agent has no usable credential. Workspace access is still published only by CAS
+Commit, with a stable grant operation so retries cannot restore removed access.
+Only afterward are credential insertion, agent activation and the completed
+claim finalized transactionally. Completed retries return the same metadata and
+never reactivate revoked credentials. Device credentials are agent-bound and
+remain subject to current user, issuer, token and workspace authorization.

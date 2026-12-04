@@ -33,7 +33,7 @@ func open(ctx context.Context, driver, source string) (*Store, error) {
 	}
 	err = db.Init(ctx, `CREATE TABLE IF NOT EXISTS principals(hash TEXT PRIMARY KEY, principal TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, state TEXT NOT NULL, version BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS executions(key TEXT PRIMARY KEY, state TEXT NOT NULL, version BIGINT NOT NULL);`+identitySchema)
+CREATE TABLE IF NOT EXISTS executions(key TEXT PRIMARY KEY, state TEXT NOT NULL, version BIGINT NOT NULL);`+identitySchema, connectionSchema)
 	if err != nil {
 		db.Close()
 		return nil, err

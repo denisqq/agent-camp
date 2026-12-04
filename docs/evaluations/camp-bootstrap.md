@@ -1,5 +1,23 @@
 # Camp startup workflow validation
 
+## Public connection validation (2026-12-01)
+
+`scripts/smoke-connections.py` verifies closed-server invitations and open public
+connections using temporary server/device homes and real binaries. The public
+device supplies only the server URL: no invitation, stdin input or saved profile.
+It receives a separate user and device identity, installs Codex and Hermes with
+their skills, preserves Hermes identity text, and performs a real SDK write/read
+and MCP discovery. Reconnect preserves the profile and creates no local server
+configuration or runtime. Closing public admission preserves already-issued
+access. The combined smoke passed, together with the full Go test suite using
+the repository Monty runtime, build and vet.
+
+The production host was checked separately: both installed harness bridge
+commands initialized and returned the workspace map, global startup instructions
+were present, systemd was active, and public HTTPS readiness succeeded. Production
+remains v0.3.0 with public registration disabled; the unified connection build
+must be released and deployed before advertising the new one-command flow there.
+
 The integration delivers an instruction to consult Camp before meaningful new
 work, including tasks without a project directory. This is the agreed Superpowers-style workflow, not an execution
 lock or a guarantee of model compliance.
@@ -129,3 +147,44 @@ with `CAMP_TEST_PYTHON=runner/.venv/bin/python`, client `go test -race -count=1
 review and scoped re-reviews found no remaining actionable findings after the
 context-preservation and policy fixes. Native V2 and model compliance remain
 unverified as stated above.
+
+## Unified device connection (2026-11-30)
+
+Local setup and remote connect now share `installer/connection` for verified
+profiles, durable pending claims and credential persistence, plus one CLI batch
+installer for all selected harnesses. The first invitation policy admits another
+device of `user-owner` into the configured starter workspace while public
+registration remains disabled. Existing profiles and the legacy registration
+endpoint remain compatible; new-device onboarding requires an upgraded server.
+
+Contract tests cover invitation reserve/finalize on SQLite and PostgreSQL,
+same-claim concurrent requests, exact retries after lost responses and profile
+write failures, revoked/expired invitations, disabled users, changed issuer
+scope/workspace, policy disable during grant, principal collisions, legacy pending
+registration isolation, safe legacy profile names, path-escaping server responses,
+redirect refusal and offline preview. SQLite import tests cover pending/completed
+claims and schemas predating invitation tables.
+
+Fresh review identified four Important defects and two lower-priority CLI issues.
+Issuer narrowing, final admission checks, legacy agent adoption and profile-name
+compatibility were fixed with tests observed failing before each fix. Invalid
+agent labels were regraded Important because they could strand setup retries and
+were fixed before pending-state persistence. One minor remains: simultaneously
+providing deprecated `--url` and `--server` with equivalent URLs differing only
+by trailing slash is rejected; either single flag works.
+
+The disposable `scripts/smoke-connections.py` passed on rebuilt binaries: local
+setup twice, closed-server invitation, an isolated laptop with Codex/Hermes,
+reconnection preserving identity, a real SDK write/read, and stdio MCP
+initialize/tools/map. Neither the production instance nor real user harness
+settings were modified. The native Linux npm candidate smoke and container
+replacement smoke also passed. The runner pack was reused from v0.3.0 because
+this feature changes no runner callbacks/dependencies. No new release was
+published by these checks.
+
+Final verification: `go build ./...`, full `go test -count=1 ./...` and
+`go test -race -count=1 ./...` with real Monty and disposable PostgreSQL,
+`go vet ./...`, 11 npm launcher tests, dependency-boundary checks and
+`git diff --check` passed. The final shared URL-helper delegation was also
+verified with build/vet and installer/CLI race suites. Cross-platform install
+matrix checks remain the CI gate when this branch is published for review.

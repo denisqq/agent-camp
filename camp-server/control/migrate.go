@@ -48,7 +48,7 @@ func (s *Store) ImportSQLite(ctx context.Context, path string) error {
 	if _, err = tx.ExecContext(ctx, `SET LOCAL lock_timeout='10s'`); err != nil {
 		return sqldb.SafeError(err)
 	}
-	if _, err = tx.ExecContext(ctx, `LOCK TABLE camp_control.users,camp_control.agents,camp_control.principals,camp_control.sessions,camp_control.executions IN ACCESS EXCLUSIVE MODE`); err != nil {
+	if _, err = tx.ExecContext(ctx, `LOCK TABLE camp_control.users,camp_control.agents,camp_control.principals,camp_control.sessions,camp_control.executions,camp_control.invitations,camp_control.connection_claims IN ACCESS EXCLUSIVE MODE`); err != nil {
 		return sqldb.SafeError(err)
 	}
 	tables := []struct {
@@ -60,6 +60,8 @@ func (s *Store) ImportSQLite(ctx context.Context, path string) error {
 		{"principals", []string{"hash", "principal"}},
 		{"sessions", []string{"id", "state", "version"}},
 		{"executions", []string{"key", "state", "version"}},
+		{"invitations", []string{"id", "record", "claim_id", "revoked", "expires_at"}},
+		{"connection_claims", []string{"id", "record"}},
 	}
 	for _, table := range tables {
 		var nonempty bool
@@ -71,6 +73,15 @@ func (s *Store) ImportSQLite(ctx context.Context, path string) error {
 		}
 	}
 	for _, table := range tables {
+		if table.name == "invitations" || table.name == "connection_claims" {
+			var present int
+			if err = read.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", table.name).Scan(&present); err != nil {
+				return sqldb.SafeError(err)
+			}
+			if present == 0 {
+				continue
+			}
+		}
 		if err = s.importTable(ctx, read, tx, table.name, table.columns); err != nil {
 			return err
 		}

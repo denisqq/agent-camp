@@ -1,0 +1,136 @@
+package campcli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/denisqq/agent-camp/camp-cli/clients"
+	"github.com/denisqq/agent-camp/installer/connection"
+	"github.com/denisqq/agent-camp/installer/profiles"
+	"github.com/denisqq/agent-camp/installer/setup"
+	"github.com/spf13/cobra"
+)
+
+type connectOptions struct {
+	Server, Profile, Name, AgentName                    string
+	PrintOnly, Project, InviteStdin, ResetPending, JSON bool
+}
+
+func readInvitation(input io.Reader) (string, error) {
+	raw, err := bufio.NewReader(io.LimitReader(input, 202)).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return "", fmt.Errorf("could not read invitation code")
+	}
+	code := strings.TrimSpace(raw)
+	if code == "" || len(code) > 200 || len(strings.Fields(code)) != 1 {
+		return "", fmt.Errorf("a single invitation code is required")
+	}
+	return code, nil
+}
+func establishConnection(ctx context.Context, in io.Reader, out io.Writer, o connection.Options, readStdin bool) (profiles.Profile, error) {
+	if readStdin {
+		code, err := readInvitation(in)
+		if err != nil {
+			return profiles.Profile{}, err
+		}
+		o.Invitation = code
+	}
+	p, err := connection.Connect(ctx, o)
+	if !errors.Is(err, connection.ErrInvitationRequired) {
+		return p, err
+	}
+	if readStdin {
+		return p, fmt.Errorf("invitation was rejected; request a valid code")
+	}
+	input, ok := in.(*os.File)
+	if !ok {
+		return p, fmt.Errorf("this Camp requires an invitation; use --invite-stdin")
+	}
+	info, statErr := input.Stat()
+	if statErr != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return p, fmt.Errorf("this Camp requires an invitation; use --invite-stdin")
+	}
+	fmt.Fprint(out, "Invitation code: ")
+	code, err := readInvitation(in)
+	if err != nil {
+		return p, err
+	}
+	o.Invitation = code
+	return connection.Connect(ctx, o)
+}
+func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) error {
+	if o.PrintOnly && (o.InviteStdin || o.ResetPending) {
+		return fmt.Errorf("--print cannot be combined with invitation or pending-state changes")
+	}
+	keys, err := parseConnectClients(args)
+	if err != nil {
+		return err
+	}
+	launcher, err := absoluteLauncher()
+	if err != nil {
+		return err
+	}
+	scope := clients.Scope{Project: o.Project}
+	if o.Project {
+		scope.Root, err = os.Getwd()
+		if err != nil {
+			return err
+		}
+	}
+	name := o.Name
+	if name == "" {
+		name = "agent-camp"
+	}
+	p, err := connection.Resolve(o.Server, o.Profile, "", false)
+	if err != nil {
+		if !o.PrintOnly || !errors.Is(err, os.ErrNotExist) || o.Server != "" {
+			return err
+		}
+		// Offline preview may render a not-yet-established default connection.
+		server := o.Server
+		if server == "" {
+			server = "http://127.0.0.1:8090"
+		}
+		profile := o.Profile
+		if profile == "" {
+			profile = "local"
+		}
+		p = profiles.Profile{Name: profile, ServerURL: server}
+	}
+	p.Launcher = launcher
+	if err = preflightConnections(keys, p, scope, name); err != nil {
+		return err
+	}
+	if o.PrintOnly {
+		_, err = installConnections(cmd.OutOrStdout(), keys, p, scope, name, true)
+		return err
+	}
+	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, ResetPending: o.ResetPending}, o.InviteStdin)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if o.JSON {
+		out = cmd.ErrOrStderr()
+	}
+	completed, err := installConnections(out, keys, p, scope, name, false)
+	if o.JSON {
+		result := setup.Result{Server: p.ServerURL, Profile: p.Name, Workspace: p.Workspace, UserID: p.UserID, AgentID: p.AgentID, Clients: completed}
+		if err != nil {
+			result.Pending = keys[len(completed):]
+		}
+		if encodeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(result); encodeErr != nil {
+			return encodeErr
+		}
+	}
+	if err == nil && !o.JSON {
+		fmt.Fprintf(out, "Camp profile %q connected to %s.\n", p.Name, p.ServerURL)
+	}
+	return err
+}

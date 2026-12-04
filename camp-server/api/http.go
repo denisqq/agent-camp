@@ -73,6 +73,8 @@ func New(s *camp.Sessions, registrations ...*camp.RegistrationService) http.Hand
 		r.Get("/v1/admin/spaces", a.listSpaces)
 		r.Get("/v1/admin/spaces/{space}", a.getSpace)
 		r.Post("/v1/admin/tokens", a.issue)
+		r.Post("/v1/admin/invitations", a.createInvitation)
+		r.Delete("/v1/admin/invitations/{id}", a.revokeInvitation)
 		r.Delete("/v1/admin/tokens/{hash}", a.revoke)
 		r.Put("/v1/admin/spaces/{space}/access", a.access)
 		r.Post("/v1/files/upload", a.upload)
@@ -81,6 +83,7 @@ func New(s *camp.Sessions, registrations ...*camp.RegistrationService) http.Hand
 	// Open registration is reachable without a credential when (and only
 	// when) the server policy explicitly enables it.
 	router.Post("/v1/agents/register", a.register)
+	router.Post("/v1/connections", a.connectDevice)
 	return http.NewCrossOriginProtection().Handler(router)
 }
 func principal(ctx context.Context) (camp.Principal, error) {
@@ -116,6 +119,9 @@ func reply(w http.ResponseWriter, value any, err error) {
 		case errors.Is(err, camp.ErrRegistrationDisabled):
 			status = http.StatusForbidden
 			message = "agent registration is disabled on this server"
+		case errors.Is(err, camp.ErrInvitationRequired):
+			status = 403
+			message = "invitation_required"
 		case errors.Is(err, camp.ErrDenied):
 			status = 403
 			message = "access denied"

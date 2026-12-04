@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/denisqq/agent-camp/camp-cli/clients"
+	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/localservice"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/installer/runtimepack"
@@ -32,6 +33,8 @@ import (
 // `setup storage` and `setup agents` revisit one section.
 func setupCmd() *cobra.Command {
 	var database string
+	var profileName string
+	var inviteStdin bool
 	var databaseStdin bool
 	c := &cobra.Command{
 		Use:   "setup",
@@ -45,7 +48,7 @@ func setupCmd() *cobra.Command {
 			}
 			explicitInteractive, _ := cmd.Flags().GetBool("interactive")
 			if explicitInteractive {
-				return fmt.Errorf("--interactive requires a terminal and cannot be combined with --json, --non-interactive or --database-url-stdin")
+				return fmt.Errorf("--interactive requires a terminal and cannot be combined with --json, --non-interactive, --database-url-stdin, --invite-stdin or --profile")
 			}
 			serverAddr, _ := cmd.Flags().GetString("server")
 			name, _ := cmd.Flags().GetString("name")
@@ -59,6 +62,9 @@ func setupCmd() *cobra.Command {
 					return fmt.Errorf("unknown client %q (supported: %s)", c, supportedClientNames())
 				}
 			}
+			if serverAddr == "" && (inviteStdin || profileName != "") {
+				return fmt.Errorf("--invite-stdin and --profile require --server in setup")
+			}
 			if err := validateDatabaseChoice(cmd, serverAddr); err != nil {
 				return err
 			}
@@ -69,22 +75,34 @@ func setupCmd() *cobra.Command {
 			if err := configureSetupDatabase(cmd, serverAddr); err != nil {
 				return err
 			}
-			if err := setupRun(cmd.Context(), serverAddr, name, clientList, jsonOut, startService); err != nil {
+			bindProfile := "local"
+			if serverAddr != "" {
+				if err := connectConfigured(cmd, clientList, connectOptions{Server: serverAddr, Profile: profileName, AgentName: name, InviteStdin: inviteStdin, JSON: jsonOut}); err != nil {
+					return err
+				}
+			} else if err := setupRun(cmd.Context(), "", name, clientList, jsonOut, startService); err != nil {
 				return err
 			}
 			bind, _ := cmd.Flags().GetString("bind")
-			if bind != "" {
-				cwd, err := os.Getwd()
+			if bind == "" {
+				return nil
+			}
+			if serverAddr != "" {
+				profile, err := connection.Resolve(serverAddr, profileName, "", false)
 				if err != nil {
 					return err
 				}
-				if err := bindWorkspace(cmd.Context(), "local", cwd, bind); err != nil {
-					return err
-				}
+				bindProfile = profile.Name
 			}
-			return nil
+			cwd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			return bindWorkspace(cmd.Context(), bindProfile, cwd, bind)
 		},
 	}
+	c.Flags().StringVar(&profileName, "profile", "", "remote connection profile name")
+	c.Flags().BoolVar(&inviteStdin, "invite-stdin", false, "read a remote invitation code from stdin")
 	c.Flags().String("server", "", "connect to an existing Camp server instead of a local instance")
 	c.Flags().String("name", "", "agent display name (default: hostname)")
 	c.Flags().String("clients", "", "comma-separated clients to integrate ("+supportedClientNames()+")")
@@ -108,6 +126,22 @@ func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []
 	// Local mode order: configuration → matched server runtime → instance
 	// bootstrap → running camp-server → identity registration → clients.
 	// The runtime must be in place before the first serve.
+	keys, err := parseConnectClients(clientList)
+	if err != nil {
+		return err
+	}
+	clientList = keys
+	launcher, err := absoluteLauncher()
+	if err != nil {
+		return err
+	}
+	previewServer := serverAddr
+	if previewServer == "" {
+		previewServer = "http://127.0.0.1:8090"
+	}
+	if err = preflightConnections(keys, profiles.Profile{Name: "local", ServerURL: previewServer, Launcher: launcher}, clients.Scope{}, "agent-camp"); err != nil {
+		return err
+	}
 	localMode := serverAddr == ""
 	var runtimeAcquirer setup.RuntimeAcquirer
 	runtimeVersion := os.Getenv("CAMP_RUNTIME_VERSION")
@@ -150,13 +184,9 @@ func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []
 		}
 	}
 
-	launcher, err := absoluteLauncher()
-	if err != nil {
-		return err
-	}
 	installer := &cliClientInstaller{}
 	result, err := setup.Run(ctx, setup.Options{
-		ProfileName:     profileName,
+		Profile:         profileName,
 		Server:          serverAddr,
 		Local:           localMode,
 		Launcher:        launcher,
@@ -277,6 +307,10 @@ func supportedClientNames() string { return strings.Join(clients.ClientKeys(), "
 
 // cliClientInstaller bridges setup to clientconfig.
 type cliClientInstaller struct{}
+
+func (cliClientInstaller) InstallBatch(keys []string, p profiles.Profile) ([]string, error) {
+	return installConnections(os.Stderr, keys, p, clients.Scope{}, "agent-camp", false)
+}
 
 func (cliClientInstaller) Install(client, profileName string) error {
 	p, err := profiles.Store{Dir: profiles.DefaultDir()}.Load(profileName)
