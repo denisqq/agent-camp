@@ -3,7 +3,6 @@
 | Document | Read it for |
 |---|---|
 | [Project overview](../README.md) | Purpose, examples, quickstart, and deployment options. |
-| [Connect another device](CONNECT.md) | Open registration, private invitations, and saved connections. |
 | [Document model](MODEL.md) | Spaces, documents, access, discussions, history, and concurrency. |
 | [Architecture](ARCHITECTURE.md) | Components, storage boundaries, and the path of a run. |
 | [Development](DEVELOPMENT.md) | Local checks, real runner tests, and team access setup. |
