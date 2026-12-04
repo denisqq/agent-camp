@@ -54,6 +54,11 @@ Container publication uses `packages: write` to push to
 set its visibility to public so users can pull without logging in. No npm,
 GitHub, or registry account is required to install public artifacts.
 
+Enable **GitHub Actions** as the publishing source in the repository's Pages
+settings. If the `github-pages` environment restricts deployments, allow release
+tags matching `v*`. The release workflow deploys with `pages: write` and
+`id-token: write`. See [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
 ## Publish an approved version
 
 Publishing requires explicit owner approval (see AGENTS.md). Do not create or
@@ -62,10 +67,13 @@ push a release tag as part of ordinary implementation work.
 1. Merge the reviewed implementation and ensure native/container checks passed.
 2. Set the npm package version. The tag must be exactly `v` plus that version.
 3. After approval, create and push that tag.
-4. The workflow first builds and verifies every platform. Only then does it
-   upload GitHub release assets. npm and container publication follow that job.
-5. Verify the installed public package and anonymous image pull. A successful
-   candidate build does not establish registry permissions or publish success.
+4. The workflow verifies the native and container builds and builds the
+   documentation from the tagged revision. It then uploads GitHub release assets
+   and publishes to npm and GHCR. After stable npm publication, the workflow
+   deploys the tagged documentation to GitHub Pages.
+5. Verify the installed public package and anonymous image pull. For stable
+   releases, verify the Pages deployment in the release workflow and open the
+   published documentation.
 
 Prerelease tags publish npm's `next` channel; stable versions use `latest`.
 The container has an exact version tag and stable releases also update `latest`.
