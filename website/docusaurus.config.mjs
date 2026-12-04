@@ -8,11 +8,17 @@ export default {
   projectName: 'agent-camp',
   trailingSlash: true,
   onBrokenLinks: 'throw',
+  markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw' } },
   presets: [
     ['classic', {
       docs: {
         path: '../docs',
-        include: ['GETTING-STARTED.md', 'CONNECT.md', 'AGENT-WORKFLOW.md'],
+        include: [
+          'GETTING-STARTED.md', 'CONNECT.md', 'CLIENTS.md', 'AGENT-WORKFLOW.md',
+          'MODEL.md', 'OPERATIONS.md', 'CLI.md', 'API.md', 'ARCHITECTURE.md',
+          'DEVELOPMENT.md', 'INDEXING.md', 'RELEASING.md',
+        ],
+        sidebarPath: './sidebars.mjs',
         routeBasePath: '/',
         editUrl: ({ docPath }) => `${repository}/edit/main/docs/${docPath}`,
       },

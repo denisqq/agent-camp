@@ -1,3 +1,7 @@
+---
+slug: /development
+---
+
 # Development
 
 ## Checks
@@ -7,7 +11,7 @@ bridges, local service management) and `camp-server` (server runtime for
 process managers and containers). Both are cobra CLIs over the shared
 internal packages.
 
-Use the Go version from [go.mod](../go.mod). The full check chain is:
+Use the Go version from [go.mod](https://github.com/denisqq/agent-camp/blob/main/go.mod). The full check chain is:
 
 ```bash
 go build ./...
@@ -57,7 +61,7 @@ Published-image Compose examples live in `examples/compose/` (directory
 storage and S3); publishing the versioned images themselves is a release
 operation requiring approval.
 
-For a live write through the server, follow the [quickstart](../README.md#quickstart).
+For a live write through the server, follow the [quickstart](https://github.com/denisqq/agent-camp/blob/main/README.md#quickstart).
 The runner executable paths must be absolute.
 
 ## Persistent configuration
@@ -81,7 +85,7 @@ material: S3 credentials live in private files referenced by
 workspace is an explicit future migration operation; a failed validation
 cannot silently switch an installation to an empty backend.
 
-See the [onboarding design](superpowers/specs/2026-11-05-agent-camp-onboarding-design.md)
+See the [onboarding design](https://github.com/denisqq/agent-camp/blob/main/docs/superpowers/specs/2026-11-05-agent-camp-onboarding-design.md)
 for the storage setup contract this serves.
 
 ## Agent registration
@@ -316,7 +320,7 @@ committed. Remove them when no longer needed. Existing directory-specific Camp
 entries from earlier installs remain in place and can override user entries;
 review them explicitly if switching profiles.
 
-See the [validation and support matrix](evaluations/camp-bootstrap.md). User-level
+See the [validation and support matrix](https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/camp-bootstrap.md). User-level
 Cursor hooks apply to local clients; cloud agents do not load your local home
 directory, so use project or managed configuration there.
 
@@ -410,5 +414,5 @@ rebuild FTS rowids; leave enough temporary disk space and time for that step.
 PostgreSQL uses a path index matching bytewise query ordering and batches
 projection writes. A literal `grep` with few matches can still scan a space,
 while common full-text terms require ranking many candidates. See the
-[100,000-document scale review](evaluations/sql-projection-scale.md) for measured
+[100,000-document scale review](https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/sql-projection-scale.md) for measured
 plans, limitations and the opt-in scale check.

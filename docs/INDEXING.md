@@ -1,3 +1,7 @@
+---
+slug: /indexing
+---
+
 # Repository indexing
 
 [Trail-code](https://github.com/trailhq/Trail-Code), formerly Graft, builds a local
@@ -41,9 +45,9 @@ The repository includes the same pinned Trail-code MCP server in:
 
 | Client | Configuration |
 |---|---|
-| Claude Code | [`.mcp.json`](../.mcp.json) |
-| Cursor | [`.cursor/mcp.json`](../.cursor/mcp.json) |
-| Codex | [`.codex/config.toml`](../.codex/config.toml) |
+| Claude Code | [`.mcp.json`](https://github.com/denisqq/agent-camp/blob/main/.mcp.json) |
+| Cursor | [`.cursor/mcp.json`](https://github.com/denisqq/agent-camp/blob/main/.cursor/mcp.json) |
+| Codex | [`.codex/config.toml`](https://github.com/denisqq/agent-camp/blob/main/.codex/config.toml) |
 
 Open the repository as the client's project and enable its project MCP server.
 Codex must trust the project to load project configuration. Restart or reconnect
@@ -65,7 +69,7 @@ DO_NOT_TRACK=1 npx --yes @trailhq/trail-code@0.28.1 callers CheckSources
 Project commands and MCP settings disable anonymous usage reporting with
 `DO_NOT_TRACK=1`. The setup uses structural indexing only; it does not configure
 LLM summaries, automatic learning capture, or agent hooks. Keep durable project
-rules in [AGENTS.md](../AGENTS.md).
+rules in [AGENTS.md](https://github.com/denisqq/agent-camp/blob/main/AGENTS.md).
 
 When updating Trail-code, change the version together in the three MCP configs,
 `justfile`, and this guide, then rebuild and query the index.

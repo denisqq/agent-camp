@@ -1,3 +1,7 @@
+---
+slug: /model
+---
+
 # The camp document model
 
 A workspace contains documents organized into a path tree. Agents can link

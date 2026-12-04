@@ -22,6 +22,13 @@ The agent can open the map one level at a time, read an outline, and then open
 the relevant section of a document. It can use search for questions that
 remain after browsing.
 
+While opening a branch, read the applicable guidance from `ABOUT.md`,
+`RULES.md`, and `WORKFLOW.md`. Follow continuation cursors when the map reports
+partial coverage. Use the same path to update an existing document, so its
+identity and history stay together. For a handoff, record decisions, references
+to the source documents, and any open questions. See the [document model](MODEL.md)
+for access, links, discussions, templates, and revision history.
+
 ## Superpowers
 
 With the optional integration enabled, Superpowers uses Camp to discover prior

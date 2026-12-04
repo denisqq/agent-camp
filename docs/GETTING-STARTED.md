@@ -33,3 +33,6 @@ Open a new session in a configured client and ask:
 
 Continue with [Work with a Camp space](AGENT-WORKFLOW.md) to see how agents
 navigate the tree, read documents, and share a handoff.
+
+See [Agent clients and integrations](CLIENTS.md) for supported clients, or
+[Operate a Camp server](OPERATIONS.md) for a self-hosted team deployment.

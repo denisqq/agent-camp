@@ -1,3 +1,7 @@
+---
+slug: /releasing
+---
+
 # Building and releasing Camp
 
 ## Validate a candidate without publishing
