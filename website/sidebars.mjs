@@ -4,20 +4,25 @@ export default {
     {
       type: 'category',
       collapsed: false,
-      label: 'Use Camp',
+      label: 'Client guide',
       items: ['CONNECT', 'CLIENTS', 'AGENT-WORKFLOW', 'MODEL'],
     },
     {
       type: 'category',
       collapsed: false,
-      label: 'Run a server',
-      items: ['OPERATIONS', 'CLI'],
+      label: 'Server guide',
+      items: ['OPERATIONS', 'SERVER-ACCESS'],
     },
     {
       type: 'category',
       collapsed: false,
-      label: 'Build and integrate',
-      items: ['API', 'ARCHITECTURE', 'DEVELOPMENT', 'INDEXING', 'RELEASING'],
+      label: 'Reference',
+      items: ['CLI', 'API'],
+    },
+    {
+      type: 'category',
+      label: 'Developer guide',
+      items: ['ARCHITECTURE', 'DEVELOPMENT', 'INDEXING', 'RELEASING'],
     },
   ],
 };

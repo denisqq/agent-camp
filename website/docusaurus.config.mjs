@@ -15,7 +15,7 @@ export default {
         path: '../docs',
         include: [
           'GETTING-STARTED.md', 'CONNECT.md', 'CLIENTS.md', 'AGENT-WORKFLOW.md',
-          'MODEL.md', 'OPERATIONS.md', 'CLI.md', 'API.md', 'ARCHITECTURE.md',
+          'MODEL.md', 'OPERATIONS.md', 'SERVER-ACCESS.md', 'CLI.md', 'API.md', 'ARCHITECTURE.md',
           'DEVELOPMENT.md', 'INDEXING.md', 'RELEASING.md',
         ],
         sidebarPath: './sidebars.mjs',
@@ -30,7 +30,9 @@ export default {
     navbar: {
       title: 'Agent Camp',
       items: [
-        { type: 'docSidebar', sidebarId: 'defaultSidebar', label: 'Guides', position: 'left' },
+        { type: 'doc', docId: 'CONNECT', label: 'Client', position: 'left' },
+        { type: 'doc', docId: 'OPERATIONS', label: 'Server', position: 'left' },
+        { type: 'doc', docId: 'CLI', label: 'CLI', position: 'left' },
         { href: `${repository}/releases`, label: 'Releases', position: 'right' },
         { href: repository, label: 'GitHub', position: 'right' },
       ],

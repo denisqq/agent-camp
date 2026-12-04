@@ -23,38 +23,18 @@ No invitation or existing profile is required. Camp creates a separate user and
 device credential, verifies access, and installs both harness integrations.
 Repeating the command reuses the saved device identity.
 
-The operator enables this mode in the server's `camp.json`, preserving the other
-settings, then restarts `camp-server`:
-
-```json
-"registration": { "mode": "open", "starter_workspace": "workspace" }
-```
-
-For a new server, `camp-server setup --open-registration` also enables it.
-Anyone who can reach the server can then register and receive writer access to
-the starter workspace. This does not grant administrator access or admission to
-other spaces. Use HTTPS for remote connections. Set the mode to `disabled` and
-restart to stop new public registrations; existing device credentials remain valid.
+Ask the operator for an invitation if the server uses [invitation-only access](SERVER-ACCESS.md).
 
 ## Invitation to a closed server
 
-On the Camp host, create an invitation without opening public registration:
-
-```bash
-camp invite create --public-url https://camp.example.com
-```
-
-On the new device:
+Ask the operator for the server URL and a one-time invitation. On your device, run:
 
 ```bash
 camp connect codex hermes --server https://camp.example.com
 ```
 
 Paste the invitation code when prompted. For automation, provide it on stdin
-with `--invite-stdin`, never as a command-line argument. Invitations default to
-15 minutes and admit one device of the instance owner into the configured
-starter workspace. `camp invite revoke <id>` cancels an invitation; revoking an
-already-consumed invitation does not revoke the issued agent credential.
+with `--invite-stdin`, never as a command-line argument.
 
 ## Add clients to a saved connection
 

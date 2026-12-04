@@ -8,6 +8,7 @@
 | [Agent clients and integrations](CLIENTS.md) | Supported clients, generic MCP, and Superpowers. |
 | [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
 | [Operate a Camp server](OPERATIONS.md) | Deployment, storage, health, backup, and recovery. |
+| [Manage device access](SERVER-ACCESS.md) | Invite devices and enable open registration. |
 | [Command-line reference](CLI.md) | Client and server commands. |
 | [MCP, HTTP, and the SDK](API.md) | Protocol tools, workspace SDK, and HTTP endpoints. |
 | [Document model](MODEL.md) | Spaces, documents, access, discussions, history, and concurrency. |

@@ -13,7 +13,7 @@ own host. For containers, use one of the checked-in Compose examples:
 | S3-compatible document storage | [s3.yaml](https://github.com/denisqq/agent-camp/blob/main/examples/compose/s3.yaml) |
 | PostgreSQL for control and search | [postgres.yaml](https://github.com/denisqq/agent-camp/blob/main/examples/compose/postgres.yaml) |
 
-Use HTTPS for remote devices. Choose [open registration or invitations](CONNECT.md)
+Use HTTPS for remote devices. Choose [open registration or invitations](SERVER-ACCESS.md)
 according to who should access the starter space. Keep server configuration,
 credentials, and persistent storage outside disposable containers.
 
