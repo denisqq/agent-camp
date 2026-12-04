@@ -58,7 +58,15 @@ Container publication uses `packages: write` to push to
 set its visibility to public so users can pull without logging in. No npm,
 GitHub, or registry account is required to install public artifacts.
 
-Enable **GitHub Actions** as the publishing source in the repository's Pages
+Import `denisqq/agent-camp` into Read the Docs Community and connect its GitHub
+webhook. Use `main` for `latest` once the documentation configuration has
+merged. Read the Docs builds each active version from its own Git ref using
+`.readthedocs.yaml`. To keep a separate URL for each release, configure a
+[tag activation rule](https://docs.readthedocs.com/platform/stable/automation-rules.html)
+for stable tags matching `^v[0-9]+[.][0-9]+[.][0-9]+$`. Verify the hosted
+build for the new tag in the Read the Docs dashboard.
+
+For the existing GitHub Pages mirror, enable **GitHub Actions** as the publishing source in the repository's Pages
 settings. If the `github-pages` environment restricts deployments, allow release
 tags matching `v*`. The release workflow deploys with `pages: write` and
 `id-token: write`. See [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).

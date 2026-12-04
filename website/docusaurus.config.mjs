@@ -1,9 +1,11 @@
 const repository = 'https://github.com/denisqq/agent-camp';
 
+const site = new URL(process.env.READTHEDOCS_CANONICAL_URL || 'https://denisqq.github.io/agent-camp/');
+
 export default {
   title: 'Agent Camp',
-  url: 'https://denisqq.github.io',
-  baseUrl: '/agent-camp/',
+  url: site.origin,
+  baseUrl: site.pathname,
   organizationName: 'denisqq',
   projectName: 'agent-camp',
   trailingSlash: true,
