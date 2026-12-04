@@ -1,0 +1,70 @@
+diff --git a/skills/brainstorming/SKILL.md b/skills/brainstorming/SKILL.md
+index 9eb0edc..b933fe4 100644
+--- a/skills/brainstorming/SKILL.md
++++ b/skills/brainstorming/SKILL.md
+@@ -314,3 +314,12 @@ question about a UI topic isn't automatically a visual question.
+ 
+ If they accept, read `visual-companion.md` in this directory before
+ starting the server.
++
++## Optional Camp workspace checkpoints
++
++At the normal design-save point, when Camp is enabled, record `design.recorded`
++with `workspace-provider record REPO --ledger LEDGER --plan DESIGN --artifact DESIGN
++--type design.recorded`. Keep Git as the original and the content hash as the version.
++Only after the user's explicit agreement record `design.approved` using the same
++source with `--approved-by USER --scope SCOPE`. Do not infer approval from saving.
++Read applicable Camp guidance first. Preserve design refs and the ledger for the plan.
+diff --git a/skills/finishing-a-development-branch/SKILL.md b/skills/finishing-a-development-branch/SKILL.md
+index fa8aeca..1ce3c46 100644
+--- a/skills/finishing-a-development-branch/SKILL.md
++++ b/skills/finishing-a-development-branch/SKILL.md
+@@ -223,3 +223,12 @@ place. If your platform provides a workspace-exit tool, use it.
+ | "The merged-result failure is probably flaky" | A failing merged result stops everything. Branch and worktree stay put while you investigate. |
+ | "The base branch is obviously main" | Confirm the fork point or ask. Merging into the wrong base is expensive to undo. |
+ | "The push was rejected — force-push will fix it" | A rejected push means the remote moved. Investigate; force-push only on your human partner's explicit request. |
++
++## Optional Camp workspace checkpoints
++
++When Camp is enabled, record `handoff.recorded` with the current plan and a bounded
++handoff artifact containing code commit/dirty refs, verification, limitations and
++next step. Use `workspace-provider record REPO --ledger LEDGER --plan PLAN
++--artifact HANDOFF --type handoff.recorded`. Check all ledger saves before cleanup
++with `workspace-provider cleanup-check REPO --ledger LEDGER --plan PLAN`. Keep unsaved source
++materials. Checkpoint acceptance does not authorize merge, push, release or messages.
+diff --git a/skills/writing-plans/SKILL.md b/skills/writing-plans/SKILL.md
+index 4cf0275..8d07c82 100644
+--- a/skills/writing-plans/SKILL.md
++++ b/skills/writing-plans/SKILL.md
+@@ -202,3 +202,15 @@ them to review the plan and choose an execution method before implementation.
+ 
+ **If Native chosen:**
+ - **REQUIRED SUB-SKILL:** Use superpowers:executing-plans
++
++## Optional Camp workspace checkpoints
++
++When saving a plan with Camp enabled, record `plan.recorded` through
++`workspace-provider record REPO --ledger LEDGER --plan PLAN --artifact PLAN
++--type plan.recorded --inherit-ledger DESIGN_LEDGER`. Create this plan’s ledger with
++`sdd-workspace PLAN`; the explicit design-ledger inheritance carries its task/execution
++identity and approved design refs into the new plan. Keep both ledgers until their
++checkpoints are saved. Carry those refs into the handoff.
++After explicit user approval, record `plan.approved` with `--approved-by USER
++--scope SCOPE`. Changed plan content requires renewed approval. Before execution,
++read current design/plan versions; a receipt or absence of CAS conflict is not freshness.
+diff --git a/tests/workspace/test-artifacts.sh b/tests/workspace/test-artifacts.sh
+new file mode 100644
+index 0000000..c21de86
+--- /dev/null
++++ b/tests/workspace/test-artifacts.sh
+@@ -0,0 +1,10 @@
++#!/usr/bin/env bash
++set -euo pipefail
++# Artifact identity/approval behavior lives in the Camp client, exercised by its
++# actual ledger code rather than grepping the prose in native skills.
++if [ -z "${CAMP_SOURCE:-}" ]; then
++  echo 'CAMP_SOURCE required to run artifact client contracts' >&2
++  exit 77
++fi
++cd "$CAMP_SOURCE"
++"${CAMP_GO:-go}" test ./installer/workspace -run 'TestResume|TestApproval|TestLedger' -count=1

@@ -3,6 +3,7 @@
 | Document | Read it for |
 |---|---|
 | [Project overview](../README.md) | Purpose, examples, quickstart, and deployment options. |
+| [Connect another device](CONNECT.md) | Open registration, private invitations, and saved connections. |
 | [Document model](MODEL.md) | Spaces, documents, access, discussions, history, and concurrency. |
 | [Architecture](ARCHITECTURE.md) | Components, storage boundaries, and the path of a run. |
 | [Development](DEVELOPMENT.md) | Local checks, real runner tests, and team access setup. |
@@ -20,3 +21,10 @@ See the [workflow artifact index](superpowers/README.md) for status and layout.
 
 - [Setup implementation plan](superpowers/plans/2026-11-05-agent-camp-onboarding.md) — staged work, interfaces,
   regression coverage, and acceptance checks for the agreed product scope.
+
+- [Superpowers integration](../integrations/superpowers/README.md): local source patches and setup.
+- [Superpowers evaluation](evaluations/superpowers-integration.md): verified behavior and remaining checks.
+
+- [Interactive setup](superpowers/specs/2026-12-03-interactive-setup-design.md): Bubble Tea installation and repeat-configuration flow.
+
+- [Interactive setup evaluation](evaluations/interactive-setup.md): terminal, source-install and automation checks.

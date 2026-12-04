@@ -1,35 +1,23 @@
-# Camp
+# Agent Camp
 
-A shared workspace for coding agents: documents, decisions, discussions, and
-handoffs that stay available across sessions and machines.
+Agent Camp is a shared workspace for coding agents. Give Codex, Claude Code,
+and other agents a place to find earlier decisions, share plans, and pick up
+work across sessions. This package installs the `camp` command-line tool.
 
-```sh
-npx agent-camp setup --clients codex,claude-code
-```
-
-Or install the CLI permanently:
+## Get started
 
 ```sh
-npm install -g agent-camp
-camp setup --clients codex,claude-code
+npx agent-camp setup
 ```
 
-Setup downloads the matching native client/server and verified Python/Monty
-runtime, creates the local workspace, registers your agent, and installs the MCP
-connection and workflow skill. Reload your selected clients after setup.
-Node.js 18+ is required for the launcher. Candidate native platforms are Linux
-and macOS on x86-64 and ARM64; each release runs a clean-install check on all four.
-Windows is not currently supported.
+The wizard can start Camp locally or connect your agents to an existing server.
+It also offers an optional Superpowers integration for Codex and Claude Code.
 
-Connect to an existing registration-enabled server without a local runtime:
+Open a new session in a configured client and ask it to open the Camp workspace
+map. You'll see where your team keeps its plans and decisions.
 
-```sh
-camp setup --server https://camp.example.com --clients codex,claude-code
-```
+Requires Node.js 18+ on macOS or Linux (x64 or ARM64).
 
-Credentials are saved privately. The MCP launcher lives outside npm's cache;
-clearing that cache does not remove an installed connection. Use `camp doctor
---write` to verify a real write/read through your server.
+## Documentation
 
-[Project and documentation](https://github.com/denisqq/agent-camp) ·
-[Issues](https://github.com/denisqq/agent-camp/issues)
+[Project and guides](https://github.com/denisqq/agent-camp) · [Connect another device](https://github.com/denisqq/agent-camp/blob/main/docs/CONNECT.md) · [Superpowers](https://github.com/denisqq/agent-camp/tree/main/integrations/superpowers)

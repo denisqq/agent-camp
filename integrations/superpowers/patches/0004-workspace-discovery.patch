@@ -1,0 +1,64 @@
+diff --git a/skills/brainstorming/SKILL.md b/skills/brainstorming/SKILL.md
+index b933fe4..7ae6b46 100644
+--- a/skills/brainstorming/SKILL.md
++++ b/skills/brainstorming/SKILL.md
+@@ -41,6 +41,10 @@ the questions.
+ 
+ ## Look Before You Ask
+ 
++When Camp is enabled, perform the task-specific workspace discovery in
++using-superpowers before your first design question. Carry forward relevant
++decisions and ask about what remains open.
++
+ In an existing project, or when they've given you context (a spec, a plan,
+ a handoff, files they pointed at, earlier conversation), dig in before your
+ first message. Read what they referred to and the code or material it
+diff --git a/skills/using-superpowers/SKILL.md b/skills/using-superpowers/SKILL.md
+index cbccf92..bc9fac5 100644
+--- a/skills/using-superpowers/SKILL.md
++++ b/skills/using-superpowers/SKILL.md
+@@ -74,6 +74,28 @@ space/root identity, then read the applicable ABOUT.md, RULES.md and WORKFLOW.md
+ from root to selected branch. Follow map/read continuations; partial is not complete.
+ Do this in a read-only run before writes. Do not select a different space by guess.
+ 
++Outside a project or without a binding, if Camp MCP is configured and the user
++has not opted out, call map() to discover accessible spaces. Select the space
++from the user's request and the returned information; ask once if ambiguous.
++Map its branches and read the applicable guidance before exploring prior work.
++Use that space as the discovery scope. Leave the current folder unbound.
++
++At the first design or plan save, use a destination the user explicitly named;
++otherwise propose the discovered space/branch and ask once where to save.
++Use the connected profile (if ambiguous, ask which account), the discovered
++space ID and branch path/ID. Invoke camp workspace record directly with
++--json --repo REPO --ledger LEDGER --plan PLAN --type TYPE --artifact FILE
++--space SPACE [--profile PROFILE] [--root-path PATH --root-id ID].
++Later records/resume use just the normal ledger arguments. A new plan ledger
++inherits its design destination via --inherit-ledger. A folder binding is an
++optional default; override it for a new plan when the user requests it.
++Only if the user asks to remember this choice for the folder, add --remember-folder
++on the first record. Otherwise the choice belongs to this work alone.
++Keep local artifacts when the user skips sharing or Camp cannot confirm a save.
++
++Before brainstorming or planning, follow the task discovery procedure in
++using-agent-camp. Reuse the decisions and handoffs you read across both skills.
++
+ This path applies on Codex skill start as well as Claude SessionStart/compact;
+ Codex does not have a fabricated SessionStart hook. Preserve binding, plan/design
+ refs, execution identity and pending ledger checkpoints through compaction.
+diff --git a/skills/writing-plans/SKILL.md b/skills/writing-plans/SKILL.md
+index 8d07c82..b01b97e 100644
+--- a/skills/writing-plans/SKILL.md
++++ b/skills/writing-plans/SKILL.md
+@@ -18,6 +18,11 @@ Write implementation plans for an engineer who has not seen this codebase or thi
+ 
+ ## Scope Check
+ 
++When Camp is enabled, reuse the workspace sources read during brainstorming.
++If starting directly from a spec or missing context after a handoff, perform the
++using-superpowers discovery step first. Reference the decisions that constrain
++the plan by document path and revision.
++
+ If the spec covers multiple independent subsystems, it should have been broken into sub-project specs during brainstorming. If it wasn't, suggest breaking this into separate plans — one per subsystem. Each plan should produce working, testable software on its own.
+ 
+ ## File Structure

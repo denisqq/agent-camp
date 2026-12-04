@@ -5,6 +5,7 @@
 package campcli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -27,7 +28,7 @@ func NewRoot() *cobra.Command {
 	}
 	root.AddCommand(
 		setupCmd(), registerCmd(), bridgeCmd(), doctorCmd(), connectCmd(), inviteCmd(), bootstrapCmd(),
-		statusCmd(), upCmd(), downCmd(), configCmd(),
+		statusCmd(), upCmd(), downCmd(), configCmd(), workspaceCmd(),
 	)
 	root.AddCommand(readycheckCmd())
 	return root
@@ -36,6 +37,10 @@ func NewRoot() *cobra.Command {
 // Execute runs the camp command line and exits nonzero on error.
 func Execute() {
 	if err := NewRoot().Execute(); err != nil {
+		var we workspaceExit
+		if errors.As(err, &we) {
+			os.Exit(we.code)
+		}
 		fmt.Fprintln(os.Stderr, "camp:", err)
 		os.Exit(1)
 	}

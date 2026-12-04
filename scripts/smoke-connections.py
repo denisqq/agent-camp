@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix="camp-connections-") as temp:
         assert json.loads(profile_path.read_text())["agent_id"] == local_id
         invitation = run(["invite", "create", "--public-url", url], server_env)
         code = next(line[6:] for line in invitation.splitlines() if line.startswith("Code: "))
-        run(["connect", "codex", "hermes", "--server", url, "--profile", "work", "--invite-stdin"],
+        run(["setup", "--clients", "codex,hermes", "--server", url, "--profile", "work", "--invite-stdin"],
             laptop_env, code + "\n")
         laptop_profile = laptop_home / ".config/camp/profiles/profile-work.json"
         agent_id = json.loads(laptop_profile.read_text())["agent_id"]

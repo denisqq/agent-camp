@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/obra/superpowers",
+  "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+  "version": "7.0.2",
+  "provider_contract": "checkpoint-v1",
+  "platforms": ["linux", "darwin"],
+  "harnesses_requiring_live_validation": ["claude-code", "codex"],
+  "delivery": "source-patches",
+  "published": false
+}

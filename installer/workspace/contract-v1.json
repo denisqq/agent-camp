@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "server_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        },
+        "space_id": {
+          "type": "string"
+        },
+        "root_document_id": {
+          "type": "string"
+        },
+        "root_path": {
+          "type": "string"
+        },
+        "repo_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "server_id",
+        "space_id",
+        "root_document_id",
+        "root_path",
+        "repo_id",
+        "enabled"
+      ]
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        },
+        "integration": {
+          "const": "superpowers"
+        },
+        "execution_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        }
+      },
+      "required": [
+        "task_key",
+        "integration",
+        "execution_id"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo_id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "document_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "dirty": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sha256"
+      ]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "event_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,80}$"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        },
+        "type": {
+          "enum": [
+            "execution.started",
+            "design.recorded",
+            "design.approved",
+            "plan.recorded",
+            "plan.approved",
+            "task.started",
+            "task.verified",
+            "review.recorded",
+            "handoff.recorded"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "payload": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "task",
+        "type",
+        "at",
+        "actor",
+        "inputs",
+        "payload"
+      ]
+    },
+    "brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "type": "string"
+        },
+        "expected_revision": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "create": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/event"
+        },
+        "brief": {
+          "$ref": "#/$defs/brief"
+        }
+      },
+      "required": [
+        "event"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "unsaved",
+            "denied",
+            "failed",
+            "disabled"
+          ]
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "document_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "error_code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "status"
+      ]
+    }
+  },
+  "$ref": "#/$defs/checkpoint"
+}
