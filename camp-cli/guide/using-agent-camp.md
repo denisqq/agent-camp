@@ -41,12 +41,18 @@ available, helps select a space; it is not a prerequisite.
 
 ## Find prior work before starting a task
 
-After selecting the space and reading its applicable guidance, look for work that
-could change your answer. Use the map to locate likely branches. In a read-only
-session, call `camp.search(query, limit=8)` with a concrete name or phrase from
-the request. Search covers the selected space. Respect any narrower scope the
-user specified when choosing documents to open. If the index is unavailable or
-partial, expand relevant map branches and use `camp.find` within them.
+Use the request to identify what would help: a constraint for a new design,
+an approved spec for a plan, or the last verified result for a continuation.
+Start with the selected space's structural map. Inspect the returned paths,
+titles, descriptions and link hubs. Expand a promising folded branch with
+`map(space=id, path=branch)`; use only paths returned by discovery or already
+known from context. Follow relevant links and inspect candidate document outlines.
+Stop expanding when you can answer the question from bounded source reads.
+
+If the structure and links leave a gap, use `camp.search` with a concrete name
+from the request or the cards. Check coverage and open matching sources within
+the intended scope. A missing index or an empty result leaves the structural
+map available. When you already have the relevant revision, read it directly.
 
 Inspect promising outlines and read the passages you need. Return their text,
 paths and revisions from the run. Use them to carry a decision forward, build
