@@ -40,6 +40,13 @@ func setupCmd() *cobra.Command {
 			"workspace, a running local camp-server, and client integrations.\n" +
 			"Rerunning reuses identities and choices; a failure resumes safely.",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if setupWantsWizard(cmd, setupTerminal(cmd.InOrStdin(), cmd.OutOrStdout())) {
+				return interactiveSetup(cmd)
+			}
+			explicitInteractive, _ := cmd.Flags().GetBool("interactive")
+			if explicitInteractive {
+				return fmt.Errorf("--interactive requires a terminal and cannot be combined with --json, --non-interactive or --database-url-stdin")
+			}
 			serverAddr, _ := cmd.Flags().GetString("server")
 			name, _ := cmd.Flags().GetString("name")
 			clients, _ := cmd.Flags().GetString("clients")
@@ -52,25 +59,40 @@ func setupCmd() *cobra.Command {
 					return fmt.Errorf("unknown client %q (supported: %s)", c, supportedClientNames())
 				}
 			}
-			if database != "" || databaseStdin || os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
-				if serverAddr != "" {
-					return fmt.Errorf("--database configures a local server; omit --server")
-				}
-				source, err := setup.DatabaseSource(cmd.InOrStdin(), databaseStdin)
+			if err := validateDatabaseChoice(cmd, serverAddr); err != nil {
+				return err
+			}
+			integrations, _ := cmd.Flags().GetString("integrations")
+			if err := installSetupIntegrations(cmd.Context(), integrations, clientList); err != nil {
+				return err
+			}
+			if err := configureSetupDatabase(cmd, serverAddr); err != nil {
+				return err
+			}
+			if err := setupRun(cmd.Context(), serverAddr, name, clientList, jsonOut, startService); err != nil {
+				return err
+			}
+			bind, _ := cmd.Flags().GetString("bind")
+			if bind != "" {
+				cwd, err := os.Getwd()
 				if err != nil {
 					return err
 				}
-				if err = setup.ConfigureDatabase(config.DiscoverPath(), database, source); err != nil {
+				if err := bindWorkspace(cmd.Context(), "local", cwd, bind); err != nil {
 					return err
 				}
 			}
-			return setupRun(cmd.Context(), serverAddr, name, clientList, jsonOut, startService)
+			return nil
 		},
 	}
 	c.Flags().String("server", "", "connect to an existing Camp server instead of a local instance")
 	c.Flags().String("name", "", "agent display name (default: hostname)")
 	c.Flags().String("clients", "", "comma-separated clients to integrate ("+supportedClientNames()+")")
 	c.Flags().Bool("json", false, "machine-readable result")
+	c.Flags().Bool("interactive", false, "open the interactive setup wizard")
+	c.Flags().Bool("non-interactive", false, "never prompt (for agents, scripts and CI)")
+	c.Flags().String("integrations", "", "comma-separated integrations (superpowers)")
+	c.Flags().String("bind", "", "bind current folder to an explicitly chosen Camp space")
 	c.Flags().Bool("service", true, "start the local camp-server after setup")
 	c.Flags().StringVar(&database, "database", "", "control/search database: sqlite or postgres")
 	c.Flags().BoolVar(&databaseStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
@@ -79,6 +101,10 @@ func setupCmd() *cobra.Command {
 }
 
 func setupRun(ctx context.Context, serverAddr, name string, clientList []string, jsonOut, startService bool) error {
+	return setupRunProfile(ctx, serverAddr, name, clientList, jsonOut, startService, "")
+}
+
+func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []string, jsonOut, startService bool, profileName string) error {
 	// Local mode order: configuration → matched server runtime → instance
 	// bootstrap → running camp-server → identity registration → clients.
 	// The runtime must be in place before the first serve.
@@ -130,6 +156,7 @@ func setupRun(ctx context.Context, serverAddr, name string, clientList []string,
 	}
 	installer := &cliClientInstaller{}
 	result, err := setup.Run(ctx, setup.Options{
+		ProfileName:     profileName,
 		Server:          serverAddr,
 		Local:           localMode,
 		Launcher:        launcher,

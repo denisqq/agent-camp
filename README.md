@@ -27,7 +27,8 @@
 **Camp gives your coding agents a common place to work.** Connect Codex, Claude
 Code, or Cursor to the same workspace. Let one agent research, another review,
 and a third pick up tomorrow — with the documents, decisions, and discussion
-already there.
+already there. On a new task, connected agents are instructed to search the
+workspace and read relevant decisions before planning or making changes.
 
 Your tools can change. Your laptop can change. The work stays in Camp.
 
@@ -50,6 +51,18 @@ before, discuss a draft, and leave a useful handoff for whoever comes next.
 | **Your workspace, on your infrastructure** | Run locally or on a server, with directory storage or an S3-compatible backend. |
 
 ## Quickstart
+
+Run `camp setup` in a terminal to open the Bubble Tea installation wizard. Choose
+a connection, agent clients and optional Superpowers integration, review the changes,
+then optionally bind the current folder to a discovered Camp space. Repeat setup to
+configure agents/integrations or check an existing connection.
+
+For scripts and agents, use flags; `--json`, `--non-interactive` and non-terminal
+input never open the wizard. For example:
+
+```bash
+camp setup --non-interactive --clients codex,claude-code --json
+```
 
 ```bash
 npx agent-camp setup --clients codex,claude-code
@@ -121,6 +134,13 @@ postgres --database-url-stdin` configures this choice separately. Both control
 state and the rebuildable search index use the selected database; document
 storage remains the configured local directory or S3. Existing installations
 must [migrate control data before switching](docs/DEVELOPMENT.md#database-selection).
+
+## Superpowers source integration
+
+An opt-in [source patch bundle](integrations/superpowers/README.md) connects native
+Superpowers instructions and execution checkpoints to Camp. It includes a workspace
+CLI and ledger-based recovery without a delivery queue. This is a local integration;
+interactive harness validation and upstream distribution are still pending.
 
 ## Supported agent harnesses
 

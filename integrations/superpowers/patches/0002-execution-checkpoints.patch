@@ -1,0 +1,204 @@
+diff --git a/skills/executing-plans/SKILL.md b/skills/executing-plans/SKILL.md
+index ea23196..76c9e6c 100644
+--- a/skills/executing-plans/SKILL.md
++++ b/skills/executing-plans/SKILL.md
+@@ -321,3 +321,14 @@ Use superpowers:finishing-a-development-branch.
+ | "The reviewer said Minor, so it's Minor" | The label graded the spec's silence. Grade what the person gets. Re-grade, then gate. |
+ | "The fix is obvious, no need for a failing test first" | The failing test is the only proof the finding was real and is now gone. Without it you have a diff and a hope. |
+ | "I'll fix the minors too while I'm in there" | Every minor you fix is a test, a fix, and a suite run your partner did not ask for. Ledger them; your partner decides. |
++
++## Optional Camp workspace checkpoints
++
++With Camp enabled, task-start/task-done emit native checkpoints into the existing
++progress.md ledger and attempt a direct save. Failed tests retain their original
++exit code and do not produce task.verified. A save failure is not a test failure:
++keep the ledger and evidence and report the save as unconfirmed. On resume retry
++only saves via `workspace-provider resume REPO --ledger LEDGER --plan PLAN` before
++dependent work, then re-read any changed inputs and obtain renewed approval.
++Before deleting scratch run `workspace-provider cleanup-check REPO --ledger LEDGER --plan PLAN`;
++do not delete evidence while it fails. Code and dirty files must be available locally.
+diff --git a/skills/executing-plans/scripts/task-done b/skills/executing-plans/scripts/task-done
+index d6400b4..404ee33 100755
+--- a/skills/executing-plans/scripts/task-done
++++ b/skills/executing-plans/scripts/task-done
+@@ -53,3 +53,11 @@ last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last="(no output)"
+ line="Task $n: complete (commits $(git -C "$repo" rev-parse --short=7 "$base")..$(git -C "$repo" rev-parse --short=7 HEAD), tests: $cmd → $last)"
+ printf '%s\n' "$line" >> "$ledger"
+ echo "ledger: $line"
++
++if [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$ledger" 2>/dev/null; then
++  command_file="$dir/task-${n}-command.txt"
++  if ! printf '%s\n' "$cmd" > "$command_file" ||
++     ! bash "$sdd/../../../scripts/workspace-provider" record "$repo" --ledger "$ledger" --plan "$plan" --type task.verified --task "$n" --base "$base" --test-exit 0 --verification-command-file "$command_file" --verification-log "$log" >/dev/null; then
++    echo "Work verified locally; Camp save is unconfirmed. Keep ledger/evidence and retry saving on resume." >&2
++  fi
++fi
+diff --git a/skills/executing-plans/scripts/task-start b/skills/executing-plans/scripts/task-start
+index 04f1c65..a129a02 100755
+--- a/skills/executing-plans/scripts/task-start
++++ b/skills/executing-plans/scripts/task-start
+@@ -28,5 +28,7 @@ brief=$(printf '%s\n' "$out" | sed -n 's/^wrote \(.*\): [0-9][0-9]* lines$/\1/p'
+ [ -n "$brief" ] || { echo "task-brief did not report a path: $out" >&2; exit 1; }
+ base=$(git -C "$repo" rev-parse --verify HEAD)
+ 
++# task-brief also records the opt-in workspace execution/task checkpoints.
++
+ echo "brief: $brief"
+ echo "base: $base"
+diff --git a/skills/subagent-driven-development/SKILL.md b/skills/subagent-driven-development/SKILL.md
+index 4519578..f166805 100644
+--- a/skills/subagent-driven-development/SKILL.md
++++ b/skills/subagent-driven-development/SKILL.md
+@@ -337,3 +337,17 @@ covers the whole-branch review, its single fix wave, and how you finish.
+ | "Reviews slow the loop down" | The loop without reviews is just unverified churn. Reviews are the loop's brakes and steering. |
+ | "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Controllers without one have re-dispatched entire completed task sequences. |
+ | "The implementer spawned its own reviewer — free extra assurance" | It's a duplicate seat reviewing the same diff; the task review is the gate. A worker-spawned reviewer is a defect to flag, not rigor. |
++
++## Optional Camp workspace checkpoints
++
++With Camp enabled, task-brief adds the workspace binding and coordinator ledger.
++Pass task/execution refs, approved input revisions/hashes and bounded Camp refs to
++each worker explicitly. A worker records separate review/result checkpoints using
++its own actor identity and ledger, `--destination-ledger` pointing to the coordinator
++ledger, and inherited `--task-key`/`--execution-id` from
++the brief refs, never an aggregate BriefUpdate. The coordinator
++reads those results and records `review.recorded` and handoff through the native
++provider. A passed worker test is historical evidence, not proof of the whole plan.
++Save failure preserves the source ledger/evidence; retry saving on resume.
++Before scratch cleanup require `workspace-provider cleanup-check REPO --ledger
++LEDGER --plan PLAN` for every involved ledger. Only the coordinator writes aggregate briefs.
+diff --git a/skills/subagent-driven-development/scripts/review-package b/skills/subagent-driven-development/scripts/review-package
+index 04c2b91..0f37339 100755
+--- a/skills/subagent-driven-development/scripts/review-package
++++ b/skills/subagent-driven-development/scripts/review-package
+@@ -50,6 +50,13 @@ fi
+ {
+   echo "# Review package: ${base}..${head}"
+   echo
++  if [ -f "$repo/.camp/workspace.json" ]; then
++    echo "## Shared workspace"
++    echo "Binding: $repo/.camp/workspace.json"
++    echo "Read applicable Camp guidance and pinned input refs before reviewing."
++    echo "Record the review separately; only the coordinator updates the aggregate brief."
++    echo
++  fi
+   echo "## Commits"
+   git -C "$repo" log --oneline "${base}..${head}"
+   echo
+diff --git a/skills/subagent-driven-development/scripts/task-brief b/skills/subagent-driven-development/scripts/task-brief
+index a490211..c3f3fec 100755
+--- a/skills/subagent-driven-development/scripts/task-brief
++++ b/skills/subagent-driven-development/scripts/task-brief
+@@ -105,4 +105,26 @@ if [ ! -s "$out" ]; then
+   exit 3
+ fi
+ 
++repo=$("${BASH:-bash}" "$here/sdd-repo" --with-commit 2>/dev/null) || repo=""
++if [ -z "$repo" ]; then
++  workspace=""
++elif [ -f "$repo/.camp/workspace.json" ]; then
++  workspace=$("${BASH:-bash}" "$here/sdd-workspace" "$plan")
++else
++  workspace=$(CAMP_SDD_LOOKUP_ONLY=1 "${BASH:-bash}" "$here/sdd-workspace" "$plan")
++fi
++if [ -n "$workspace" ] && { [ -f "$repo/.camp/workspace.json" ] || grep -q "^Camp owner: " "$workspace/progress.md" 2>/dev/null; }; then
++  provider="$here/../../../scripts/workspace-provider"
++  if ! bash "$provider" record "$repo" --ledger "$workspace/progress.md" --plan "$plan" --type execution.started --base "$(git -C "$repo" rev-parse HEAD)" >/dev/null; then
++    echo "Camp execution checkpoint not saved; preserve the ledger" >&2
++  fi
++  if ! bash "$provider" record "$repo" --ledger "$workspace/progress.md" --plan "$plan" --type task.started --task "$n" --base "$(git -C "$repo" rev-parse HEAD)" >/dev/null; then
++    echo "Camp checkpoint not saved; preserve the ledger" >&2
++  fi
++  printf '\n## Shared workspace\nRead the configured Camp workspace and applicable guidance before dependent work.\nWorktree: %s\nCoordinator ledger: %s/progress.md\nWorkers record separate results with their own actor identity; only the coordinator updates the aggregate brief.\n' "$repo" "$workspace" >> "$out"
++  if ! bash "$provider" refs "$repo" --ledger "$workspace/progress.md" >> "$out"; then
++    echo "Camp child references unavailable; coordinator must provide them before dependent work" >&2
++  fi
++fi
++
+ echo "wrote ${out}: $(wc -l < "$out" | tr -d ' ') lines"
+diff --git a/tests/workspace/test-sdd-events.sh b/tests/workspace/test-sdd-events.sh
+new file mode 100644
+index 0000000..9f47ffe
+--- /dev/null
++++ b/tests/workspace/test-sdd-events.sh
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd "$(dirname "$0")/../.." && pwd)
++tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
++mkdir -p "$tmp/repo/.camp" "$tmp/private/workspace";git -C "$tmp/repo" init -q
++git -C "$tmp/repo" -c user.name=test -c user.email=test@example.com commit --allow-empty -qm initial
++printf '# Plan\n## Task 1: change\nDo the change.\n' > "$tmp/repo/plan.md"
++printf '{}\n' > "$tmp/repo/.camp/workspace.json"
++cat > "$tmp/camp" <<'FAKE'
++#!/usr/bin/env bash
++if [ "$2" = refs ]; then printf '{"task":{"task_key":"shared","execution_id":"execution","integration":"superpowers"},"inputs":[]}\n'; fi
++FAKE
++chmod +x "$tmp/camp";printf '%s\n' "$tmp/camp" > "$tmp/private/workspace/launcher"
++export CAMP_CLIENT_CONFIG_DIR="$tmp/private"
++cd "$tmp/repo"
++bash "$root/skills/subagent-driven-development/scripts/task-brief" plan.md 1 >/dev/null
++# This is the generated artifact passed to a child agent, not source text.
++grep -q '"task_key":"shared"' .superpowers/sdd/plan/task-1-brief.md
++grep -q "Worktree: $tmp/repo" .superpowers/sdd/plan/task-1-brief.md
++printf 'SDD child brief carries explicit shared refs\n'
+diff --git a/tests/workspace/test-task-events.sh b/tests/workspace/test-task-events.sh
+new file mode 100644
+index 0000000..ae271ae
+--- /dev/null
++++ b/tests/workspace/test-task-events.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++set -euo pipefail
++root=$(cd "$(dirname "$0")/../.." && pwd)
++tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
++repo="$tmp/repo";mkdir -p "$repo/.camp" "$tmp/private/workspace";git -C "$repo" init -q
++git -C "$repo" -c user.name=test -c user.email=test@example.com commit --allow-empty -qm initial
++cat > "$repo/plan.md" <<'PLAN'
++# Plan
++## Task 1: change
++- [ ] Do the change.
++PLAN
++printf '{}\n' > "$repo/.camp/workspace.json"
++cat > "$tmp/camp" <<'FAKE'
++#!/usr/bin/env bash
++printf '%s\n' "$*" >> "$SP_TEST_CALLS"
++# Emulate unavailable Camp; task helper must retain original test result.
++exit 4
++FAKE
++chmod +x "$tmp/camp";printf '%s\n' "$tmp/camp" > "$tmp/private/workspace/launcher"
++export CAMP_CLIENT_CONFIG_DIR="$tmp/private" SP_TEST_CALLS="$tmp/calls"
++cd "$repo"
++bash "$root/skills/executing-plans/scripts/task-start" plan.md 1 >/dev/null
++base=$(git rev-parse HEAD)
++bash "$root/skills/executing-plans/scripts/task-done" plan.md 1 "$base" -- bash -c 'exit 0' >/dev/null
++[ -f "$tmp/calls" ]
++grep -q -- '--type task.verified' "$tmp/calls"
++before=$(wc -l < "$tmp/calls")
++set +e
++bash "$root/skills/executing-plans/scripts/task-done" plan.md 1 "$base" -- bash -c 'exit 7' >/dev/null 2>&1
++rc=$?
++set -e
++[ "$rc" = 7 ] && [ "$(wc -l < "$tmp/calls")" = "$before" ]
++[ -f "$repo/.superpowers/sdd/plan/progress.md" ]
++printf 'task events preserve verification and local evidence\n'
+
+diff --git a/skills/subagent-driven-development/scripts/sdd-workspace b/skills/subagent-driven-development/scripts/sdd-workspace
+--- a/skills/subagent-driven-development/scripts/sdd-workspace
++++ b/skills/subagent-driven-development/scripts/sdd-workspace
+@@ -84,6 +84,7 @@ owns() {
+   if [ -e "$1/plan-path" ]; then
+     [ "$(cat "$1/plan-path")" = "$plan_id" ]
+   else
++    [ "${CAMP_SDD_LOOKUP_ONLY:-}" != 1 ] || exit 0
+     mkdir -p "$1"
+     printf '%s\n' "$plan_id" > "$1/plan-path"
+   fi
+@@ -102,6 +103,6 @@ fi
+ # Create-only: a repo may commit its own .gitignore here (e.g. to version
+ # progress.md ledgers); overwriting it would revert that on every run.
+-[ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
++[ "${CAMP_SDD_LOOKUP_ONLY:-}" = 1 ] || [ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
+ 
+ # On Windows (Git Bash, MSYS2, Cygwin) print C:/Users/... rather than
+ # /c/Users/... or /tmp/...: the caller may be PowerShell or another native

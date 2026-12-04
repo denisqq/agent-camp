@@ -39,6 +39,27 @@ available, helps select a space; it is not a prerequisite.
 * The last expression of your run becomes the JSON result returned to the
   caller; keep it small.
 
+## Find prior work before starting a task
+
+Use the request to identify what would help: a constraint for a new design,
+an approved spec for a plan, or the last verified result for a continuation.
+Start with the selected space's structural map. Inspect the returned paths,
+titles, descriptions and link hubs. Expand a promising folded branch with
+`map(space=id, path=branch)`; use only paths returned by discovery or already
+known from context. Follow relevant links and inspect candidate document outlines.
+Stop expanding when you can answer the question from bounded source reads.
+
+If the structure and links leave a gap, use `camp.search` with a concrete name
+from the request or the cards. Check coverage and open matching sources within
+the intended scope. A missing index or an empty result leaves the structural
+map available. When you already have the relevant revision, read it directly.
+
+Inspect promising outlines and read the passages you need. Return their text,
+paths and revisions from the run. Use them to carry a decision forward, build
+on a result, or identify a conflict that needs the user's input. Reuse those
+reads while the task stays the same. If coverage is limited, describe the area
+you checked before concluding that prior work is missing.
+
 ## Instructions for a space or branch
 
 Before working with documents in a space, locate and read its workspace
@@ -72,3 +93,13 @@ revision. Recheck when entering another branch or refreshing the snapshot;
 after compaction, recover any applicable instructions no longer in context.
 If essential instructions cannot be read, explain the missing context and
 continue only work independent of them.
+
+## Native Superpowers provider
+
+When the source integration is enabled, reuse its binding and task/execution refs.
+Native helpers keep checkpoints in the existing Superpowers ledger before direct
+saving. On an unconfirmed save preserve ledger/evidence and retry only saving on
+resume; do not rerun tests or commits. Read current plan/design refs before dependent
+work, because content changes may not produce a Camp CAS conflict. Before deleting
+scratch require `workspace-provider cleanup-check REPO --ledger FILE --plan PLAN` to succeed.
+A saved checkpoint is not approval, completion, or permission to publish/merge.

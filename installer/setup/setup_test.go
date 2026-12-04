@@ -346,3 +346,30 @@ func TestLongHostnameFitsRegistrationLimit(t *testing.T) {
 		t.Fatalf("default registration name has %d bytes; server limit is 64", len(name))
 	}
 }
+func TestNamedSetupDoesNotRetargetDefaultProfile(t *testing.T) {
+	isolateHome(t)
+	store := profiles.Store{Dir: profiles.DefaultDir()}
+	if err := store.Save(profiles.Profile{Name: "local", ServerURL: "https://original.example"}); err != nil {
+		t.Fatal(err)
+	}
+	reg := &fakeRegisterer{}
+	installer := &fakeInstaller{}
+	opts := Options{Server: "https://remote.example", ProfileName: "remote-test", Registerer: reg, ClientInstaller: installer, Clients: []string{"codex"}}
+	if _, err := Run(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := store.Load("local")
+	if old.ServerURL != "https://original.example" {
+		t.Fatal("default connection retargeted")
+	}
+	if _, err := store.Load("remote-test"); err != nil {
+		t.Fatal("named profile missing")
+	}
+	opts.ProfileName = "remote-other"
+	if _, err := Run(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(installer.calls) != 2 {
+		t.Fatal("client progress was reused across different profiles")
+	}
+}
