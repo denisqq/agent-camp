@@ -5,22 +5,39 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
-	"io"
 )
 
-type S3Config struct{ Endpoint, Region, Bucket, AccessKey, SecretKey string }
+type S3Config struct {
+	Endpoint, Region, Bucket, AccessKey, SecretKey string
+	AddressingStyle                                string // empty preserves path-style with a custom endpoint
+}
 type S3 struct {
 	Client *s3.Client
 	Bucket string
 }
 
 func NewS3(ctx context.Context, c S3Config) (*S3, error) {
-	opts := []func(*config.LoadOptions) error{config.WithRegion(c.Region)}
+	pathStyle := c.Endpoint != ""
+	switch c.AddressingStyle {
+	case "":
+	case "path":
+		pathStyle = true
+	case "virtual-hosted":
+		pathStyle = false
+	default:
+		return nil, errors.New("CAMP_S3_ADDRESSING_STYLE must be path or virtual-hosted")
+	}
+	opts := []func(*config.LoadOptions) error{config.WithDefaultRegion("us-east-1")}
+	if c.Region != "" {
+		opts = append(opts, config.WithRegion(c.Region))
+	}
 	if c.AccessKey != "" {
 		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(c.AccessKey, c.SecretKey, "")))
 	}
@@ -31,8 +48,8 @@ func NewS3(ctx context.Context, c S3Config) (*S3, error) {
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if c.Endpoint != "" {
 			o.BaseEndpoint = aws.String(c.Endpoint)
-			o.UsePathStyle = true
 		}
+		o.UsePathStyle = pathStyle
 	})
 	if c.Bucket == "" {
 		return nil, errors.New("S3 bucket required")

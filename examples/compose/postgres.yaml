@@ -1,7 +1,7 @@
 # Source-built example; configure object storage separately as usual.
-# Supply CAMP_POSTGRES_PASSWORD and CAMP_DATABASE_URL through your environment.
-# The URL must connect to host "postgres", database/user "camp" and use the
-# same password (URL-encoded). The database port is not published to the host.
+# Set CAMP_POSTGRES_PASSWORD. Camp connects to postgres:5432 using the
+# camp user and database. CAMP_DATABASE_URL can override those defaults.
+# The database port is not published to the host.
 #
 # docker compose -f examples/compose/postgres.yaml run --rm camp setup
 # docker compose -f examples/compose/postgres.yaml up -d
@@ -33,7 +33,25 @@ services:
     environment:
       CAMP_CONFIG: /config/camp.json
       CAMP_DATABASE_DRIVER: postgres
-      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:?Set a PostgreSQL URL for host postgres}
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:-}
+      CAMP_DATABASE_MAX_OPEN_CONNS: ${CAMP_DATABASE_MAX_OPEN_CONNS:-}
+      CAMP_DATABASE_MAX_IDLE_CONNS: ${CAMP_DATABASE_MAX_IDLE_CONNS:-}
+      CAMP_DATABASE_CONN_MAX_LIFETIME: ${CAMP_DATABASE_CONN_MAX_LIFETIME:-}
+      CAMP_DATABASE_CONN_MAX_IDLE_TIME: ${CAMP_DATABASE_CONN_MAX_IDLE_TIME:-}
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: camp
+      PGUSER: camp
+      PGPASSWORD: ${CAMP_POSTGRES_PASSWORD:?Set CAMP_POSTGRES_PASSWORD}
+      PGPASSFILE: ${PGPASSFILE:-}
+      PGOPTIONS: ${PGOPTIONS:-}
+      PGCONNECT_TIMEOUT: ${PGCONNECT_TIMEOUT:-}
+      PGAPPNAME: ${PGAPPNAME:-}
+      PGSSLMODE: ${PGSSLMODE:-prefer}
+      PGSSLROOTCERT: ${PGSSLROOTCERT:-}
+      PGSSLCERT: ${PGSSLCERT:-}
+      PGSSLKEY: ${PGSSLKEY:-}
+      PGTARGETSESSIONATTRS: ${PGTARGETSESSIONATTRS:-}
     command: ["serve"]
 volumes:
   camp-config:

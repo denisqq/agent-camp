@@ -80,11 +80,8 @@ func configureDatabase(path, driver, source string, migrated bool) error {
 		source = cfg.Database.URL
 	}
 	if source == "" {
-		if cfg.Database.CredentialsRef == "" {
-			return errors.New("PostgreSQL requires CAMP_DATABASE_URL or --database-url-stdin")
-		}
-		if _, err := (credstore.Store{Dir: credstore.DefaultDir()}).Load(cfg.Database.CredentialsRef); err != nil {
-			return errors.New("cannot read private database credentials")
+		if _, err := credstore.DatabaseURL(cfg.Database); err != nil {
+			return err
 		}
 		return config.Save(path, cfg)
 	}

@@ -59,7 +59,7 @@ long documents, or cold disks. One warm run is insufficient for p95 estimates.
 
 ## Reproduce
 
-With a disposable PostgreSQL test URL (see DEVELOPMENT.md):
+With a disposable PostgreSQL test URL (see [PostgreSQL tests](../internal/DEVELOPMENT.md#postgresql-tests)):
 
 ```bash
 CAMP_PERF_DOCUMENTS=100000 go test -v -count=1 ./camp-server/index -run TestLargeProjection
