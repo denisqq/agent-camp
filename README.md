@@ -326,8 +326,9 @@ networking determines who can reach a remote installation.
 [Compose examples](examples/compose/) cover container operation. The development
 files [docker-compose.yml](docker-compose.yml) and
 [docker-compose.s3.yml](docker-compose.s3.yml) build images from source.
-For persistence, readiness, and the single-server operating model, read the
-[deployment notes](docs/DEVELOPMENT.md).
+
+See [PostgreSQL with Compose](docs/OPERATIONS.md#postgresql-with-compose) for
+database connection settings, setup commands, and migration notes.
 
 </details>
 

@@ -361,6 +361,7 @@ overrides its private connection reference. Neither variable changes document
 storage. `camp config` never emits the URL. PostgreSQL mode opens no SQLite
 control/index files and does not fall back to SQLite on a connection failure.
 When relying exclusively on environment settings, supply them on every start.
+For container setup and startup, see [PostgreSQL with Compose](OPERATIONS.md#postgresql-with-compose).
 
 ### Move an existing SQLite installation
 
@@ -376,7 +377,8 @@ schema:
 2. Set `CAMP_DATABASE_DRIVER=postgres` and `CAMP_DATABASE_URL` to the destination
    for the migration process; leave the persistent configuration unchanged.
 3. Run `camp-server migrate-control --offline --from-sqlite /path/control.sqlite`.
-   The import preserves users, agents, token hashes, session versions and receipts.
+   The import preserves users, agents, token hashes, session versions, receipts,
+   invitations, and claims.
    It refuses a nonempty destination and active/pending runs. Failure rolls back
    all imported rows; the source and active configuration are never changed.
 4. Persist the new choice with `camp setup database --migrated --driver postgres` (while the
