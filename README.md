@@ -18,7 +18,7 @@
 <p align="center">
   <a href="#quickstart">Get started</a> ·
   <a href="#see-how-a-team-works">See the workflow</a> ·
-  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://denisqq.github.io/agent-camp/">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
