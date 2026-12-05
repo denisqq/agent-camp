@@ -47,7 +47,7 @@ func workspaceOutput(cmd *cobra.Command, v any, err error) error {
 	return workspaceExit{code}
 }
 func workspaceCmd() *cobra.Command {
-	var repo, profile, space, p, document, revision, cursor, file, rootID, rootPath, serverID, repoID string
+	var repo, profile, space, p, document, revision, cursor, file, rootID, rootPath, serverID, repoID, expectedServer string
 	var line, offset, limit int
 	var asJSON, apply bool
 	root := &cobra.Command{Use: "workspace", Short: "Opt-in workspace access for native integrations"}
@@ -116,7 +116,7 @@ func workspaceCmd() *cobra.Command {
 				}
 				profile = l.Profile
 			}
-			client, err := workspace.Open(cmd.Context(), profile)
+			client, err := workspace.OpenForServer(cmd.Context(), profile, expectedServer)
 			if err != nil {
 				return workspaceOutput(cmd, nil, err)
 			}
@@ -160,6 +160,7 @@ func workspaceCmd() *cobra.Command {
 		c.Flags().BoolVar(&asJSON, "json", false, "emit structured JSON")
 		c.Flags().StringVar(&repo, "repo", ".", "repository/worktree directory")
 		c.Flags().StringVar(&profile, "profile", "", "explicit private profile")
+		c.Flags().StringVar(&expectedServer, "expect-server", "", "reject a profile bound to a different server URL")
 		c.Flags().StringVar(&space, "space", "", "space from discovery")
 		c.Flags().StringVar(&p, "path", "", "current path hint")
 		c.Flags().StringVar(&document, "document", "", "stable document ID")
@@ -177,5 +178,6 @@ func workspaceCmd() *cobra.Command {
 		root.AddCommand(c)
 	}
 	workspaceRecordCommands(root)
+	root.AddCommand(workspaceReviewCmd())
 	return root
 }

@@ -1,0 +1,8 @@
+{
+  "title": "Camp",
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    {"title": "Open Camp workspace", "command": "tab.new", "args": {"name": "Camp", "mod": "camp-workspace"}, "words": "camp documents"}
+  ]
+}

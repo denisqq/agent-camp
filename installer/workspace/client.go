@@ -24,12 +24,20 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 func Open(ctx context.Context, profileName string) (*Client, error) {
+	return OpenForServer(ctx, profileName, "")
+}
+
+// OpenForServer checks the bound endpoint against the same profile used to connect.
+func OpenForServer(ctx context.Context, profileName, expectedServer string) (*Client, error) {
 	if !ValidProfile(profileName) {
 		return nil, ErrInvalid
 	}
 	p, err := (profiles.Store{Dir: profiles.DefaultDir()}).Load(profileName)
 	if err != nil {
 		return nil, ErrInvalid
+	}
+	if expectedServer != "" && p.ServerURL != expectedServer {
+		return nil, ErrConflict
 	}
 	u, err := url.Parse(p.ServerURL)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {

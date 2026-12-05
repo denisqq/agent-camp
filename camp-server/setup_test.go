@@ -8,6 +8,7 @@ import (
 
 	"github.com/denisqq/agent-camp/camp-server/testdb"
 	"github.com/denisqq/agent-camp/internal/config"
+	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
 func TestSetupURLSelectsPostgresWithoutDriverFlag(t *testing.T) {
@@ -49,5 +50,29 @@ func TestSetupEnvironmentCannotSwitchExistingDatabaseBeforeMigration(t *testing.
 	after, _ := os.ReadFile(path)
 	if string(before) != string(after) {
 		t.Fatal("environment switch changed config before migration")
+	}
+}
+
+func TestSetupReusesAdminOnRetry(t *testing.T) {
+	t.Setenv("CAMP_CONFIG", filepath.Join(t.TempDir(), "camp.json"))
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	run := func() {
+		t.Helper()
+		cmd := NewRoot()
+		cmd.SetArgs([]string{"setup"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	store := credstore.Store{Dir: credstore.DefaultDir()}
+	initial, err := store.Load("server-admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run()
+	current, err := store.Load("server-admin")
+	if err != nil || current != initial {
+		t.Fatal("server setup replaced the admin credential")
 	}
 }

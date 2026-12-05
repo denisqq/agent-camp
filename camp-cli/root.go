@@ -17,17 +17,15 @@ import (
 func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "camp",
-		Short: "Camp client: connect your agents to a shared workspace",
-		Long: "Camp is a workspace engine for teams of AI agents: shared, versioned,\n" +
-			"transactional documents behind MCP and HTTP. This binary onboards you\n" +
-			"(setup, register), bridges agent clients, and manages the local service.\n" +
-			"The server itself runs as camp-server.",
+		Short: "Manage Camp servers, client connections and workspaces",
+		Long: "Use camp server to operate the instance on this machine, camp client to connect " +
+			"agents and work with documents, or camp setup for guided onboarding.",
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 	root.AddCommand(
-		setupCmd(), registerCmd(), bridgeCmd(), doctorCmd(), connectCmd(), inviteCmd(), bootstrapCmd(),
+		serverCmd(), clientCmd(), setupCmd(), registerCmd(), bridgeCmd(), doctorCmd(), connectCmd(), inviteCmd(), bootstrapCmd(),
 		statusCmd(), upCmd(), downCmd(), configCmd(), workspaceCmd(),
 	)
 	root.AddCommand(readycheckCmd())

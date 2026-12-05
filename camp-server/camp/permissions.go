@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 )
 
 // ValidateAccess is also used at the administrative HTTP boundary.
@@ -26,9 +27,15 @@ func ValidateAccess(access *Access) error {
 	return nil
 }
 func (b *Broker) checkWrite(ctx context.Context, e *Execution, rev Revision) error {
+	if strings.HasPrefix(rev.Path, reviewPrefix) && (!e.reviewCreates[rev.RecordID] || rev.Parent != "") {
+		return ErrDenied
+	}
 	snap, err := b.Store.Load(ctx, e.Primary)
 	if err != nil {
 		return err
+	}
+	if e.reviewCreates[rev.RecordID] {
+		return b.AuthorizePath(ctx, e.Principal, snap, rev.Path, "propose")
 	}
 	if source, ok := e.Proposals[rev.RecordID]; ok {
 		if err = b.AuthorizePath(ctx, e.Principal, snap, source, "propose"); err != nil {
@@ -44,6 +51,9 @@ func (b *Broker) checkWrite(ctx context.Context, e *Execution, rev Revision) err
 		return err
 	}
 	if err == nil {
+		if strings.HasPrefix(old.Path, reviewPrefix) {
+			return ErrDenied
+		}
 		if err = b.AuthorizePath(ctx, e.Principal, snap, old.Path, "write"); err != nil {
 			return err
 		}

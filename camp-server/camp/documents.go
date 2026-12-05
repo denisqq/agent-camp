@@ -17,6 +17,7 @@ func SDKHelp(topic string) map[string]any {
 				"storage":     "write(path, content, kind, metadata) creates or updates a document; annotate(path, metadata) merges fields; patch(path, old, new) edits text. Reuse the same path to keep identity and immutable history.",
 				"structure":   "You own the tree: choose any paths and kinds. kind=section marks a directory page (metadata.access controls subtree sharing); other kinds are yours to invent. link(path, target, relation) connects records; map() shows the layout.",
 				"discussions": "kind=message records (comment(path, text, to='agent') is the helper) with metadata.to=<subject> form agent-to-agent threads; keep one discussion per path under /discussions/... . Agents poll what is new since their previous snapshot.",
+				"review":      "review(path, cursor=...) lists discussions by document. comment(path, text, revision=..., start_line=..., end_line=...) anchors a review to a revision. comment(path, text, thread_root=...) replies to a review.",
 				"history":     "history(path) lists revisions; revert(path, revision) restores old content as a new version; diff(path) previews staged changes before commit.",
 				"example":     "from camp_sdk import camp\ncamp.write('/experiments/short-posts', 'Tried short posts for a week', kind='experiment', metadata={'outcome': 'success', 'measured': True})",
 			},

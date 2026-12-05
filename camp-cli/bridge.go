@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/denisqq/agent-camp/installer/herdr"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,7 +65,11 @@ func bridgeRun(ctx context.Context, profileName string) error {
 	if err != nil {
 		return fmt.Errorf("list tools from %s: %w", profile.ServerURL, err)
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "agent-camp-bridge", Version: "0.1.0"}, &mcp.ServerOptions{Instructions: "Camp bridge: same tools and permissions as the configured server. Start with map() with no arguments to discover spaces."})
+	instructions := "Camp bridge: same tools and permissions as the configured server. Start with map() with no arguments to discover spaces."
+	if space := herdr.AgentSpace(ctx, profile.Name, profile.ServerURL); space != "" {
+		instructions += fmt.Sprintf(" The user selected Camp space %q for new agents in this Herdr space. Use map(space=%q) and read its rules before work. Use it as your primary space unless the user directs you elsewhere.", space, space)
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "agent-camp-bridge", Version: "0.1.0"}, &mcp.ServerOptions{Instructions: instructions})
 	for _, tool := range tools.Tools {
 		tool := tool
 		mcp.AddTool(server, &mcp.Tool{

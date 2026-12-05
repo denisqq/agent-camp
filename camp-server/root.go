@@ -20,7 +20,6 @@ import (
 	"github.com/denisqq/agent-camp/installer/setup"
 	"github.com/denisqq/agent-camp/internal/buildinfo"
 	"github.com/denisqq/agent-camp/internal/config"
-	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/spf13/cobra"
 )
 
@@ -35,6 +34,9 @@ func NewRoot() *cobra.Command {
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+	}
+	if os.Args[0] == "camp server" {
+		root.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: "camp server"}
 	}
 	root.AddCommand(
 		serveCmd(), mcpCmd(), initCmd(), initAndServeCmd(),
@@ -265,6 +267,11 @@ func setupCmd() *cobra.Command {
 		Short: "Prepare a server instance (config, admin credential, starter workspace)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := configPath()
+			if os.Args[0] == "camp server" {
+				if err := setup.PrepareLocalRuntime(cmd.Context(), path); err != nil {
+					return err
+				}
+			}
 			if database != "" || databaseStdin || os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
 				source, err := setup.DatabaseSource(cmd.InOrStdin(), databaseStdin)
 				if err != nil {
@@ -287,21 +294,16 @@ func setupCmd() *cobra.Command {
 			if err = os.MkdirAll(cfg.DataRoot, 0o700); err != nil {
 				return err
 			}
-			adminToken := makeToken()
 			ctx := cmd.Context()
 			engine, err := server.Open(ctx, cfg)
 			if err != nil {
 				return err
 			}
 			defer engine.Close()
-			if err = engine.Bootstrap(ctx, adminToken, true); err != nil {
+			if err := bootstrapAdmin(ctx, engine); err != nil {
 				return err
 			}
-			store := credstore.Store{Dir: credstore.DefaultDir()}
-			if err = store.Save("server-admin", adminToken); err != nil {
-				return err
-			}
-			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref server-admin).\nRun: camp-server serve\n", cfg.Listen, cfg.DataRoot)
+			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref server-admin).\nRun: %s serve\n", cfg.Listen, cfg.DataRoot, cmd.Root().DisplayName())
 			return nil
 		},
 	}

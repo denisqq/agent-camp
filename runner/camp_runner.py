@@ -100,8 +100,11 @@ class Camp:
     def backlinks(self, path, space=""):
         return self._call("backlinks", dict(path=path, space=space))
 
-    def comment(self, path, text, to=""):
-        return self._call("comment", dict(path=path, text=text, to=to))
+    def review(self, path, cursor="", space=""):
+        return self._call("review", dict(path=path, cursor=cursor, space=space))
+
+    def comment(self, path, text, to="", *, revision="", start_line=None, end_line=None, thread_root=""):
+        return self._call("comment", dict(path=path, text=text, to=to, revision=revision, start_line=start_line, end_line=end_line, thread_root=thread_root))
 
     def related(self, path):
         return self._call("related", dict(path=path))

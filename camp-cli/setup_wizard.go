@@ -34,7 +34,7 @@ type setupChoices struct {
 	StartService                        bool
 	UseProfile                          bool
 	Clients                             []string
-	Superpowers, Bind                   bool
+	Superpowers, Bind, Herdr            bool
 }
 type setupWizard struct {
 	page                wizardPage
@@ -44,6 +44,7 @@ type setupWizard struct {
 	detected            map[string]bool
 	input, err          string
 	approved, cancelled bool
+	clientOnly          bool
 	preview             func([]string) (sp.Plan, error)
 	quickClients        []string
 	beforeQuick         *setupChoices
@@ -89,7 +90,10 @@ func (m setupWizard) options() []string {
 			}
 			return opts
 		}
-		opts := []string{"Start a local Camp", "Connect to an existing server"}
+		opts := []string{"Connect to an existing server"}
+		if !m.clientOnly {
+			opts = append([]string{"Start a local Camp"}, opts...)
+		}
 		for _, p := range m.saved {
 			opts = append(opts, "Use saved connection: "+p.Name+" — "+p.ServerURL)
 		}
@@ -105,7 +109,7 @@ func (m setupWizard) options() []string {
 		}
 		return opts
 	case wizardIntegrations:
-		return []string{fmt.Sprintf("Superpowers — install/update managed %s with Camp", sp.Version)}
+		return []string{fmt.Sprintf("Superpowers — install/update managed %s with Camp", sp.Version), "Herdr Desktop — install the Camp workspace browser"}
 	case wizardBinding:
 		return []string{"Skip for now", "Choose a Camp space for this folder after setup"}
 	}
@@ -146,6 +150,10 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cancelled = true
 				return m, tea.Quit
 			case wizardConnection:
+				if m.clientOnly {
+					m.cancelled = true
+					return m, tea.Quit
+				}
 				m.page = wizardAction
 			case wizardURL:
 				m.page = wizardConnection
@@ -223,7 +231,11 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.choices.Clients = append(m.choices.Clients, k)
 				}
 			} else if m.page == wizardIntegrations {
-				m.choices.Superpowers = !m.choices.Superpowers
+				if m.cursor == 0 {
+					m.choices.Superpowers = !m.choices.Superpowers
+				} else {
+					m.choices.Herdr = !m.choices.Herdr
+				}
 			}
 		case "enter":
 			switch m.page {
@@ -263,7 +275,11 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.cursor = 0
 					return m, nil
 				}
-				switch m.cursor {
+				choice := m.cursor
+				if m.clientOnly {
+					choice++
+				}
+				switch choice {
 				case 0:
 					m.choices.Server = ""
 					m.choices.Profile = "local"
@@ -274,7 +290,7 @@ func (m setupWizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.cursor = 0
 					return m, nil
 				default:
-					p := m.saved[m.cursor-2]
+					p := m.saved[choice-2]
 					m.choices.Server = p.ServerURL
 					m.choices.Profile = p.Name
 					m.choices.UseProfile = true
@@ -347,6 +363,8 @@ func (m setupWizard) defaultConnectionCursor() int {
 	offset := 2
 	if savedOnly {
 		offset = 0
+	} else if m.clientOnly {
+		offset = 1
 	}
 	for i, p := range m.saved {
 		if p.Name == m.choices.Profile && (m.choices.Server == "" || p.ServerURL == m.choices.Server) {
@@ -361,7 +379,7 @@ func (m setupWizard) defaultConnectionCursor() int {
 	if savedOnly {
 		return 0
 	}
-	return 1
+	return offset - 1
 }
 
 func hasNativeSuperpowersClient(keys []string) bool {
@@ -413,6 +431,9 @@ func (m setupWizard) View() tea.View {
 				}
 			}
 		}
+		if m.choices.Action != "doctor" && m.choices.Herdr {
+			b.WriteString("Herdr Desktop: install the Camp workspace browser\n")
+		}
 		if m.choices.Action != "doctor" && m.choices.Bind {
 			if m.choices.BindSpace != "" {
 				fmt.Fprintf(&b, "Folder: %s → space %s\n", m.choices.Repo, m.choices.BindSpace)
@@ -448,7 +469,7 @@ func (m setupWizard) View() tea.View {
 			}
 			if m.page == wizardIntegrations {
 				mark = "[ ] "
-				if m.choices.Superpowers {
+				if (i == 0 && m.choices.Superpowers) || (i == 1 && m.choices.Herdr) {
 					mark = "[x] "
 				}
 			}
@@ -489,9 +510,14 @@ func setupTerminal(in io.Reader, out io.Writer) bool {
 	o, ok := out.(*os.File)
 	return ok && term.IsTerminal(i.Fd()) && term.IsTerminal(o.Fd())
 }
-func runSetupWizard(cmd *cobra.Command, initial setupChoices, saved []profiles.Profile, detected map[string]bool) (setupChoices, *sp.Plan, bool, error) {
+func runSetupWizard(cmd *cobra.Command, initial setupChoices, saved []profiles.Profile, detected map[string]bool, clientOnly bool) (setupChoices, *sp.Plan, bool, error) {
 	m := newSetupWizard(initial, saved, detected)
-	if cmd.Flags().NFlag() == 0 && len(saved) == 1 {
+	m.clientOnly = clientOnly
+	if clientOnly {
+		m.page = wizardConnection
+		m.cursor = m.defaultConnectionCursor()
+	}
+	if !clientOnly && cmd.Flags().NFlag() == 0 && len(saved) == 1 {
 		for _, k := range []string{"codex", "claude-code"} {
 			if detected[k] {
 				m.quickClients = append(m.quickClients, k)

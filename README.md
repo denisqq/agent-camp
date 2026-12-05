@@ -32,6 +32,11 @@ workspace and read relevant decisions before planning or making changes.
 
 Your tools can change. Your laptop can change. The work stays in Camp.
 
+Use `camp setup` for a combined installation, `camp server setup` to prepare a
+dedicated server, or `camp client setup` to connect a device. In Herdr Desktop,
+the Camp mod opens the workspace tree and lets you review document revisions.
+See the [CLI reference](docs/CLI.md) for setup and workspace commands.
+
 ## More agents. Shared context.
 
 Running several agents is easy. Keeping them working from the same understanding

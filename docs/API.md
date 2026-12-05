@@ -48,6 +48,19 @@ Use `camp.help("documents")` or `camp.describe("documents")` for one topic.
 See the [document model](MODEL.md) for permissions, revision behavior, and search
 coverage.
 
+## Review a document
+
+`camp.review(path, cursor=...)` lists review messages for a document. Read the
+next page in the same workspace session using the returned cursor. Include the
+document's revision when posting a comment. Add both line bounds to select a
+fragment. Use the root message ID to reply.
+
+```python
+page = camp.read("/plans/trial")
+comment = camp.comment("/plans/trial", "Explain the fallback.", revision=page["revision"], start_line=3, end_line=5)
+camp.comment("/plans/trial", "Added an example.", thread_root=comment["id"])
+```
+
 ## HTTP endpoints
 
 | Method and path | Purpose |

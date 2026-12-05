@@ -7,6 +7,49 @@ slug: /cli
 Use `camp COMMAND --help` or `camp-server COMMAND --help` for current flags and
 defaults. The npm package installs both executables.
 
+## Setup entry points
+
+| Command | Purpose |
+|---|---|
+| `camp setup` | Run the combined setup wizard. Prepare and start a local server, or select an existing server, then configure clients. |
+| `camp server setup` | Prepare the instance on this machine. Use `camp server up`, `status`, and `down` for the managed service. Use `camp server serve` to run it in the foreground. |
+| `camp client setup` | Connect this device to a saved profile or an existing server and configure the selected agents and integrations. |
+
+Commands under `camp server` operate on the current host. The server runtime also supports direct invocation as `camp-server`.
+
+### Work with a workspace
+
+```bash
+camp workspace map --profile PROFILE --json
+camp workspace map --profile PROFILE --space SPACE --path / --json
+camp workspace read --profile PROFILE --space SPACE --document DOCUMENT --json
+```
+
+Continue tree pages with `--cursor`. Continue a document read with its revision and the next line and offset from the response.
+
+The review commands share the same comments with the agent SDK. Start a session for the selected space, then include its ID when reading discussions or posting a comment.
+
+```bash
+camp workspace review start --profile PROFILE --space SPACE --document DOCUMENT
+camp workspace review list --profile PROFILE --space SPACE --document DOCUMENT --session SESSION
+camp workspace review comment --profile PROFILE --space SPACE --document DOCUMENT \
+  --session SESSION --operation-id OPERATION --revision REVISION --start-line 3 --end-line 5 \
+  --file comment.txt
+camp workspace review reply --profile PROFILE --space SPACE --document DOCUMENT \
+  --session SESSION --operation-id REPLY_OPERATION --thread-root COMMENT_ID --file reply.txt
+```
+
+Omit line bounds to review the whole revision. Use a distinct operation ID for each new post. An exact retry after a lost response uses the same session, operation, and request.
+
+### Herdr Desktop
+
+Select Herdr in either setup wizard. For an existing profile, run `camp client herdr install --profile PROFILE` and choose **Open Camp workspace** from Herdr's command palette. The panel uses that profile to show the workspace, its documents, and their review threads. In a local Herdr
+space, choose **Use for new agents** to pass the selected Camp space to new
+MCP bridges configured with the same profile. Existing bridge processes keep
+the instructions they received at startup.
+
+Use the same install command to update the managed files. Run `camp client herdr uninstall` to remove them. User-edited mod files cause the installer to report a conflict.
+
 ## Client commands
 
 | Command | Purpose |
