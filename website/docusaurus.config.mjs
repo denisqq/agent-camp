@@ -18,7 +18,7 @@ export default {
         include: [
           'GETTING-STARTED.md', 'CONNECT.md', 'CLIENTS.md', 'AGENT-WORKFLOW.md',
           'MODEL.md', 'OPERATIONS.md', 'S3.md', 'LOCAL-STORAGE.md', 'SQLITE.md', 'POSTGRESQL.md', 'SERVER-ACCESS.md', 'CLI.md', 'API.md', 'ARCHITECTURE.md',
-          'DEVELOPMENT.md', 'INDEXING.md', 'RELEASING.md',
+          'DEVELOPMENT.md', 'RELEASING.md',
         ],
         sidebarPath: './sidebars.mjs',
         routeBasePath: '/',

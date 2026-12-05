@@ -32,12 +32,7 @@ export default {
       type: 'category',
       collapsed: false,
       label: 'Reference',
-      items: ['CLI', 'API'],
-    },
-    {
-      type: 'category',
-      label: 'Developer guide',
-      items: ['ARCHITECTURE', 'DEVELOPMENT', 'INDEXING', 'RELEASING'],
+      items: ['CLI', 'API', 'ARCHITECTURE', 'DEVELOPMENT', 'RELEASING'],
     },
   ],
 };

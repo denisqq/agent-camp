@@ -43,5 +43,5 @@ instance.
 - `camp doctor --profile work` checks the saved client connection. Use
   `--write` for an end-to-end write/read test when the profile has write access.
 
-The [release guide](RELEASING.md) covers the native packages, runtime archives,
-container builds, and release verification.
+See [release channels and installation recovery](RELEASING.md) for installed binary
+and runtime locations and how to restore a missing executable.

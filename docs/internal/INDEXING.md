@@ -1,7 +1,3 @@
----
-slug: /indexing
----
-
 # Repository indexing
 
 [Trail-code](https://github.com/trailhq/Trail-Code), formerly Graft, builds a local
@@ -73,11 +69,3 @@ rules in [AGENTS.md](https://github.com/denisqq/agent-camp/blob/main/AGENTS.md).
 
 When updating Trail-code, change the version together in the three MCP configs,
 `justfile`, and this guide, then rebuild and query the index.
-
-## Camp connection settings
-
-`camp connect` merges its named MCP entry while preserving Trail and other
-servers. Use `camp connect <client> --project --print` to preview affected
-file before installing project startup instructions; the preview contains a
-`files` array with paths and Camp-owned additions. Existing unrelated contents
-are omitted to keep private settings out of the preview. Use a separate checkout or directory when testing installation.

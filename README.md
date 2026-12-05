@@ -113,7 +113,7 @@ The two binaries live together: `camp` connects your agents and manages the loca
 service; `camp-server` runs the workspace engine. The absolute runner paths let
 the background server find its Python runtime outside your checkout directory.
 
-See [development](docs/DEVELOPMENT.md) for checks, configuration, and runtime tests.
+See [development](docs/internal/DEVELOPMENT.md) for checks and runtime tests.
 
 </details>
 
@@ -365,7 +365,7 @@ excluded from workspace backups. The search index is rebuildable.
 
 Camp is in early development. Core workspace, registration, setup, MCP/HTTP,
 and sandboxed SDK functionality live in this repository.
-[Release checks and publishing](docs/RELEASING.md) describe the installation
+[Release checks and publishing](docs/internal/RELEASING.md) describe the installation
 pipeline. Agent scheduling and a human web interface are outside the current scope.
 
 <p align="center">
