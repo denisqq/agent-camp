@@ -5,9 +5,18 @@ import config from "./connection.js";
 
 const reviewPath = "/discussions/review-v1";
 
-function visibleNodes(nodes, path) {
-  return (nodes ?? []).filter(node =>
-    node.path !== path && node.path !== reviewPath && !node.path.startsWith(reviewPath + "/"));
+function branchChildren(nodes, parent, previous = []) {
+  const prefix = parent === "/" ? "/" : parent + "/";
+  const children = new Map(previous.map(node => [node.path, node]));
+  for (const node of nodes ?? []) {
+    if (!node.path.startsWith(prefix) || node.path === parent ||
+        node.path === reviewPath || node.path.startsWith(reviewPath + "/")) continue;
+    const relative = node.path.slice(prefix.length);
+    const childPath = prefix + relative.split("/")[0];
+    if (node.path === childPath) children.set(childPath, node);
+    else if (!children.has(childPath)) children.set(childPath, { path: childPath, entry_type: "branch" });
+  }
+  return [...children.values()];
 }
 
 function lineLabel(start, end) {
@@ -26,8 +35,8 @@ export default class Workspace extends View {
   reset() {
     this.space = "";
     this.available = [];
-    this.path = "/";
-    this.nodes = [];
+    this.branches = new Map();
+    this.expanded = new Set(["/"]);
     this.cursor = "";
     this.document = null;
     this.review = null;
@@ -57,6 +66,7 @@ export default class Workspace extends View {
   run(cx, work) {
     if (checking() || this.busy) return;
     this.error = "";
+    this.notice = "";
     this.busy = true;
     cx.notify();
     cx.spawn(async cx => {
@@ -85,21 +95,26 @@ export default class Workspace extends View {
   async openSpace(space) {
     const page = await this.camp("map", ["--space", space, "--path", "/"]);
     this.space = space;
-    this.path = "/";
-    this.nodes = visibleNodes(page.nodes, "/");
-    this.cursor = page.cursor ?? "";
+    this.branches = new Map([["/", { nodes: branchChildren(page.nodes, "/"), cursor: page.cursor }]]);
+    this.expanded = new Set(["/"]);
     setShared(this.key, space);
   }
 
-  openBranch(cx, path, append = false) {
+  toggleBranch(cx, path) {
+    if (this.expanded.delete(path)) { cx.notify(); return; }
+    if (this.branches.has(path)) { this.expanded.add(path); cx.notify(); return; }
+    this.fetchBranch(cx, path);
+  }
+
+  fetchBranch(cx, path, append = false) {
     this.run(cx, async () => {
+      const prior = this.branches.get(path);
       const args = ["--space", this.space, "--path", path];
-      if (append) args.push("--cursor", this.cursor);
+      if (append) args.push("--cursor", prior.cursor);
       const page = await this.camp("map", args);
-      this.path = path;
-      const children = visibleNodes(page.nodes, path);
-      this.nodes = append ? [...this.nodes, ...children] : children;
-      this.cursor = page.cursor ?? "";
+      const nodes = branchChildren(page.nodes, path, append ? prior.nodes : []);
+      this.branches.set(path, { nodes, cursor: page.cursor });
+      this.expanded.add(path);
     });
   }
 
@@ -178,6 +193,7 @@ export default class Workspace extends View {
       else args.push("--revision", revision, "--start-line", String(start), "--end-line", String(end));
       await this.camp(thread ? "review reply" : "review comment", args);
       this.closeDraft();
+      this.notice = thread ? "Reply posted." : "Comment posted.";
       await writeTextFile(path, "", text);
       await this.loadReview();
     });
@@ -200,7 +216,7 @@ export default class Workspace extends View {
     const button = (id, label, action, variant = "secondary") => {
       const primary = variant === "primary";
       const activate = cx => { if (!this.busy) action(cx); };
-      return div().id(id).role("button").tab_index(0).px(9).py(5).rounded(5).text_size(13)
+      return div().id(id).opacity(this.busy ? 0.75 : 1).transition("opacity", 110).role("button").tab_index(0).px(9).py(5).rounded(5).text_size(13)
         .when(variant !== "quiet", el => el.bg(primary ? t.accent : t.surface)).text_color(primary ? t.accent_foreground : t.foreground)
         .border_1().border_color(variant === "quiet" ? "#00000000" : primary ? t.accent : t.border)
         .cursor_pointer().hover(style => style.bg(primary ? t.accent : t.hover))
@@ -222,11 +238,48 @@ export default class Workspace extends View {
       .child(button("camp-refresh", "Refresh", cx => {
         if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
         if (this.document) this.openDocument(cx, { ...this.document.node, revision: "" });
-        else if (this.space) this.openBranch(cx, this.path);
+        else if (this.space) this.run(cx, () => this.openSpace(this.space));
         else this.discover(cx);
       }));
     const body = v_flex().id("camp-scroll").flex_1().min_h(0).overflow_y_scrollbar();
     const page = v_flex().w_full().max_w(800).px(20).py(20).gap(12);
+    if (this.space) {
+      const tree = v_flex().p(10).gap(2).bg(t.surface).border_1().border_color(t.border).rounded(8);
+      const renderBranch = (path, depth) => {
+        if (!this.expanded.has(path)) return;
+        const branch = this.branches.get(path);
+        if (!branch) return;
+        for (const node of branch.nodes) {
+          const name = node.title || node.path.split("/").pop();
+          const folder = node.entry_type !== "document";
+          const open = this.expanded.has(node.path);
+          const row = h_flex().gap(4).items_center().ml(Math.min(depth, 8) * 14)
+            .when(this.document?.node.id === node.id && Boolean(node.id), el => el.bg(t.raised));
+          if (folder) row.child(button("branch-" + node.path, open ? "▾" : "▸",
+            cx => this.toggleBranch(cx, node.path), "quiet")
+            .accessibility_label((open ? "Collapse " : "Expand ") + node.path));
+          const select = cx => {
+            if (!node.id) { this.toggleBranch(cx, node.path); return; }
+            if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+            this.openDocument(cx, { id: node.id, path: node.path, title: node.title });
+          };
+          row.child(button("node-" + node.path, name, select, "quiet").min_w(0)
+            .when(!folder, el => el.ml(28)).accessibility_label((node.id ? "Open document " : "Toggle branch ") + node.path));
+          tree.child(row);
+          if (folder) renderBranch(node.path, depth + 1);
+        }
+        if (branch.cursor) tree.child(button("more-" + path, "Load more in " + path,
+          cx => this.fetchBranch(cx, path, true), "quiet"));
+        else if (!branch.nodes.length) tree.child(meta("Empty branch").pl(28 + depth * 14));
+      };
+      const open = this.expanded.has("/");
+      tree.child(h_flex().items_center().gap(6)
+        .child(button("workspace-tree", (open ? "▾  " : "▸  ") + "Workspace tree", cx => this.toggleBranch(cx, "/"), "quiet")
+          .accessibility_label((open ? "Collapse" : "Expand") + " workspace tree"))
+        .child(meta(this.space)));
+      renderBranch("/", 1);
+      page.child(tree);
+    }
     if (this.document) {
       const { record, node, content, truncated, next_line } = this.document;
       const revision = this.document.revision;
@@ -269,7 +322,7 @@ export default class Workspace extends View {
           "Comment on " + lineLabel(anchor.start, anchor.end).toLowerCase() : "Comment on this document";
         return v_flex().p(12).gap(8).rounded(8).border_1().border_color(t.accent).bg(t.surface)
           .child(div().text_size(13).font_semibold().child(scope))
-          .child(Textarea.new(input))
+          .child(Textarea.new(input).accessibility_label(scope))
           .child(h_flex().gap(6).flex_wrap()
             .child(button("comment-post", pending ? "Retry post" : anchor.thread ? "Post reply" : "Post comment",
               cx => this.sendDraft(cx), "primary"))
@@ -342,9 +395,7 @@ export default class Workspace extends View {
         .children(earlierThreads.map(thread => renderThread(thread, true))));
       if (this.review?.cursor) page.child(button("camp-more-review", "Load more comments", cx => this.run(cx, () => this.loadReview(true))));
     } else if (this.space) {
-      const parent = this.path.slice(0, this.path.lastIndexOf("/")) || "/";
       const serving = shared(this.bindingKey);
-      page.child(title(this.space));
       page.child(h_flex().flex_wrap().gap(8)
         .child(button("camp-spaces", "Choose space", cx => this.discoverSpaces(cx)))
         .when(Boolean(this.context) && !this.context.includes("/"), row => row.child(button(
@@ -356,16 +407,7 @@ export default class Workspace extends View {
             setShared(this.bindingKey, same ? null : { profile: config.profile, server: config.server, space: this.space });
             cx.notify();
           },
-        )))).child(meta(this.path === "/" ? "Workspace root" : this.path));
-      if (this.path !== "/") page.child(button("camp-parent", "Parent branch", cx => this.openBranch(cx, parent)));
-      for (const node of this.nodes) {
-        const name = node.title || node.path.split("/").pop();
-        if (node.entry_type !== "document") page.child(listRow("branch-" + node.path,
-          name, "Branch", cx => this.openBranch(cx, node.path)));
-        if (node.id) page.child(listRow("doc-" + node.id, name, "Document", cx => this.openDocument(cx, { id: node.id, path: node.path, title: node.title })));
-      }
-      if (!this.nodes.length && !this.cursor && !this.busy) page.child(div().child("No documents in this branch."));
-      if (this.cursor) page.child(button("camp-more-tree", "Load more", cx => this.openBranch(cx, this.path, true)));
+        ))));
     } else {
       page.child(title("Choose a workspace"));
       for (const space of this.available) {
@@ -376,8 +418,9 @@ export default class Workspace extends View {
     }
     return v_flex().size_full().bg(t.background).text_color(t.foreground)
       .child(header)
+      .when(Boolean(this.notice), el => el.child(meta(this.notice).role("status").px(18).py(4)))
       .when(this.busy, el => el.child(meta("Loading…").px(18).py(4)))
-      .when(Boolean(this.error), el => el.child(div().px(18).py(8).bg(t.raised).child(this.error)))
+      .when(Boolean(this.error), el => el.child(div().role("alert").px(18).py(8).bg(t.raised).child(this.error)))
       .child(body.items_center().child(page));
   }
 
