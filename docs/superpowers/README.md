@@ -17,7 +17,8 @@ Specifications live in `specs/` as `YYYY-MM-DD-<topic>-design.md`; plans live in
 | Interactive setup | [Design](specs/2026-12-03-interactive-setup-design.md) | [Plan](plans/2026-12-03-interactive-setup.md) | Bubble Tea wizard and managed source registration implemented locally; verification below. |
 | Superpowers integration | [Design](specs/2026-12-01-superpowers-integration-design.md) | [Implementation plan](plans/2026-12-02-superpowers-integration.md) | Local client and upstream source patches implemented; interactive harness validation and pilot pending. |
 | Herder.sh integration (historical target) | [Historical design](specs/2026-12-01-herder-integration-design.md) | — | Different product; not the source of the Herdr mod plan. |
-| Herdr mod integration | [Updated design](specs/2026-12-02-herdr-mod-integration-design.md) | [Implementation plan](plans/2026-12-02-herdr-mod-integration.md) | Target inferred from user mention of mods; native mod API inspected. Scope: workspace UI and native agent MCP/instructions; no task dashboard or messaging bridge. |
+| Unified CLI setup | [Design](specs/2026-12-05-unified-cli-setup-design.md) | [Implementation plan](plans/2026-12-05-unified-cli-setup.md) | Proposed server, client and combined setup flows. |
+| Herdr mod integration | [Review design](specs/2026-12-05-herdr-document-review-design.md) | [Release plan](plans/2026-12-05-herdr-document-review.md) | Proposed release scope: document review, workspace binding, agent access and installation. |
 
 Plans name their source specification, constraints, interfaces, ordered checklist
 steps, verification, and task commit checkpoints. The selected execution workflow
