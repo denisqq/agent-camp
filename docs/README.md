@@ -8,6 +8,10 @@
 | [Agent clients and integrations](CLIENTS.md) | Supported clients, generic MCP, and Superpowers. |
 | [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
 | [Operate a Camp server](OPERATIONS.md) | Deployment, storage, health, backup, and recovery. |
+| [Local document storage](LOCAL-STORAGE.md) | Local data paths and persistent Docker volumes. |
+| [S3 document storage](S3.md) | Bucket, API endpoint, credentials, and Compose setup. |
+| [SQLite control database](SQLITE.md) | Default database, file paths, and recovery. |
+| [PostgreSQL control database](POSTGRESQL.md) | Database connection, Compose setup, and migration from SQLite. |
 | [Manage device access](SERVER-ACCESS.md) | Invite devices and enable open registration. |
 | [Command-line reference](CLI.md) | Client and server commands. |
 | [MCP, HTTP, and the SDK](API.md) | Protocol tools, workspace SDK, and HTTP endpoints. |

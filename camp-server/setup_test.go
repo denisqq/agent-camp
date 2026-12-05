@@ -1,6 +1,7 @@
 package campserver
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,5 +50,43 @@ func TestSetupEnvironmentCannotSwitchExistingDatabaseBeforeMigration(t *testing.
 	after, _ := os.ReadFile(path)
 	if string(before) != string(after) {
 		t.Fatal("environment switch changed config before migration")
+	}
+}
+
+func TestSetupAndReopenPostgresWithSeparateEnvironment(t *testing.T) {
+	dsn, err := url.Parse(testdb.Postgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, _ := dsn.User.Password()
+	path := filepath.Join(t.TempDir(), "camp.json")
+	t.Setenv("CAMP_CONFIG", path)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	t.Setenv("CAMP_DATABASE_DRIVER", "postgres")
+	t.Setenv("CAMP_DATABASE_URL", "")
+	t.Setenv("PGHOST", dsn.Hostname())
+	t.Setenv("PGPORT", dsn.Port())
+	t.Setenv("PGDATABASE", strings.TrimPrefix(dsn.Path, "/"))
+	t.Setenv("PGUSER", dsn.User.Username())
+	t.Setenv("PGPASSWORD", password)
+	t.Setenv("PGSSLMODE", dsn.Query().Get("sslmode"))
+	t.Setenv("PGAPPNAME", "camp-split-env-test")
+	cmd := NewRoot()
+	cmd.SetArgs([]string{"setup"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CAMP_DATABASE_DRIVER", "")
+	cfg, err := config.Load(path, config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Database.Driver != "postgres" || cfg.Database.CredentialsRef != "" {
+		t.Fatalf("unexpected saved database config: driver=%q, credential ref=%q", cfg.Database.Driver, cfg.Database.CredentialsRef)
+	}
+	cmd = NewRoot()
+	cmd.SetArgs([]string{"index"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
 	}
 }

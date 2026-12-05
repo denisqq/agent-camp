@@ -2,6 +2,7 @@ package credstore
 
 import (
 	"errors"
+	"os"
 
 	"github.com/denisqq/agent-camp/internal/config"
 )
@@ -13,7 +14,13 @@ func DatabaseURL(cfg config.Database) (string, error) {
 		return cfg.URL, nil
 	}
 	if cfg.CredentialsRef == "" {
-		return "", errors.New("PostgreSQL requires database.credentials_ref or CAMP_DATABASE_URL")
+		// pgx reads the PG* environment when given an empty connection string.
+		// Require an explicit target so a missing configuration cannot connect
+		// to a local database through the driver's defaults.
+		if os.Getenv("PGHOST") != "" && os.Getenv("PGDATABASE") != "" && os.Getenv("PGUSER") != "" {
+			return "", nil
+		}
+		return "", errors.New("PostgreSQL requires a connection URL, stored credentials, or PGHOST, PGDATABASE and PGUSER")
 	}
 	source, err := (Store{Dir: DefaultDir()}).Load(cfg.CredentialsRef)
 	if err != nil {

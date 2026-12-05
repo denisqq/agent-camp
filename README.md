@@ -119,17 +119,19 @@ See [development](docs/DEVELOPMENT.md) for checks, configuration, and runtime te
 
 ### Choose the control and search database
 
-SQLite is the default and needs no database server. To use PostgreSQL instead,
-provide a connection URL privately and select it during installation:
+SQLite is the default and needs no database server. For PostgreSQL, supply
+[separate connection variables](docs/POSTGRESQL.md#connect-to-an-existing-postgresql-server)
+or a private connection URL, then select PostgreSQL during installation:
 
 ```bash
-# CAMP_DATABASE_URL is supplied by your environment or secret manager.
+# Supply PGHOST, PGDATABASE, PGUSER and credentials, or CAMP_DATABASE_URL.
 camp setup --database postgres --clients codex,claude-code
 # Or read the URL from stdin instead of putting a password in command arguments:
 camp setup --database postgres --database-url-stdin --clients codex,claude-code
 ```
 
-Setup saves the URL in private credential storage. `camp setup database --driver
+Setup saves a supplied URL in private credential storage. For an env-only
+connection, supply the PG variables each time Camp starts. `camp setup database --driver
 postgres --database-url-stdin` configures this choice separately. Both control
 state and the rebuildable search index use the selected database; document
 storage remains the configured local directory or S3. Existing installations
@@ -327,8 +329,8 @@ networking determines who can reach a remote installation.
 files [docker-compose.yml](docker-compose.yml) and
 [docker-compose.s3.yml](docker-compose.s3.yml) build images from source.
 
-See [PostgreSQL with Compose](docs/OPERATIONS.md#postgresql-with-compose) for
-database connection settings, setup commands, and migration notes.
+See [S3 document storage](docs/S3.md) and [PostgreSQL control database](docs/POSTGRESQL.md)
+for connection settings and Compose commands.
 
 </details>
 

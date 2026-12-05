@@ -79,9 +79,8 @@ prints the resolved configuration without secrets.
 
 `config.Save` validates before writing and replaces the file atomically
 (temporary sibling plus rename), so an interrupted or failing save leaves
-the previous working configuration intact. The file never holds secret
-material: S3 credentials live in private files referenced by
-`storage.credentials_ref`. Changing the storage backend of a populated
+the previous working configuration intact. Camp keeps S3 secrets out of the config file. Configure the
+[AWS SDK credential source](S3.md#credentials-and-sdk-options) on the server. Changing the storage backend of a populated
 workspace is an explicit future migration operation; a failed validation
 cannot silently switch an installation to an empty backend.
 
@@ -330,8 +329,9 @@ SQLite is the default. PostgreSQL 16+ is supported for control state and search;
 use a separate existing database per installation. The configured role needs
 permission to create the `camp_control` and `camp_index` schemas, tables and
 indexes. Camp runs versioned, transactional initialization; it does not create
-the database. Each schema has a pool of at most eight connections. Initial
-connection attempts are bounded to ten seconds; schema initialization to thirty.
+the database. Each schema defaults to eight connections. See
+[connection pool settings](POSTGRESQL.md#tune-the-connection-pools) for limits
+and timeout defaults.
 
 Select during initial installation:
 
@@ -361,7 +361,9 @@ overrides its private connection reference. Neither variable changes document
 storage. `camp config` never emits the URL. PostgreSQL mode opens no SQLite
 control/index files and does not fall back to SQLite on a connection failure.
 When relying exclusively on environment settings, supply them on every start.
-For container setup and startup, see [PostgreSQL with Compose](OPERATIONS.md#postgresql-with-compose).
+With PostgreSQL selected you can provide `PGHOST`, `PGDATABASE`, and `PGUSER`
+along with password and TLS settings, without a URL.
+For container setup and startup, see [PostgreSQL control database](POSTGRESQL.md).
 
 ### Move an existing SQLite installation
 

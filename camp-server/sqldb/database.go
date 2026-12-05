@@ -29,11 +29,16 @@ func Open(ctx context.Context, driver, source, schema string) (*DB, error) {
 	if schema != "camp_control" && schema != "camp_index" {
 		return nil, errors.New("invalid Camp database schema")
 	}
+	connectTimeout := 10 * time.Second
 	var db *sql.DB
 	var err error
 	switch driver {
 	case "sqlite":
-		db, err = sql.Open("sqlite", source)
+		dsn, err := sqliteSource(source)
+		if err != nil {
+			return nil, err
+		}
+		db, err = sql.Open("sqlite", dsn)
 		if err != nil {
 			return nil, err
 		}
@@ -43,15 +48,24 @@ func Open(ctx context.Context, driver, source, schema string) (*DB, error) {
 		if e != nil {
 			return nil, errors.New("invalid PostgreSQL connection settings")
 		}
-		cfg.ConnectTimeout = 10 * time.Second
+		if cfg.ConnectTimeout > 0 {
+			connectTimeout = cfg.ConnectTimeout
+		} else {
+			cfg.ConnectTimeout = connectTimeout
+		}
+		pool, err := postgresPoolSettings()
+		if err != nil {
+			return nil, err
+		}
 		db = stdlib.OpenDB(*cfg)
-		db.SetMaxOpenConns(8)
-		db.SetMaxIdleConns(2)
-		db.SetConnMaxLifetime(30 * time.Minute)
+		db.SetMaxOpenConns(pool.maxOpen)
+		db.SetMaxIdleConns(pool.maxIdle)
+		db.SetConnMaxLifetime(pool.maxLifetime)
+		db.SetConnMaxIdleTime(pool.maxIdleTime)
 	default:
 		return nil, errors.New("database driver must be sqlite or postgres")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 	if err = db.PingContext(ctx); err != nil {
 		db.Close()
@@ -61,14 +75,7 @@ func Open(ctx context.Context, driver, source, schema string) (*DB, error) {
 	if dialect == "sqlite" {
 		dialect = "sqlite3"
 	}
-	out := &DB{DB: db, Driver: driver, schema: schema, dialect: goqu.Dialect(dialect)}
-	if driver == "sqlite" {
-		if _, err = db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	return out, nil
+	return &DB{DB: db, Driver: driver, schema: schema, dialect: goqu.Dialect(dialect)}, nil
 }
 
 // Init applies ordered schema migrations atomically, serialized across PostgreSQL connections.
