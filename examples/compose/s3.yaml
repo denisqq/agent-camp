@@ -15,6 +15,8 @@ services:
       - camp-config:/config
       - camp-control:/data
     environment:
+      CAMP_DATABASE_DRIVER: ${CAMP_DATABASE_DRIVER:-}
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:-}
       CAMP_CONFIG: /config/camp.json
       CAMP_STORE: s3
       CAMP_S3_ENDPOINT: ${CAMP_S3_ENDPOINT:?set CAMP_S3_ENDPOINT}

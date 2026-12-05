@@ -13,6 +13,8 @@ services:
       - camp-config:/config
       - camp-data:/data
     environment:
+      CAMP_DATABASE_DRIVER: ${CAMP_DATABASE_DRIVER:-}
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:-}
       CAMP_CONFIG: /config/camp.json
     command: ["serve"]
 

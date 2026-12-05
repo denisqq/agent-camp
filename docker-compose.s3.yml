@@ -4,6 +4,8 @@ services:
   camp-s3:
     build: .
     environment:
+      CAMP_DATABASE_DRIVER: ${CAMP_DATABASE_DRIVER:-}
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:-}
       CAMP_ADMIN_TOKEN: ${CAMP_ADMIN_TOKEN:?Set CAMP_ADMIN_TOKEN in .env}
       CAMP_STORE: s3
       CAMP_S3_ENDPOINT: http://minio:9000

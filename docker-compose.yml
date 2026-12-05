@@ -4,6 +4,9 @@ services:
   camp:
     build: .
     environment:
+      CAMP_ADMIN_TOKEN: ${CAMP_ADMIN_TOKEN:?Set CAMP_ADMIN_TOKEN in .env}
+      CAMP_DATABASE_DRIVER: ${CAMP_DATABASE_DRIVER:-}
+      CAMP_DATABASE_URL: ${CAMP_DATABASE_URL:-}
       CAMP_CONFIG: /config/camp.json
     ports:
       - "127.0.0.1:8090:8090"
