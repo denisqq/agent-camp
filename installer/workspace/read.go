@@ -106,3 +106,14 @@ func (c *Client) CheckWritableBinding(ctx context.Context, b Binding) error {
 		seen[cursor] = true
 	}
 }
+
+func (c *Client) Activity(ctx context.Context, space string) (map[string]any, error) {
+	if space == "" {
+		return nil, ErrInvalid
+	}
+	session, err := c.start(ctx, space)
+	if err != nil {
+		return nil, err
+	}
+	return c.run(ctx, session, "activity", "from camp_sdk import camp\ncamp.activity()")
+}

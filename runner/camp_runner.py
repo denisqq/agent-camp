@@ -88,6 +88,9 @@ class Camp:
     def history(self, path, limit=20, space=""):
         return self._call("history", dict(path=path, limit=limit, space=space))
 
+    def activity(self, limit=20, space=""):
+        return self._call("activity", dict(limit=limit, space=space))
+
     def diff(self, path):
         return self._call("diff", dict(path=path))
 

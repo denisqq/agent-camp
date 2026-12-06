@@ -51,7 +51,7 @@ func workspaceCmd() *cobra.Command {
 	var line, offset, limit int
 	var asJSON, apply bool
 	root := &cobra.Command{Use: "workspace", Short: "Opt-in workspace access for native integrations"}
-	for _, name := range []string{"bootstrap", "check", "configure", "map", "read", "checkpoint"} {
+	for _, name := range []string{"bootstrap", "check", "configure", "map", "read", "activity", "checkpoint"} {
 		c := &cobra.Command{Use: name, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 			if !asJSON {
 				return workspaceOutput(cmd, nil, workspace.ErrInvalid)
@@ -124,6 +124,9 @@ func workspaceCmd() *cobra.Command {
 			switch cmd.Name() {
 			case "map":
 				v, err := client.Map(cmd.Context(), workspace.MapRequest{Space: space, Path: p, Cursor: cursor})
+				return workspaceOutput(cmd, v, err)
+			case "activity":
+				v, err := client.Activity(cmd.Context(), space)
 				return workspaceOutput(cmd, v, err)
 			case "read":
 				v, err := client.Read(cmd.Context(), workspace.ReadRequest{Space: space, DocumentID: document, Path: p, Revision: revision, Line: line, Offset: offset, Limit: limit})

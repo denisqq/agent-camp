@@ -91,6 +91,10 @@ conventions over features.
 
 ## History, trash, restore (borrowed: version history)
 
+The workspace activity feed follows accepted commits from the session snapshot.
+It lists recent changes and review messages with their authors and timestamps
+and rechecks current read access to each record and its review target.
+
 Every document has an immutable revision chain (`history`, `diff`). Delete is
 a tombstone, not erasure; `revert(path, revision)` restores any old content —
 including a deleted document — as a new revision. Nothing is ever silently

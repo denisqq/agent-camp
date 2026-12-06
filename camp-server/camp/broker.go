@@ -367,6 +367,8 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		return b.list(ctx, e, space, a)
 	case "map":
 		return b.spaceMap(ctx, e, space, a)
+	case "activity":
+		return b.activity(ctx, e, space, number(a, "limit", 20))
 	case "search", "grep":
 		return b.search(ctx, e, space, method, a)
 	case "refresh":

@@ -21,6 +21,14 @@ and a separate Camp instance with the Monty runner.
 - Broker tests cover replies, anchors after a document move, and denial of
   access to review text and replay results after an ACL change. Installer
   tests cover repeat installation, updates, removal, and user edits.
+- Rechecked the native Markdown viewer, comments on highlighted text and on
+  the whole document, and the workspace options for setting or clearing the
+  default for new agents. The activity feed showed accepted changes from one
+  identity and a review comment from another. Opening the feed entry loaded
+  the reviewed document. Posting a document comment refreshed the feed.
+- The activity broker test verifies that the feed omits private records,
+  honors access revocation for document and review events, and rechecks access
+  to previously returned events when a receipt is replayed.
 
 The local mod opens in a native Herdr tab. The Codex MCP entry forwards the
 Herdr terminal and config environment by name. A Codex app-server process
@@ -38,6 +46,15 @@ in the same Herdr workspace received the new value. The pin belongs to
 the terminal and Camp connection, so manually starting another agent
 inside that terminal reuses its pin. The bridge regression test also
 covers a terminal that first connected without a binding.
+
+## Local release candidate on Linux x86-64
+
+The local v0.4.2 candidate passed the release installation smoke with the
+packaged binaries and standalone runtime. The npm launcher installed Camp
+into an empty profile. The installed binary then installed the Herdr mod into
+an empty Herdr home, and Herdr Desktop 0.1.20 passed its mod check under Xvfb.
+The installed `camp workspace activity` command returned the document created
+by the smoke run.
 
 macOS, remote Herdr machines and resume with the real Codex and Claude Code
 harnesses remain to be verified. The pilot and release publication are

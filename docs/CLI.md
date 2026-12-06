@@ -23,9 +23,14 @@ Commands under `camp server` operate on the current host. The server runtime als
 camp workspace map --profile PROFILE --json
 camp workspace map --profile PROFILE --space SPACE --path / --json
 camp workspace read --profile PROFILE --space SPACE --document DOCUMENT --json
+camp workspace activity --profile PROFILE --space SPACE --json
 ```
 
 Continue tree pages with `--cursor`. Continue a document read with its revision and the next line and offset from the response.
+
+`workspace activity` returns the latest visible changes and review events in
+one workspace, with author, timestamp, and commit ID. A truncated result covers
+only the recent portion of the commit history.
 
 The review commands share the same comments with the agent SDK. Start a session for the selected space, then include its ID when reading discussions or posting a comment.
 
@@ -44,9 +49,15 @@ Omit line bounds to review the whole revision. Use a distinct operation ID for e
 ### Herdr Desktop
 
 Select Herdr in either setup wizard. For an existing profile, run `camp client herdr install --profile PROFILE` and choose **Open Camp workspace** from Herdr's command palette. The panel uses that profile to show the workspace, its documents, and their review threads. In a local Herdr
-space, choose **Use for new agents** to pass the selected Camp space to new
-MCP bridges configured with the same profile. Existing bridge processes keep
-the instructions they received at startup.
+space, open a workspace's options in the tree and choose **Set as agent default**
+to pass that Camp space to new MCP bridges configured with the same profile.
+A pin marks the selected default. Existing bridge processes keep the
+instructions they received at startup.
+
+Documents open in Herdr's Markdown viewer. Select text and choose **Comment on
+line** below the document to start a thread at that revision and line range.
+Use **Add a comment…** for the whole revision. Both kinds of threads and their
+replies appear in the discussion below the document.
 
 Use the same install command to update the managed files. Run `camp client herdr uninstall` to remove them. User-edited mod files cause the installer to report a conflict.
 
