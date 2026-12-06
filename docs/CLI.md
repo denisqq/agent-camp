@@ -48,18 +48,13 @@ Omit line bounds to review the whole revision. Use a distinct operation ID for e
 
 ### Herdr Desktop
 
-Select Herdr in either setup wizard. For an existing profile, run `camp client herdr install --profile PROFILE` and choose **Open Camp workspace** from Herdr's command palette. The panel uses that profile to show the workspace, its documents, and their review threads. In a local Herdr
-space, open a workspace's options in the tree and choose **Set as agent default**
-to pass that Camp space to new MCP bridges configured with the same profile.
-A pin marks the selected default. Existing bridge processes keep the
-instructions they received at startup.
+| Command | Purpose |
+|---|---|
+| `camp client herdr install --profile PROFILE` | Install or update the mod using a saved Camp profile. |
+| `camp client herdr uninstall` | Remove the managed mod. |
 
-Documents open in Herdr's Markdown viewer. Select text and choose **Comment on
-line** below the document to start a thread at that revision and line range.
-Use **Add a comment…** for the whole revision. Both kinds of threads and their
-replies appear in the discussion below the document.
-
-Use the same install command to update the managed files. Run `camp client herdr uninstall` to remove them. User-edited mod files cause the installer to report a conflict.
+See [Herdr integration](integrations/HERDR.md) for setup, workspace binding,
+and document review.
 
 ## Client commands
 

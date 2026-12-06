@@ -35,7 +35,7 @@ Your tools can change. Your laptop can change. The work stays in Camp.
 Use `camp setup` for a combined installation, `camp server setup` to prepare a
 dedicated server, or `camp client setup` to connect a device. In Herdr Desktop,
 the Camp mod opens the workspace tree, shows recent Camp activity, and lets you
-review document revisions.
+review document revisions. See [Herdr integration](docs/integrations/HERDR.md).
 See the [CLI reference](docs/CLI.md) for setup and workspace commands.
 
 ## More agents. Shared context.
@@ -156,10 +156,10 @@ and reconnecting with a saved profile.
 
 ## Superpowers source integration
 
-An opt-in [source patch bundle](integrations/superpowers/README.md) connects native
-Superpowers instructions and execution checkpoints to Camp. It includes a workspace
-CLI and ledger-based recovery without a delivery queue. This is a local integration;
-interactive harness validation and upstream distribution are still pending.
+The [Superpowers integration](docs/integrations/SUPERPOWERS.md) connects
+brainstorming, plans, and execution checkpoints to Camp. The repository
+documents [the source patch bundle](integrations/superpowers/README.md)
+and its compatibility checks.
 
 ## Supported agent harnesses
 
