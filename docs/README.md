@@ -1,21 +1,37 @@
 # Documentation
 
+## Public guides
+
+These guides build the [Read the Docs site](https://agent-camp.readthedocs.io/en/latest/).
+
 | Document | Read it for |
 |---|---|
-| [Project overview](../README.md) | Purpose, examples, quickstart, and deployment options. |
 | [Get started](GETTING-STARTED.md) | Install Camp and open a workspace in your agent. |
 | [Connect another device](CONNECT.md) | Open registration, invitations, and saved connections. |
 | [Agent clients and integrations](CLIENTS.md) | Supported clients, generic MCP, and Superpowers. |
 | [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
 | [Operate a Camp server](OPERATIONS.md) | Deployment, storage, health, backup, and recovery. |
+| [Local document storage](LOCAL-STORAGE.md) | Local data paths and persistent Docker volumes. |
+| [S3 document storage](S3.md) | Bucket, API endpoint, credentials, and Compose setup. |
+| [SQLite control database](SQLITE.md) | Default database, file paths, and recovery. |
+| [PostgreSQL control database](POSTGRESQL.md) | Database connection, Compose setup, and migration from SQLite. |
 | [Manage device access](SERVER-ACCESS.md) | Invite devices and enable open registration. |
 | [Command-line reference](CLI.md) | Client and server commands. |
 | [MCP, HTTP, and the SDK](API.md) | Protocol tools, workspace SDK, and HTTP endpoints. |
 | [Document model](MODEL.md) | Spaces, documents, access, discussions, history, and concurrency. |
 | [Architecture](ARCHITECTURE.md) | Components, storage boundaries, and the path of a run. |
-| [Development](DEVELOPMENT.md) | Local checks, real runner tests, and team access setup. |
-| [Release and installation](RELEASING.md) | Candidate validation, publisher access, artifact layout, and release procedure. |
-| [Repository indexing](INDEXING.md) | Trail-code setup, MCP integration, and code navigation. |
+| [Configuration and administration](DEVELOPMENT.md) | Server settings, team access and database migration. |
+| [Release channels and installation recovery](RELEASING.md) | Published versions, installed files and credentials. |
+
+## Repository guides
+
+| Document | Read it for |
+|---|---|
+| [Development](internal/DEVELOPMENT.md) | Local checks, runtime integration and database tests. |
+| [Implementation boundaries](internal/ARCHITECTURE.md) | SQL storage and onboarding internals. |
+| [Release procedure](internal/RELEASING.md) | Candidate validation, publisher setup and release steps. |
+| [Repository indexing](internal/INDEXING.md) | Trail-code setup and source navigation. |
+| [Evaluations](evaluations/) | Reproducible checks, measurements and known limitations. |
 | [Agent guide](../AGENTS.md) | Repository map, commands, and required invariants. |
 | [Contributing](../CONTRIBUTING.md) | Workflow and review expectations. |
 

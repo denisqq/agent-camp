@@ -34,13 +34,6 @@ type Engine struct {
 	cfg   config.Config
 }
 
-func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
 func envAny(key string, fallbacks ...string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -59,11 +52,12 @@ func envAny(key string, fallbacks ...string) string {
 func OpenStore(ctx context.Context, cfg config.Config) (objectstore.Store, error) {
 	if cfg.Storage.Mode == "s3" {
 		return objectstore.NewS3(ctx, objectstore.S3Config{
-			Endpoint:  cfg.Storage.Endpoint,
-			Region:    envAny("AWS_REGION", cfg.Storage.Region, "us-east-1"),
-			Bucket:    envAny("CAMP_S3_BUCKET", cfg.Storage.Bucket, "agent-camp"),
-			AccessKey: env("AWS_ACCESS_KEY_ID", cfg.Storage.AccessKey),
-			SecretKey: env("AWS_SECRET_ACCESS_KEY", cfg.Storage.SecretKey),
+			Endpoint:        cfg.Storage.Endpoint,
+			Region:          envAny("AWS_REGION", cfg.Storage.Region),
+			Bucket:          envAny("CAMP_S3_BUCKET", cfg.Storage.Bucket, "agent-camp"),
+			AccessKey:       cfg.Storage.AccessKey,
+			SecretKey:       cfg.Storage.SecretKey,
+			AddressingStyle: os.Getenv("CAMP_S3_ADDRESSING_STYLE"),
 		})
 	}
 	return filestore.Open(cfg.Storage.Root)

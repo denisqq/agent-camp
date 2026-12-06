@@ -13,10 +13,27 @@ for the logical model before changing semantics.
    [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for component boundaries.
 3. Use Trail-code's `trail_repo_map`, `trail_find_code`, and `trail_trace_calls`
    when its MCP server is available. Build the local source index with
-   `just code-index`; see [docs/INDEXING.md](docs/INDEXING.md). Use `rg` for exact
+   `just code-index`; see [docs/internal/INDEXING.md](docs/internal/INDEXING.md). Use `rg` for exact
    text, Markdown, and configuration. The index is navigation, not authority.
 4. Read the relevant code and tests, preserve the invariants below, and run the
    required checks. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
+
+## Where documentation belongs
+
+Use [the documentation index](docs/README.md) to find the existing guide for the reader's task.
+
+| Reader and purpose | Destination |
+|---|---|
+| A Camp user, operator or integration author needs to install, configure, recover or use a shipped feature | A public guide in `docs/`. Read the Docs and the GitHub Pages mirror build the same Docusaurus sources. |
+| A contributor needs to build, test, understand implementation boundaries or publish Camp | `docs/internal/`. Put measurements, acceptance results and reproduction notes in `docs/evaluations/`. |
+| A contributor is designing or implementing a change with Superpowers | `docs/superpowers/specs/` for designs and `docs/superpowers/plans/` for implementation plans. Instructions for *using* the shipped Superpowers integration belong in the public client guide. |
+
+For a new public page, add its filename to `docs.include` in
+[the site configuration](website/docusaurus.config.mjs), place it in
+[the sidebar](website/sidebars.mjs), update the documentation index, and run
+`npm --prefix website run build`. Keep published slugs and section links stable
+when splitting a guide. The index, contributor guides, evaluations and workflow
+artifacts stay in Git. These repository-only locations are publicly readable.
 
 ## Commands
 
@@ -45,7 +62,7 @@ just <recipe>                      # see justfile
 | `docs/MODEL.md`, `docs/ARCHITECTURE.md` | logical model; C1–C3 diagrams and the space concept |
 | `installer/npm/` | npm wrapper (downloads release binaries) |
 | `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | pinned Trail-code MCP settings for source navigation |
-| `docs/INDEXING.md`, `docs/DEVELOPMENT.md` | local code index, runtime tests, and development setup |
+| `docs/internal/INDEXING.md`, `docs/internal/DEVELOPMENT.md` | local code index, runtime tests, and development setup |
 
 Dependency direction: `camp-cli` imports only `installer/*` and the shared
 `internal/config` + `internal/credstore` + `internal/buildinfo` — never the engine; `camp-server`
@@ -98,7 +115,7 @@ that way (`go list -deps` is the check).
   same commit as the behavior change.
 - Use Camp names for packages, SDK imports (`camp_sdk`), and environment variables
   (`CAMP_*`). Preserve the historical `brain-curator` ACL subject until a stored
-  permissions migration is explicitly approved; see `docs/DEVELOPMENT.md`.
+  permissions migration is explicitly approved; see `docs/internal/DEVELOPMENT.md`.
 - Commits: `feat|fix|docs|refactor|test: summary` — imperative, one line.
 
 ## Before you finish

@@ -7,13 +7,13 @@ required checks, and storage, access, and execution invariants. Read
 ## Workflow
 
 1. Find the relevant package and its tests. The optional
-   [Trail-code index](docs/INDEXING.md) helps trace callers and dependencies.
+   [Trail-code index](docs/internal/INDEXING.md) helps trace callers and dependencies.
 2. Keep changes focused. Add regression coverage for behavior changes and update
    the documentation that describes them.
 3. Run `just check`, or the equivalent build, test, and vet commands from
    `AGENTS.md`. Run `just race` for store, sessions, or runner changes.
 4. For runner changes, rebuild Docker and run the real Monty tests described in
-   [development](docs/DEVELOPMENT.md). For SDK changes, also run a live
+   [development](docs/internal/DEVELOPMENT.md). For SDK changes, also run a live
    `init` → `token` → `serve` → `start` → `run` write.
 5. Review the diff for generated files, credentials, and unrelated changes.
 

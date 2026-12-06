@@ -32,6 +32,9 @@ Initialize Hermes with `hermes setup` first so its profile has a nonempty
 See [client compatibility checks](https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/camp-bootstrap.md)
 for the difference between tested adapters and verified live client versions.
 
+Use `camp connect <client> --project --print` to preview project-level changes.
+Camp preserves other MCP entries, including Trail-code.
+
 ## Generic MCP
 
 Run `camp connect generic --profile work --print` to print the stdio MCP
