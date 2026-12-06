@@ -28,6 +28,7 @@ export default class Workspace extends View {
     this.context = props()?.space ?? spaces().find(space => space.active)?.id ?? "";
     this.bindingKey = "camp.agent-space." + this.context;
     this.key = JSON.stringify(["camp-workspace", config.profile, config.server, this.context]);
+    this.feedKey = this.key + ".activity";
     this.reset();
     if (!checking()) this.discover(cx);
   }
@@ -35,8 +36,8 @@ export default class Workspace extends View {
   reset() {
     this.space = "";
     this.available = [];
-    this.branches = new Map();
-    this.expanded = new Set(["/"]);
+    this.trees = new Map();
+    this.fullscreen = false;
     this.cursor = "";
     this.document = null;
     this.review = null;
@@ -95,51 +96,65 @@ export default class Workspace extends View {
   async openSpace(space) {
     const page = await this.camp("map", ["--space", space, "--path", "/"]);
     this.space = space;
-    this.branches = new Map([["/", { nodes: branchChildren(page.nodes, "/"), cursor: page.cursor }]]);
-    this.expanded = new Set(["/"]);
+    this.trees.set(space, {
+      branches: new Map([["/", { nodes: branchChildren(page.nodes, "/"), cursor: page.cursor }]]),
+      expanded: new Set(["/"]),
+    });
     setShared(this.key, space);
   }
 
-  toggleBranch(cx, path) {
-    if (this.expanded.delete(path)) { cx.notify(); return; }
-    if (this.branches.has(path)) { this.expanded.add(path); cx.notify(); return; }
-    this.fetchBranch(cx, path);
+  toggleBranch(cx, space, path) {
+    const tree = this.trees.get(space);
+    if (!tree) { this.run(cx, () => this.openSpace(space)); return; }
+    this.space = space;
+    if (tree.expanded.delete(path)) { cx.notify(); return; }
+    if (tree.branches.has(path)) { tree.expanded.add(path); cx.notify(); return; }
+    this.fetchBranch(cx, space, path);
   }
 
-  fetchBranch(cx, path, append = false) {
+  fetchBranch(cx, space, path, append = false) {
+    const tree = this.trees.get(space);
     this.run(cx, async () => {
-      const prior = this.branches.get(path);
-      const args = ["--space", this.space, "--path", path];
+      const prior = tree.branches.get(path);
+      const args = ["--space", space, "--path", path];
       if (append) args.push("--cursor", prior.cursor);
       const page = await this.camp("map", args);
       const nodes = branchChildren(page.nodes, path, append ? prior.nodes : []);
-      this.branches.set(path, { nodes, cursor: page.cursor });
-      this.expanded.add(path);
+      tree.branches.set(path, { nodes, cursor: page.cursor });
+      tree.expanded.add(path);
     });
   }
 
-  openDocument(cx, node, append = false) {
+  openDocument(cx, node, append = false, space = this.document?.space ?? this.space) {
     this.run(cx, async () => {
-      const args = ["--space", this.space, "--document", node.id];
+      const args = ["--space", space, "--document", node.id];
       const prior = this.document;
       if (node.revision && !append) args.push("--revision", node.revision);
       if (append) args.push("--revision", prior.revision, "--line", String(prior.next_line),
         "--offset", String(prior.next_offset ?? 0));
       const page = await this.camp("read", args);
       this.document = {
-        ...page, node,
+        ...page, node, space,
         content: append ? prior.content + (prior.next_separator ?? "") + page.content : page.content,
       };
       if (!append) {
-        if (prior?.node.id !== node.id || prior?.revision !== page.revision) this.discussionOpen = false;
+        if (prior?.node.id !== node.id || prior?.revision !== page.revision) this.discussionOpen = true;
         this.review = null;
         await this.loadReview();
+        this.recordActivity("Opened", space, node);
       }
     });
   }
 
+  recordActivity(action, space, node) {
+    const history = shared(this.feedKey) ?? [];
+    const item = { action, space, id: node.id, path: node.path, time: Date.now() };
+    if (action === "Opened" && history[0]?.id === node.id && history[0]?.space === space && history[0]?.action === action) return;
+    setShared(this.feedKey, [item, ...history].slice(0, 40));
+  }
+
   reviewArgs() {
-    return ["--space", this.space, "--document", this.document.node.id];
+    return ["--space", this.document.space, "--document", this.document.node.id];
   }
 
   async loadReview(append = false) {
@@ -192,6 +207,7 @@ export default class Workspace extends View {
       if (thread) args.push("--thread-root", thread);
       else args.push("--revision", revision, "--start-line", String(start), "--end-line", String(end));
       await this.camp(thread ? "review reply" : "review comment", args);
+      this.recordActivity(thread ? "Replied" : "Commented", this.document.space, this.document.node);
       this.closeDraft();
       this.notice = thread ? "Reply posted." : "Comment posted.";
       await writeTextFile(path, "", text);
@@ -225,75 +241,95 @@ export default class Workspace extends View {
           if (e.key === "enter" || e.key === "space") { cx.stop_propagation(); activate(cx); }
         }).on_click((_event, cx) => activate(cx)).child(label);
     };
-    const listRow = (id, name, kind, action) => button(id,
-      h_flex().w_full().gap(12).items_center()
-        .child(div().w(4).h(20).rounded(2).bg(kind === "Branch" ? t.muted : t.accent))
-        .child(div().flex_1().min_w(0).text_ellipsis().font_semibold().child(name))
-        .child(meta(kind + "  ›")), action).py(11);
     const header = h_flex().flex_none().px(18).py(9).gap(10).items_center().bg(t.surface)
       .border_b(1).border_color(t.border)
-      .child(div().font_semibold().child("Camp"))
+      .child(div().font_semibold().child("Workspace"))
       .child(div().w(1).h(14).bg(t.border))
       .child(meta(config.profile).flex_1().min_w(0).text_ellipsis())
       .child(button("camp-refresh", "Refresh", cx => {
         if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
         if (this.document) this.openDocument(cx, { ...this.document.node, revision: "" });
-        else if (this.space) this.run(cx, () => this.openSpace(this.space));
         else this.discover(cx);
       }));
     const body = v_flex().id("camp-scroll").flex_1().min_h(0).overflow_y_scrollbar();
     const page = v_flex().w_full().max_w(800).px(20).py(20).gap(12);
-    if (this.space) {
-      const tree = v_flex().p(10).gap(2).bg(t.surface).border_1().border_color(t.border).rounded(8);
+    const compact = this.width < 620;
+    const showReader = Boolean(this.document);
+    const dashboard = !showReader && !compact;
+    const home = v_flex().min_w(0).id("workspace-home").overflow_y_scrollbar().p(16).gap(12);
+    const reader = v_flex().flex_1().min_w(0).min_h(0).bg(t.surface);
+
+    const outline = v_flex().gap(2);
+    home.child(div().font_semibold().child("Workspaces"));
+    for (const entry of this.available) {
+      const space = entry.id;
+      const tree = this.trees.get(space);
       const renderBranch = (path, depth) => {
-        if (!this.expanded.has(path)) return;
-        const branch = this.branches.get(path);
+        if (!tree?.expanded.has(path)) return;
+        const branch = tree.branches.get(path);
         if (!branch) return;
         for (const node of branch.nodes) {
           const name = node.title || node.path.split("/").pop();
           const folder = node.entry_type !== "document";
-          const open = this.expanded.has(node.path);
+          const open = tree.expanded.has(node.path);
           const row = h_flex().gap(4).items_center().ml(Math.min(depth, 8) * 14)
-            .when(this.document?.node.id === node.id && Boolean(node.id), el => el.bg(t.raised));
-          if (folder) row.child(button("branch-" + node.path, open ? "▾" : "▸",
-            cx => this.toggleBranch(cx, node.path), "quiet")
+            .when(this.document?.space === space && this.document.node.id === node.id && Boolean(node.id), el => el.bg(t.raised));
+          if (folder) row.child(button("branch-" + space + node.path, open ? "▾" : "▸",
+            cx => this.toggleBranch(cx, space, node.path), "quiet")
             .accessibility_label((open ? "Collapse " : "Expand ") + node.path));
           const select = cx => {
-            if (!node.id) { this.toggleBranch(cx, node.path); return; }
+            if (!node.id) { this.toggleBranch(cx, space, node.path); return; }
             if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
-            this.openDocument(cx, { id: node.id, path: node.path, title: node.title });
+            this.openDocument(cx, { id: node.id, path: node.path, title: node.title }, false, space);
           };
-          row.child(button("node-" + node.path, name, select, "quiet").min_w(0)
+          row.child(button("node-" + space + node.path, name, select, "quiet").min_w(0)
             .when(!folder, el => el.ml(28)).accessibility_label((node.id ? "Open document " : "Toggle branch ") + node.path));
-          tree.child(row);
+          outline.child(row);
           if (folder) renderBranch(node.path, depth + 1);
         }
-        if (branch.cursor) tree.child(button("more-" + path, "Load more in " + path,
-          cx => this.fetchBranch(cx, path, true), "quiet"));
-        else if (!branch.nodes.length) tree.child(meta("Empty branch").pl(28 + depth * 14));
+        if (branch.cursor) outline.child(button("more-" + space + path, "Load more in " + path,
+          cx => this.fetchBranch(cx, space, path, true), "quiet"));
+        else if (!branch.nodes.length) outline.child(meta("Empty branch").pl(28 + depth * 14));
       };
-      const open = this.expanded.has("/");
-      tree.child(h_flex().items_center().gap(6)
-        .child(button("workspace-tree", (open ? "▾  " : "▸  ") + "Workspace tree", cx => this.toggleBranch(cx, "/"), "quiet")
-          .accessibility_label((open ? "Collapse" : "Expand") + " workspace tree"))
-        .child(meta(this.space)));
+      const open = tree?.expanded.has("/");
+      outline.child(button("space-" + space, (open ? "▾  " : "▸  ") + space,
+        cx => this.toggleBranch(cx, space, "/"), "quiet").font_semibold());
       renderBranch("/", 1);
-      page.child(tree);
     }
+    if (this.cursor) outline.child(button("more-spaces", "More workspaces", cx => this.moreSpaces(cx)));
+    if (!this.available.length && !this.busy && !this.error) outline.child(meta("No accessible workspaces."));
+    home.child(outline);
+    const feed = v_flex().gap(8)
+      .child(div().font_semibold().child("Recent activity")).child(meta("On this device"));
+    const history = (shared(this.feedKey) ?? []).filter(item => this.available.some(space => space.id === item.space));
+    for (const [index, item] of history.entries()) {
+      feed.child(button("event-" + index, v_flex().gap(2)
+        .child(div().child(item.action + " · " + item.path.split("/").pop()))
+        .child(meta(item.space + "  ·  " + new Date(item.time).toISOString().slice(11, 16) + " UTC")),
+        cx => {
+          if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+          this.openDocument(cx, { id: item.id, path: item.path }, false, item.space);
+        }, "quiet"));
+    }
+    if (!history.length) feed.child(meta("Documents you open and comments you post appear here."));
+    const activity = feed;
     if (this.document) {
       const { record, node, content, truncated, next_line } = this.document;
       const revision = this.document.revision;
       const path = record?.path ?? node.path;
       const segments = path.split("/").filter(Boolean);
       const heading = record?.title || node.title || segments.at(-1) || path;
-      const location = [this.space, ...segments.slice(0, -1)].join("  /  ");
-      page.child(h_flex().gap(10).items_center().child(button("camp-back", "Back to tree", cx => {
+      const location = [this.document.space, ...segments.slice(0, -1)].join("  /  ");
+      reader.child(h_flex().flex_none().px(14).py(7).gap(6).items_center().border_b(1).border_color(t.border).child(meta(location).flex_1().min_w(0).text_ellipsis())
+        .when(!compact, row => row.child(button("expand-reader", this.fullscreen ? "Restore" : "Expand", cx => { this.fullscreen = !this.fullscreen; cx.notify(); }, "quiet")))
+        .child(button("camp-back", "Close", cx => {
         if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+        this.fullscreen = false;
         this.document = null;
         this.review = null;
         cx.notify();
-      }, "quiet")).child(meta(location).flex_1().min_w(0).text_ellipsis()))
-        .child(v_flex().gap(4).child(title(heading)).child(meta("Revision " + revision.slice(0, 8))));
+      }, "quiet")));
+      page.child(v_flex().gap(4).child(title(heading)).child(meta("Revision " + revision.slice(0, 8))));
 
       const grouped = new Map();
       for (const message of this.review?.items ?? []) {
@@ -330,7 +366,7 @@ export default class Workspace extends View {
       };
       const renderThread = ({ id, root, messages }, historical = false) => {
         const scope = root.start_line ? lineLabel(root.start_line, root.end_line) : "Whole document";
-        const card = v_flex().gap(8).p(12).rounded(8).bg(t.raised)
+        const card = v_flex().gap(8).p(12).rounded(8).border_1().border_color(t.border).bg(t.surface)
           .when(Boolean(root.start_line) || historical, el =>
             el.child(meta(historical ? scope + "  ·  " + root.revision.slice(0, 8) : scope)))
           .children(messages.map(message => v_flex().gap(3)
@@ -394,38 +430,37 @@ export default class Workspace extends View {
         .child(div().text_size(15).font_semibold().child("Earlier revisions"))
         .children(earlierThreads.map(thread => renderThread(thread, true))));
       if (this.review?.cursor) page.child(button("camp-more-review", "Load more comments", cx => this.run(cx, () => this.loadReview(true))));
-    } else if (this.space) {
+    }
+    if (this.space) {
       const serving = shared(this.bindingKey);
-      page.child(h_flex().flex_wrap().gap(8)
-        .child(button("camp-spaces", "Choose space", cx => this.discoverSpaces(cx)))
+      home.child(h_flex().flex_wrap().gap(8)
         .when(Boolean(this.context) && !this.context.includes("/"), row => row.child(button(
           "camp-set-agent-space",
           serving?.space === this.space && serving?.profile === config.profile && serving?.server === config.server
-            ? "Clear space for new agents" : "Use for new agents",
+            ? "Clear space for new agents" : "Use " + this.space + " for new agents",
           cx => {
             const same = serving?.space === this.space && serving?.profile === config.profile && serving?.server === config.server;
             setShared(this.bindingKey, same ? null : { profile: config.profile, server: config.server, space: this.space });
             cx.notify();
           },
         ))));
-    } else {
-      page.child(title("Choose a workspace"));
-      for (const space of this.available) {
-        page.child(listRow("space-" + space.id, space.id, "Workspace", cx => this.run(cx, () => this.openSpace(space.id))));
-      }
-      if (!this.available.length && !this.cursor && !this.busy && !this.error) page.child(div().child("No accessible spaces."));
-      if (this.cursor) page.child(button("camp-more-spaces", "Load more", cx => this.moreSpaces(cx)));
     }
-    return v_flex().size_full().bg(t.background).text_color(t.foreground)
+    if (!dashboard) home.child(activity.pt(12).border_t(1).border_color(t.border));
+    const layout = h_flex().flex_1().min_h(0).items_stretch()
+      .when(!showReader || (!this.fullscreen && !compact), el => el.child(home
+        .when(!compact, pane => pane.w(272).flex_none().border_r(1).border_color(t.border))
+        .when(compact, pane => pane.flex_1())))
+      .when(dashboard, el => el.child(v_flex().id("activity-scroll").flex_1().min_w(0)
+        .overflow_y_scrollbar().p(20).child(activity.max_w(580))))
+      .when(showReader, el => el.child(reader.child(body.items_center().child(page))));
+    return v_flex().size_full().on_size_change((size, cx) => {
+      if (this.width !== size.width) { this.width = size.width; cx.notify(); }
+    }).bg(t.background).text_color(t.foreground)
       .child(header)
       .when(Boolean(this.notice), el => el.child(meta(this.notice).role("status").px(18).py(4)))
       .when(this.busy, el => el.child(meta("Loading…").px(18).py(4)))
       .when(Boolean(this.error), el => el.child(div().role("alert").px(18).py(8).bg(t.raised).child(this.error)))
-      .child(body.items_center().child(page));
+      .child(layout);
   }
 
-  discoverSpaces(cx) {
-    setShared(this.key, null);
-    this.discover(cx);
-  }
 }
