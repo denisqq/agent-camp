@@ -23,6 +23,9 @@ func workspaceOutput(cmd *cobra.Command, v any, err error) error {
 	kind := "invalid"
 	msg := workspace.ErrInvalid.Error()
 	switch {
+	case errors.Is(err, workspace.ErrReviewRejected):
+		kind = "review_rejected"
+		msg = err.Error()
 	case errors.Is(err, workspace.ErrDenied):
 		code = 3
 		status = "denied"

@@ -20,6 +20,7 @@ import (
 	"github.com/denisqq/agent-camp/installer/setup"
 	"github.com/denisqq/agent-camp/internal/buildinfo"
 	"github.com/denisqq/agent-camp/internal/config"
+	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/spf13/cobra"
 )
 
@@ -300,10 +301,11 @@ func setupCmd() *cobra.Command {
 				return err
 			}
 			defer engine.Close()
-			if err := bootstrapAdmin(ctx, engine); err != nil {
+			ref := credstore.ServerAdminRef(cfg)
+			if err := bootstrapAdmin(ctx, engine, ref); err != nil {
 				return err
 			}
-			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref server-admin).\nRun: %s serve\n", cfg.Listen, cfg.DataRoot, cmd.Root().DisplayName())
+			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref %s).\nRun: %s serve\n", cfg.Listen, cfg.DataRoot, ref, cmd.Root().DisplayName())
 			return nil
 		},
 	}

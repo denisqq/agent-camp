@@ -168,6 +168,7 @@ func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []
 
 	installer := &cliClientInstaller{}
 	result, err := setup.Run(ctx, setup.Options{
+		ConfigPath:      config.DiscoverPath(),
 		Profile:         profileName,
 		Server:          serverAddr,
 		Local:           localMode,

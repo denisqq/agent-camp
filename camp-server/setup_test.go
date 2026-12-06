@@ -67,14 +67,33 @@ func TestSetupReusesAdminOnRetry(t *testing.T) {
 	}
 	run()
 	store := credstore.Store{Dir: credstore.DefaultDir()}
-	initial, err := store.Load("server-admin")
+	cfg, err := config.Load(os.Getenv("CAMP_CONFIG"), config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(credstore.ServerAdminRef(cfg))
 	if err != nil {
 		t.Fatal(err)
 	}
 	run()
-	current, err := store.Load("server-admin")
+	current, err := store.Load(credstore.ServerAdminRef(cfg))
 	if err != nil || current != initial {
 		t.Fatal("server setup replaced the admin credential")
+	}
+	// A legacy token from the first instance must not initialize a new one.
+	if err := store.Save("server-admin", initial); err != nil {
+		t.Fatal(err)
+	}
+	secondPath := filepath.Join(t.TempDir(), "camp.json")
+	t.Setenv("CAMP_CONFIG", secondPath)
+	run()
+	second, err := config.Load(secondPath, config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.Load(credstore.ServerAdminRef(second))
+	if err != nil || other == initial {
+		t.Fatal("separate server setup reused the first server's token")
 	}
 }
 

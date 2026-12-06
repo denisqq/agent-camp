@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 )
 
@@ -17,6 +18,7 @@ type reviewMessage struct {
 	Revision   string `json:"revision"`
 	StartLine  int    `json:"start_line,omitempty"`
 	EndLine    int    `json:"end_line,omitempty"`
+	CreatedAt  string `json:"created_at"`
 	Author     string `json:"author"`
 	Text       string `json:"text"`
 	Truncated  bool   `json:"truncated,omitempty"`
@@ -84,20 +86,68 @@ func (b *Broker) writeReview(ctx context.Context, e *Execution, rec Record, rev 
 }
 
 func (b *Broker) review(ctx context.Context, e *Execution, space string, doc Record, a map[string]any) (any, error) {
-	page, err := b.list(ctx, e, space, map[string]any{
-		"path": "/discussions", "kind": "message", "metadata": map[string]any{"about_record": doc.ID},
-		"cursor": str(a, "cursor"), "limit": 4,
-	})
+	snap, err := b.snapshot(ctx, e, space)
 	if err != nil {
 		return nil, err
 	}
-	result := page.(map[string]any)
+	state, err := cursor(e, str(a, "cursor"), true)
+	if err != nil {
+		return nil, err
+	}
+	const pageSize, scanSize = 4, 64
+	target := reviewPrefix + doc.ID
+	dir, after := target, ""
+	if state != "" {
+		scope, position, ok := strings.Cut(state, "\n")
+		if !ok || scope != space+"/"+doc.ID {
+			return nil, ErrInvalid
+		}
+		dir, after, ok = strings.Cut(position, "\n")
+		if !ok || (dir != target && dir != "/discussions") {
+			return nil, ErrInvalid
+		}
+	}
+
+	records, next, err := b.Store.List(ctx, snap, dir, after, scanSize)
+	if err != nil {
+		return nil, err
+	}
+	if space == e.Primary {
+		merged := make([]Record, 0, len(records))
+		for _, record := range records {
+			if _, changed := e.Staged[record.ID]; !changed {
+				merged = append(merged, record)
+			}
+		}
+		for _, staged := range e.Staged {
+			if !staged.Deleted && staged.Path > after && (next == "" || staged.Path <= next) && pathUnder(staged.Path, dir) &&
+				staged.Kind == "message" && str(staged.Metadata, "about_record") == doc.ID {
+				merged = append(merged, Record{ID: staged.RecordID, Path: staged.Path, Kind: staged.Kind, Metadata: staged.Metadata})
+			}
+		}
+		sort.Slice(merged, func(i, j int) bool { return merged[i].Path < merged[j].Path })
+		records = merged
+	}
 	messages := []reviewMessage{}
-	for _, record := range result["items"].([]Record) {
+	for _, record := range records {
+		if dir == "/discussions" && strings.HasPrefix(record.Path, reviewPrefix) {
+			continue
+		}
+		if record.Kind != "message" || str(record.Metadata, "about_record") != doc.ID {
+			continue
+		}
+		if len(messages) == pageSize {
+			next = after
+			break
+		}
 		_, rev, err := b.resolve(ctx, e, space, record.Path, "")
+		if errors.Is(err, ErrDenied) || errors.Is(err, ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
+		after = record.Path
 		root := str(rev.Metadata, "thread_root")
 		if root == "" {
 			root = record.ID
@@ -105,14 +155,29 @@ func (b *Broker) review(ctx context.Context, e *Execution, space string, doc Rec
 		text, trimmed := boundReviewText(rev.Content)
 		messages = append(messages, reviewMessage{ID: record.ID, ThreadRoot: root, Revision: str(rev.Metadata, "about_revision"),
 			StartLine: number(rev.Metadata, "start_line", 0), EndLine: number(rev.Metadata, "end_line", 0),
-			Author: rev.Actor, Text: text, Truncated: trimmed})
+			Author: rev.Actor, CreatedAt: rev.Time.UTC().Format("2006-01-02T15:04:05.000000000Z"), Text: text, Truncated: trimmed})
 	}
-	result["items"] = messages
-	result["coverage"] = "complete"
-	if result["cursor"] != "" {
-		result["coverage"] = "partial"
+	// Fill the first page with legacy comments too when the managed prefix
+	// is empty. Limit the fallback to one scan window on each call.
+	if next == "" && dir == target {
+		dir = "/discussions"
+		if len(messages) == 0 {
+			token, err := cursor(e, space+"/"+doc.ID+"\n"+dir+"\n", false)
+			if err != nil {
+				return nil, err
+			}
+			return b.review(ctx, e, space, doc, map[string]any{"cursor": token})
+		}
+	} else if next == "" {
+		return map[string]any{"items": messages, "cursor": "", "snapshot": snap.Commit, "truncated": false,
+			"index_state": "authoritative", "coverage": "complete"}, nil
 	}
-	return result, nil
+	token, err := cursor(e, space+"/"+doc.ID+"\n"+dir+"\n"+next, false)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"items": messages, "cursor": token, "snapshot": snap.Commit, "truncated": true,
+		"index_state": "authoritative", "coverage": "partial"}, nil
 }
 
 func reviewTextSize(text string) int {

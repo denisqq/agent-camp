@@ -23,6 +23,13 @@ func clientCmd() *cobra.Command {
 	setup.Flags().StringVar(&integrations, "integrations", "", "integration to install (herdr)")
 	connect := setup.RunE
 	setup.RunE = func(cmd *cobra.Command, args []string) error {
+		if interactive {
+			for _, name := range []string{"print", "project", "url", "agent-name", "reset-pending", "name"} {
+				if cmd.Flags().Changed(name) {
+					return fmt.Errorf("--interactive cannot be combined with --%s", name)
+				}
+			}
+		}
 		tty := setupTerminal(cmd.InOrStdin(), cmd.OutOrStdout())
 		if len(args) == 0 && (interactive || cmd.Flags().NFlag() == 0) && setupWantsWizard(cmd, tty) {
 			return interactiveSetup(cmd, true)

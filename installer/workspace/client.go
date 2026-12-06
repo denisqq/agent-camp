@@ -143,13 +143,21 @@ func (c *Client) start(ctx context.Context, space string) (string, error) {
 	return id, nil
 }
 func (c *Client) run(ctx context.Context, session, op, code string) (map[string]any, error) {
-	if len(code) > 65536 {
-		return nil, ErrInvalid
-	}
-	r, err := c.call(ctx, "run", map[string]any{"session_id": session, "operation_id": op, "code": code})
+	r, err := c.runReceipt(ctx, session, op, code)
 	if err != nil {
 		return nil, err
 	}
+	return runResult(r)
+}
+
+func (c *Client) runReceipt(ctx context.Context, session, op, code string) (map[string]any, error) {
+	if len(code) > 65536 {
+		return nil, ErrInvalid
+	}
+	return c.call(ctx, "run", map[string]any{"session_id": session, "operation_id": op, "code": code})
+}
+
+func runResult(r map[string]any) (map[string]any, error) {
 	status, _ := r["status"].(string)
 	if status != "completed" && status != "no_changes" {
 		if status == "conflict" {

@@ -48,8 +48,11 @@ func workspaceReviewCmd() *cobra.Command {
 					reader = f
 				}
 				data, err := io.ReadAll(io.LimitReader(reader, 4097))
-				if err != nil || len(data) > 4096 || !utf8.Valid(data) {
+				if err != nil {
 					return workspaceOutput(cmd, nil, workspace.ErrInvalid)
+				}
+				if len(data) > 4096 || !utf8.Valid(data) {
+					return workspaceOutput(cmd, nil, workspace.ErrReviewRejected)
 				}
 				r.Text = string(data)
 			}
@@ -58,12 +61,16 @@ func workspaceReviewCmd() *cobra.Command {
 				return workspaceOutput(cmd, nil, err)
 			}
 			defer client.Close()
+			var result map[string]any
 			if action == "start" {
-				result, err := client.StartReview(cmd.Context(), r)
-				return workspaceOutput(cmd, result, err)
+				result, err = client.StartReview(cmd.Context(), r)
+			} else {
+				result, err = client.Review(cmd.Context(), action, r)
 			}
-			result, err := client.Review(cmd.Context(), action, r)
-			return workspaceOutput(cmd, result, err)
+			if err != nil {
+				return workspaceOutput(cmd, nil, err)
+			}
+			return workspaceOutput(cmd, result, nil)
 		}}
 		c.Flags().StringVar(&r.Space, "space", "", "space identifier")
 		c.Flags().StringVar(&r.Document, "document", "", "document identifier")

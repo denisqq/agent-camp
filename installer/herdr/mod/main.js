@@ -27,6 +27,8 @@ function actorLabel(actor) {
   return actor.replace(/^agent-([a-f0-9]{8})-[a-f0-9-]{27}$/, "Agent $1");
 }
 
+class ReviewRejected extends Error {}
+
 export default class Workspace extends View {
   init(_props, cx) {
     this.context = props()?.space ?? spaces().find(space => space.active)?.id ?? "";
@@ -60,6 +62,7 @@ export default class Workspace extends View {
     }
     if (result.code !== 0) {
       switch (outcome.error_code) {
+        case "review_rejected": throw new ReviewRejected("Comment was not posted. Check the text and try again.");
         case "denied": throw new Error("Access denied.");
         case "unavailable": throw new Error("Camp is unavailable.");
         case "conflict": throw new Error("The connection or workspace changed. Refresh and retry.");
@@ -209,11 +212,8 @@ export default class Workspace extends View {
       if (draft.pending && text !== draft.pending.text) {
         throw new Error("The first send is unconfirmed. Restore the original text to retry.");
       }
-      if (!draft.pending) {
-        const session = await this.camp("review start", this.reviewArgs());
-        draft.pending = { text, session: session.session_id };
-      }
-      const { session } = draft.pending;
+      const session = draft.pending?.session ??
+        (await this.camp("review start", this.reviewArgs())).session_id;
       if (!/^[a-f0-9-]{36}$/.test(session)) throw new Error("Camp returned an invalid review session.");
       const path = appHome() + "/data/camp-review-drafts/" + session + ".txt";
       const stored = await readTextFile(path);
@@ -223,7 +223,16 @@ export default class Workspace extends View {
       const { thread, revision, start, end } = draft.anchor;
       if (thread) args.push("--thread-root", thread);
       else args.push("--revision", revision, "--start-line", String(start), "--end-line", String(end));
-      await this.camp(thread ? "review reply" : "review comment", args);
+      draft.pending = { text, session };
+      try {
+        await this.camp(thread ? "review reply" : "review comment", args);
+      } catch (error) {
+        if (error instanceof ReviewRejected) {
+          draft.pending = null;
+          await writeTextFile(path, "", text);
+        }
+        throw error;
+      }
       this.closeDraft();
       this.notice = thread ? "Reply posted." : "Comment posted.";
       await writeTextFile(path, "", text);
@@ -411,9 +420,11 @@ export default class Workspace extends View {
       const currentThreads = [];
       const earlierThreads = [];
       for (const [id, messages] of grouped) {
-        const root = messages.find(message => message.id === id) ?? messages[0];
-        const thread = { id, root, messages: [root, ...messages.filter(message => message !== root)] };
-        if (root.revision !== revision) earlierThreads.push(thread);
+        const root = messages.find(message => message.id === id);
+        const replies = messages.filter(message => message.id !== id).sort((a, b) =>
+          (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id));
+        const thread = { id, anchor: root ?? replies[0], missingRoot: !root, messages: root ? [root, ...replies] : replies };
+        if (thread.anchor.revision !== revision) earlierThreads.push(thread);
         else currentThreads.push(thread);
       }
 
@@ -429,12 +440,13 @@ export default class Workspace extends View {
               cx => this.sendDraft(cx), "primary"))
             .child(button("comment-cancel", "Cancel", cx => { this.closeDraft(); cx.notify(); }, "quiet")));
       };
-      const renderThread = ({ id, root, messages }, historical = false) => {
+      const renderThread = ({ id, anchor: root, messages, missingRoot }, historical = false) => {
         const scope = root.start_line ? lineLabel(root.start_line, root.end_line) : "Whole document";
         const excerpt = !historical && root.start_line ? lines[root.start_line - 1]?.trim() : "";
         const card = v_flex().gap(8).px(14).py(12).border_t(1).border_color(t.border)
           .child(meta(historical ? scope + "  ·  " + root.revision.slice(0, 8) : scope))
           .when(Boolean(excerpt), el => el.child(meta(excerpt).pl(8).border_l(2).border_color(t.border).text_ellipsis()))
+          .when(missingRoot, el => el.child(meta("Original comment is outside this page.")))
           .children(messages.map(message => v_flex().gap(3)
             .when(message.id !== id, el => el.ml(12).pl(10).border_l(1).border_color(t.border))
             .child(h_flex().id("author-" + message.id).tooltip(message.author).gap(7).items_center()

@@ -44,7 +44,7 @@ func (c *Client) Review(ctx context.Context, action string, r ReviewRequest) (ma
 		call = `result = camp.review(path, cursor=d["cursor"])`
 	case "comment", "reply":
 		if r.Operation == "" || strings.TrimSpace(r.Text) == "" || len(r.Text) > 4096 {
-			return nil, ErrInvalid
+			return nil, ErrReviewRejected
 		}
 		input["text"] = r.Text
 		if action == "comment" {
@@ -72,11 +72,21 @@ if path:
 	if action == "list" {
 		op = "review-list-" + rand.Text()
 	}
-	out, err := c.run(ctx, r.Session, op, code)
+	receipt, err := c.runReceipt(ctx, r.Session, op, code)
+	if err != nil {
+		return nil, err
+	}
+	if action != "list" && reviewRefused(receipt) {
+		return nil, ErrReviewRejected
+	}
+	out, err := runResult(receipt)
 	if err != nil {
 		return nil, err
 	}
 	if out["error"] != nil {
+		if action != "list" {
+			return nil, ErrReviewRejected
+		}
 		return nil, ErrDenied
 	}
 	if action != "list" {
@@ -84,4 +94,17 @@ if path:
 		out["status"] = "committed"
 	}
 	return out, nil
+}
+
+// Only terminal receipts that confirm a refusal permit editing a pending post.
+// A pending or interrupted operation must be retried with the identical text.
+func reviewRefused(receipt map[string]any) bool {
+	switch receipt["status"] {
+	case "timeout", "conflict":
+		return true
+	case "failed":
+		return receipt["error"] == "execution failed"
+	default:
+		return false
+	}
 }

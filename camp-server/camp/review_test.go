@@ -2,6 +2,7 @@ package camp
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -91,5 +92,62 @@ func TestReviewRespectsTargetACLOnReadAndReceipt(t *testing.T) {
 	}
 	if err := b.CheckDependencies(ctx, bob, reading.Dependencies); !errors.Is(err, ErrDenied) {
 		t.Fatalf("cached receipt exposed revoked data: %v", err)
+	}
+}
+
+func TestReviewContinuesBoundedLegacyScan(t *testing.T) {
+	ctx, b, alice, _ := setupBroker(t)
+	e, _ := b.Begin(ctx, alice, "alice")
+	for _, path := range []string{"/doc", "/other"} {
+		if _, err := b.Call(ctx, e, "write", map[string]any{"path": path, "content": path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := b.Finish(ctx, e, "seed-docs", Receipt{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := b.Store.RecordByPath(ctx, snap, "/doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ = b.Begin(ctx, alice, "alice")
+	for i := range 70 {
+		if _, err := b.Call(ctx, e, "write", map[string]any{
+			"path": fmt.Sprintf("/discussions/a/%03d", i), "kind": "message",
+			"content": "unrelated", "metadata": map[string]any{"about_record": "other"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = b.Call(ctx, e, "write", map[string]any{
+		"path": "/discussions/z/legacy", "kind": "message",
+		"content": "older comment", "metadata": map[string]any{"about_record": doc.ID, "about_revision": doc.Revision},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.Finish(ctx, e, "seed-legacy", Receipt{}); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = b.Begin(ctx, alice, "alice")
+	got, err := b.Call(ctx, e, "review", map[string]any{"path": doc.Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := got.(map[string]any)
+	if len(page["items"].([]reviewMessage)) != 0 || page["cursor"] == "" || page["coverage"] != "partial" {
+		t.Fatalf("legacy scan was not bounded: %+v", page)
+	}
+	if _, err = b.Call(ctx, e, "review", map[string]any{"path": "/other", "cursor": page["cursor"]}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("cursor accepted for a different document: %v", err)
+	}
+	got, err = b.Call(ctx, e, "review", map[string]any{"path": doc.Path, "cursor": page["cursor"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = got.(map[string]any)
+	items := page["items"].([]reviewMessage)
+	if len(items) != 1 || items[0].Text != "older comment" || items[0].CreatedAt == "" || page["coverage"] != "complete" {
+		t.Fatalf("missing legacy comment: %+v", page)
 	}
 }

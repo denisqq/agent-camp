@@ -50,10 +50,11 @@ coverage.
 
 ## Review a document
 
-`camp.review(path, cursor=...)` lists review messages for a document. Read the
-next page in the same workspace session using the returned cursor. Include the
-document's revision when posting a comment. Add both line bounds to select a
-fragment. Use the root message ID to reply.
+`camp.review(path, cursor=...)` lists review messages for a document. Messages
+include a UTC `created_at` timestamp. Follow the returned cursor in the same
+workspace session, including after an empty page with partial coverage.
+Include the document's revision when posting a comment. Add both line bounds
+to select a fragment. Use the root message ID to reply.
 
 ```python
 page = camp.read("/plans/trial")

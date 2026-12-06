@@ -45,6 +45,10 @@ review flow has been tested on Linux with Codex. The repository records the
 
 ## Update or remove the mod
 
+Update the Camp server before updating the mod. For a managed local server, run
+`camp server setup` with the upgraded CLI, then restart the running service
+with `camp server down` followed by `camp server up`.
+
 Run `camp client herdr install --profile PROFILE` again after updating Camp to
 refresh the mod. Run `camp client herdr uninstall` to remove it. If you have
 edited a managed mod file, Camp reports a conflict and leaves that file in place.

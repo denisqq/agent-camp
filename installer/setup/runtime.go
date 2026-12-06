@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/denisqq/agent-camp/installer/runtimepack"
 	"github.com/denisqq/agent-camp/internal/buildinfo"
@@ -21,7 +22,7 @@ func PrepareLocalRuntime(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if os.Getenv("CAMP_RUNTIME_VERSION") == "" &&
+	if os.Getenv("CAMP_RUNTIME_VERSION") == "" && !managedRuntime(cfg.RunnerScript) &&
 		executableFile(cfg.RunnerPython) && executableFile(cfg.RunnerMonty) && regularFile(cfg.RunnerScript) {
 		return config.Save(path, cfg)
 	}
@@ -36,6 +37,16 @@ func PrepareLocalRuntime(ctx context.Context, path string) error {
 	}
 	return AcquireRuntime(ctx, acquirer, version, path)
 }
+
+// A managed adapter is stored in the versioned runtime cache. Custom
+// adapters outside this layout remain under the operator's control.
+func managedRuntime(script string) bool {
+	root := filepath.Dir(filepath.Dir(filepath.Dir(script)))
+	return strings.HasPrefix(filepath.Base(root), "runtime-") &&
+		filepath.Base(filepath.Dir(root)) == "runtimes" &&
+		script == filepath.Join(root, "runtime", "adapter", "camp_runner.py")
+}
+
 func regularFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()

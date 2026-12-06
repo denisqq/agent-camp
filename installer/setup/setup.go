@@ -113,20 +113,22 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		o.ConfigPath = config.UserPath()
 	}
 	server := o.Server
-	if server == "" {
+	admin := ""
+	if server == "" || o.Local {
 		cfg, err := config.Load(o.ConfigPath, config.Overrides{})
 		if err != nil {
 			return Result{}, err
 		}
-		server = "http://" + cfg.Listen
+		if server == "" {
+			server = "http://" + cfg.Listen
+		}
+		if o.Local {
+			admin, _ = (credstore.Store{Dir: credstore.DefaultDir()}).Load(credstore.ServerAdminRef(cfg))
+		}
 	}
 	transport, ok := o.Registerer.(connection.Transport)
 	if !ok {
 		return Result{}, fmt.Errorf("registration adapter does not support retry-safe connections")
-	}
-	admin := ""
-	if o.Local {
-		admin, _ = (credstore.Store{Dir: credstore.DefaultDir()}).Load("server-admin")
 	}
 	profile, err := connection.Connect(ctx, connection.Options{Server: server, Profile: o.Profile, Local: o.Local, Launcher: o.Launcher, AgentName: o.AgentName, AdmissionToken: admin, Transport: transport})
 	if err != nil {
