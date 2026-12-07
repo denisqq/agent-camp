@@ -2,7 +2,7 @@
 slug: /clients
 ---
 
-# Agent clients and integrations
+# Agent clients
 
 Use the [setup wizard](GETTING-STARTED.md) for a new installation. To add
 clients to a saved connection, use the profile name printed during setup:
@@ -42,12 +42,11 @@ configuration. Add it using your client's configuration interface. The generated
 launcher uses a locally saved profile. See [MCP and HTTP](API.md) to connect a
 client directly to a server.
 
-## Superpowers
+## Integrations
 
-Choose Superpowers during setup for Codex or Claude Code. Camp installs a pinned
-Superpowers source with workspace-aware instructions. Brainstorming can use Camp
-to read decisions, and the workflow can save designs, implementation plans, and
-checkpoints to the chosen destination. Folder binding is optional.
+<a id="superpowers"></a>
 
-See the [integration guide](https://github.com/denisqq/agent-camp/tree/main/integrations/superpowers)
-for install details, technical limits, and the state of live harness verification.
+- [Superpowers](integrations/SUPERPOWERS.md) connects brainstorming and
+  implementation workflows to Camp decisions, plans, and checkpoints.
+- [Herdr](integrations/HERDR.md) opens Camp workspaces and document review
+  in Herdr Desktop.

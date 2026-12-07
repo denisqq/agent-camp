@@ -111,7 +111,7 @@ hypothesis requiring evaluation, not a demonstrated equivalence.
 The pinned version in this repository was inspected in its installed package,
 including `dist/graph/map.js`, `dist/graph/relations.js`, `dist/ask/ask.js`, and
 `dist/ask/graphrank.js`. See [the project](https://github.com/trailhq/Trail-Code)
-and [Camp's indexing guide](../../INDEXING.md).
+and [Camp's indexing guide](../../internal/INDEXING.md).
 
 ### Index
 

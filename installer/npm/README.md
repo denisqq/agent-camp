@@ -13,4 +13,4 @@ npx agent-camp setup
 The wizard can start Camp locally or connect your agents to an existing server.
 Requires Node.js 18+ on macOS or Linux (x64 or ARM64).
 
-[Documentation](https://github.com/denisqq/agent-camp/blob/main/docs/GETTING-STARTED.md) · [GitHub](https://github.com/denisqq/agent-camp)
+[Documentation](https://agent-camp.readthedocs.io/en/latest/) · [Share context between Claude Code and Codex](https://agent-camp.readthedocs.io/en/latest/share-context-claude-code-codex/) · [GitHub](https://github.com/denisqq/agent-camp)

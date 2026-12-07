@@ -5,14 +5,22 @@ export default {
       type: 'category',
       collapsed: false,
       label: 'Client guide',
-      items: ['CONNECT', 'CLIENTS', 'AGENT-WORKFLOW', 'MODEL'],
+      items: [
+        'CONNECT', 'CLIENTS', 'SHARE-CONTEXT', 'AGENT-WORKFLOW',
+        {
+          type: 'category',
+          label: 'Integrations',
+          collapsed: false,
+          items: ['integrations/SUPERPOWERS', 'integrations/HERDR'],
+        },
+      ],
     },
     {
       type: 'category',
       collapsed: false,
       label: 'Server guide',
       items: [
-        'OPERATIONS',
+        'OPERATIONS', 'SERVER-ACCESS',
         {
           type: 'category',
           label: 'Control database',
@@ -25,14 +33,14 @@ export default {
           link: { type: 'generated-index', slug: '/file-storage', description: 'Store workspace documents and revisions on local disk or in an S3 bucket.' },
           items: ['LOCAL-STORAGE', 'S3'],
         },
-        'SERVER-ACCESS',
+        'DEVELOPMENT',
       ],
     },
     {
       type: 'category',
       collapsed: false,
       label: 'Reference',
-      items: ['CLI', 'API', 'ARCHITECTURE', 'DEVELOPMENT', 'RELEASING'],
+      items: ['CLI', 'API', 'MODEL', 'ARCHITECTURE', 'RELEASING'],
     },
   ],
 };

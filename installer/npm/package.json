@@ -3,6 +3,13 @@
   "version": "0.4.2",
   "description": "A shared workspace for coding agents to find decisions, share plans, and hand off work.",
   "license": "Apache-2.0",
+  "homepage": "https://agent-camp.readthedocs.io/en/latest/",
+  "bugs": { "url": "https://github.com/denisqq/agent-camp/issues" },
+  "keywords": [
+    "mcp", "model-context-protocol", "mcp-server", "coding-agents",
+    "shared-context", "agent-workspace", "agent-memory", "multi-agent",
+    "claude-code", "codex", "cursor", "self-hosted", "handoff"
+  ],
   "repository": "https://github.com/denisqq/agent-camp",
   "bin": {
     "camp": "bin/camp.js"

@@ -4,6 +4,7 @@
   "scripts": {
     "start": "docusaurus start",
     "build": "docusaurus build",
+    "check": "node scripts/check-build.mjs",
     "serve": "docusaurus serve"
   },
   "engines": {

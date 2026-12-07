@@ -25,6 +25,12 @@ jobs:
         working-directory: website
       - run: npm run build
         working-directory: website
+        env:
+          DOCS_DEPLOYMENT_URL: https://denisqq.github.io/agent-camp/
+      - run: npm run check
+        working-directory: website
+        env:
+          DOCS_DEPLOYMENT_URL: https://denisqq.github.io/agent-camp/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: website/build

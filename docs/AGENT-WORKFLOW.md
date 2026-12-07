@@ -33,5 +33,5 @@ for access, links, discussions, templates, and revision history.
 
 With the optional integration enabled, Superpowers uses Camp to discover prior
 decisions and save designs and plans as the workflow progresses. The agent
-proposes where to save the first artifact. See the [integration guide](https://github.com/denisqq/agent-camp/tree/main/integrations/superpowers)
-for setup, supported clients, and verification.
+proposes where to save the first artifact. See [Superpowers integration](integrations/SUPERPOWERS.md)
+for setup and destination selection.

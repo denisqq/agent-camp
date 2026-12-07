@@ -7,9 +7,12 @@ These guides build the [Read the Docs site](https://agent-camp.readthedocs.io/en
 | Document | Read it for |
 |---|---|
 | [Get started](GETTING-STARTED.md) | Install Camp and open a workspace in your agent. |
+| [Share context between Claude Code and Codex](SHARE-CONTEXT.md) | Connect tools to one MCP workspace and continue from a verified handoff. |
 | [Connect another device](CONNECT.md) | Open registration, invitations, and saved connections. |
-| [Agent clients and integrations](CLIENTS.md) | Supported clients, generic MCP, and Superpowers. |
+| [Agent clients](CLIENTS.md) | Supported clients, generic MCP, and integration links. |
 | [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
+| [Superpowers integration](integrations/SUPERPOWERS.md) | Read decisions and save designs, plans, and checkpoints from Superpowers. |
+| [Herdr integration](integrations/HERDR.md) | Install the Herdr mod, review documents, and choose a workspace for new agents. |
 | [Operate a Camp server](OPERATIONS.md) | Deployment, storage, health, backup, and recovery. |
 | [Local document storage](LOCAL-STORAGE.md) | Local data paths and persistent Docker volumes. |
 | [S3 document storage](S3.md) | Bucket, API endpoint, credentials, and Compose setup. |

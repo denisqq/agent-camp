@@ -25,6 +25,14 @@ There is no fixed schema of top-level folders: agents invent the layout, and
 `map()` is how anyone else orients in it. The record **id is stable across
 moves and renames** — links never break.
 
+## Document reviews
+
+A review comment targets a stable document ID and a revision. It can cover the
+entire revision or an inclusive range of lines. Replies inherit the root
+comment's revision and line range. Authors can follow the same thread after a
+move. Access to review messages follows the current target document. Older
+discussion messages remain visible to callers with access to them.
+
 ## Kinds and conventions (borrowed: page types / databases)
 
 `kind` + `metadata` play the role of Notion databases: free-form, but with
@@ -82,6 +90,10 @@ and metadata shape; agents copy it as the first write of a new page. No magic:
 conventions over features.
 
 ## History, trash, restore (borrowed: version history)
+
+The workspace activity feed follows accepted commits from the session snapshot.
+It lists recent changes and review messages with their authors and timestamps
+and rechecks current read access to each record and its review target.
 
 Every document has an immutable revision chain (`history`, `diff`). Delete is
 a tombstone, not erasure; `revert(path, revision)` restores any old content —
