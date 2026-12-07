@@ -150,6 +150,12 @@ func TestCodexReinstallPreservesNestedTables(t *testing.T) {
 	if !strings.HasPrefix(string(body), original) || strings.Count(string(body), "[mcp_servers.agent-camp]") != 1 {
 		t.Fatalf("TOML damaged: %s", body)
 	}
+	for _, key := range []string{"HC_TERMINAL_ID", "HC_SOCKET", "HERDR_APP_HOME", "CAMP_CLIENT_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+		if !strings.Contains(string(body), `"`+key+`"`) {
+			t.Errorf("Camp MCP entry does not forward %s", key)
+		}
+	}
+
 }
 
 func TestClaudeHookLauncherArguments(t *testing.T) {

@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	ErrInvalid     = errors.New("invalid workspace request")
-	ErrDenied      = errors.New("workspace access denied")
-	ErrConflict    = errors.New("workspace conflict")
-	ErrUnavailable = errors.New("workspace unavailable; save not confirmed")
+	ErrInvalid        = errors.New("invalid workspace request")
+	ErrReviewRejected = errors.New("comment was not posted")
+	ErrDenied         = errors.New("workspace access denied")
+	ErrConflict       = errors.New("workspace conflict")
+	ErrUnavailable    = errors.New("workspace unavailable; save not confirmed")
 )
 
 const MaxCheckpointBytes = 256 << 10

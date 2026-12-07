@@ -35,6 +35,7 @@ func connectCmd() *cobra.Command {
 	cmd.Flags().StringVar(&options.Profile, "profile", "", "saved profile (default: local, or derived from server)")
 	cmd.Flags().StringVar(&options.Name, "name", "agent-camp", "server name in client configs")
 	cmd.Flags().StringVar(&options.AgentName, "agent-name", "", "device agent display name (default: hostname)")
+	cmd.Flags().BoolVar(&options.JSON, "json", false, "emit a structured connection result")
 	cmd.Flags().BoolVar(&options.PrintOnly, "print", false, "preview without network, credentials, or writes")
 	cmd.Flags().BoolVar(&options.Project, "project", false, "limit harness integration to the current directory")
 	cmd.Flags().BoolVar(&options.InviteStdin, "invite-stdin", false, "read a private invitation code from stdin")

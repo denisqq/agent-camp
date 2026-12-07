@@ -23,6 +23,9 @@ func workspaceOutput(cmd *cobra.Command, v any, err error) error {
 	kind := "invalid"
 	msg := workspace.ErrInvalid.Error()
 	switch {
+	case errors.Is(err, workspace.ErrReviewRejected):
+		kind = "review_rejected"
+		msg = err.Error()
 	case errors.Is(err, workspace.ErrDenied):
 		code = 3
 		status = "denied"
@@ -47,11 +50,11 @@ func workspaceOutput(cmd *cobra.Command, v any, err error) error {
 	return workspaceExit{code}
 }
 func workspaceCmd() *cobra.Command {
-	var repo, profile, space, p, document, revision, cursor, file, rootID, rootPath, serverID, repoID string
+	var repo, profile, space, p, document, revision, cursor, file, rootID, rootPath, serverID, repoID, expectedServer string
 	var line, offset, limit int
 	var asJSON, apply bool
 	root := &cobra.Command{Use: "workspace", Short: "Opt-in workspace access for native integrations"}
-	for _, name := range []string{"bootstrap", "check", "configure", "map", "read", "checkpoint"} {
+	for _, name := range []string{"bootstrap", "check", "configure", "map", "read", "activity", "checkpoint"} {
 		c := &cobra.Command{Use: name, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 			if !asJSON {
 				return workspaceOutput(cmd, nil, workspace.ErrInvalid)
@@ -116,7 +119,7 @@ func workspaceCmd() *cobra.Command {
 				}
 				profile = l.Profile
 			}
-			client, err := workspace.Open(cmd.Context(), profile)
+			client, err := workspace.OpenForServer(cmd.Context(), profile, expectedServer)
 			if err != nil {
 				return workspaceOutput(cmd, nil, err)
 			}
@@ -124,6 +127,9 @@ func workspaceCmd() *cobra.Command {
 			switch cmd.Name() {
 			case "map":
 				v, err := client.Map(cmd.Context(), workspace.MapRequest{Space: space, Path: p, Cursor: cursor})
+				return workspaceOutput(cmd, v, err)
+			case "activity":
+				v, err := client.Activity(cmd.Context(), space)
 				return workspaceOutput(cmd, v, err)
 			case "read":
 				v, err := client.Read(cmd.Context(), workspace.ReadRequest{Space: space, DocumentID: document, Path: p, Revision: revision, Line: line, Offset: offset, Limit: limit})
@@ -160,6 +166,7 @@ func workspaceCmd() *cobra.Command {
 		c.Flags().BoolVar(&asJSON, "json", false, "emit structured JSON")
 		c.Flags().StringVar(&repo, "repo", ".", "repository/worktree directory")
 		c.Flags().StringVar(&profile, "profile", "", "explicit private profile")
+		c.Flags().StringVar(&expectedServer, "expect-server", "", "reject a profile bound to a different server URL")
 		c.Flags().StringVar(&space, "space", "", "space from discovery")
 		c.Flags().StringVar(&p, "path", "", "current path hint")
 		c.Flags().StringVar(&document, "document", "", "stable document ID")
@@ -177,5 +184,6 @@ func workspaceCmd() *cobra.Command {
 		root.AddCommand(c)
 	}
 	workspaceRecordCommands(root)
+	root.AddCommand(workspaceReviewCmd())
 	return root
 }

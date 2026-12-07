@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -19,9 +17,7 @@ import (
 	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/localservice"
 	"github.com/denisqq/agent-camp/installer/profiles"
-	"github.com/denisqq/agent-camp/installer/runtimepack"
 	"github.com/denisqq/agent-camp/installer/setup"
-	"github.com/denisqq/agent-camp/internal/buildinfo"
 	"github.com/denisqq/agent-camp/internal/config"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/spf13/cobra"
@@ -44,7 +40,7 @@ func setupCmd() *cobra.Command {
 			"Rerunning reuses identities and choices; a failure resumes safely.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if setupWantsWizard(cmd, setupTerminal(cmd.InOrStdin(), cmd.OutOrStdout())) {
-				return interactiveSetup(cmd)
+				return interactiveSetup(cmd, false)
 			}
 			explicitInteractive, _ := cmd.Flags().GetBool("interactive")
 			if explicitInteractive {
@@ -84,7 +80,7 @@ func setupCmd() *cobra.Command {
 				return err
 			}
 			bind, _ := cmd.Flags().GetString("bind")
-			if bind == "" {
+			if bind == "" && !hasIntegration(integrations, "herdr") {
 				return nil
 			}
 			if serverAddr != "" {
@@ -93,6 +89,14 @@ func setupCmd() *cobra.Command {
 					return err
 				}
 				bindProfile = profile.Name
+			}
+			if hasIntegration(integrations, "herdr") {
+				if err := configureHerdr(cmd, bindProfile); err != nil {
+					return err
+				}
+			}
+			if bind == "" {
+				return nil
 			}
 			cwd, err := os.Getwd()
 			if err != nil {
@@ -109,7 +113,7 @@ func setupCmd() *cobra.Command {
 	c.Flags().Bool("json", false, "machine-readable result")
 	c.Flags().Bool("interactive", false, "open the interactive setup wizard")
 	c.Flags().Bool("non-interactive", false, "never prompt (for agents, scripts and CI)")
-	c.Flags().String("integrations", "", "comma-separated integrations (superpowers)")
+	c.Flags().String("integrations", "", "comma-separated integrations (superpowers, herdr)")
 	c.Flags().String("bind", "", "bind current folder to an explicitly chosen Camp space")
 	c.Flags().Bool("service", true, "start the local camp-server after setup")
 	c.Flags().StringVar(&database, "database", "", "control/search database: sqlite or postgres")
@@ -143,30 +147,8 @@ func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []
 		return err
 	}
 	localMode := serverAddr == ""
-	var runtimeAcquirer setup.RuntimeAcquirer
-	runtimeVersion := os.Getenv("CAMP_RUNTIME_VERSION")
 	if localMode {
-		if runtimeVersion == "" {
-			runtimeVersion = buildinfo.Version
-		}
-		if runtimeVersion == "dev" {
-			if _, err := os.Stat("./runner/camp_runner.py"); err == nil {
-				fmt.Fprintln(os.Stderr, "camp: development build — using the repository runner, no runtime pack download")
-				cwd, err := os.Getwd()
-				if err != nil {
-					return err
-				}
-				runtimeAcquirer = developmentRuntime{root: cwd}
-			} else {
-				return fmt.Errorf("this is a development build without a pinned runtime: set CAMP_RUNTIME_VERSION or install a release")
-			}
-		} else {
-			runtimeAcquirer = packRuntime{base: env("CAMP_RUNTIME_BASE", runtimepack.DefaultBaseURL)}
-		}
-		if err := ensureLocalConfig(); err != nil {
-			return err
-		}
-		if err := setup.AcquireRuntime(ctx, runtimeAcquirer, runtimeVersion, config.DiscoverPath()); err != nil {
+		if err := setup.PrepareLocalRuntime(ctx, config.DiscoverPath()); err != nil {
 			return err
 		}
 		if err := bootstrapLocalInstance(); err != nil {
@@ -217,48 +199,6 @@ func setupRunProfile(ctx context.Context, serverAddr, name string, clientList []
 	}
 	fmt.Println("Check this installation later: camp doctor")
 	return err
-}
-
-type developmentRuntime struct{ root string }
-
-func (p developmentRuntime) Acquire(context.Context, string) (setup.RuntimePaths, error) {
-	paths := setup.RuntimePaths{Python: env("CAMP_RUNNER_PYTHON", filepath.Join(p.root, "runner/.venv/bin/python")), Script: env("CAMP_RUNNER_SCRIPT", filepath.Join(p.root, "runner/camp_runner.py")), Monty: env("CAMP_MONTY_BINARY", filepath.Join(p.root, "runner/.venv/bin/monty"))}
-	for _, path := range []string{paths.Python, paths.Script, paths.Monty} {
-		if !filepath.IsAbs(path) {
-			return setup.RuntimePaths{}, fmt.Errorf("runner path must be absolute: %s", path)
-		}
-		if _, err := os.Stat(path); err != nil {
-			return setup.RuntimePaths{}, err
-		}
-	}
-	return paths, nil
-}
-
-// packRuntime downloads verified runtime packs from the release base.
-type packRuntime struct{ base string }
-
-func (p packRuntime) Acquire(ctx context.Context, version string) (setup.RuntimePaths, error) {
-	m := runtimepack.Manager{BaseURL: p.base, CacheDir: runtimepack.DefaultCacheDir()}
-	paths, err := m.Ensure(ctx, version, runtimepack.Platform(runtime.GOOS, runtime.GOARCH))
-	if err != nil {
-		return setup.RuntimePaths{}, err
-	}
-	return setup.RuntimePaths{Python: paths.Python, Script: paths.Script, Monty: paths.Monty}, nil
-}
-
-// ensureLocalConfig writes the default configuration when none exists,
-// mirroring setup.Run's first stage so bootstrap and serve see the same
-// file.
-func ensureLocalConfig() error {
-	path := config.DiscoverPath()
-	if _, err := os.Stat(path); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	cfg := config.Defaults(filepath.Join(filepath.Dir(path), "camp-data"))
-	cfg.Registration.StarterWorkspace = "workspace"
-	return config.Save(path, cfg)
 }
 
 // startLocalService launches camp-server under the instance lock.

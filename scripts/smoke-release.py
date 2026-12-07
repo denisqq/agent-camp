@@ -79,6 +79,79 @@ def mcp_check(command, args, cwd, env):
             proc.wait()
 
 
+def check_managed_runtime_upgrade(command, client, env):
+    config_path = Path(env["CAMP_CONFIG"])
+    config = json.loads(config_path.read_text())
+    original = config["runner"].copy()
+    old_runtime = Path(env["CAMP_CLIENT_CONFIG_DIR"]) / "runtimes/runtime-v0.0.0-smoke/runtime"
+    (old_runtime / "adapter").mkdir(parents=True)
+    (old_runtime / "bin").mkdir()
+    (old_runtime / "manifest.json").write_text(json.dumps({"version": "v0.0.0"}))
+    old_script = old_runtime / "adapter/camp_runner.py"
+    old_script.write_text("raise RuntimeError('obsolete Camp adapter')\n")
+    for field in ("python", "monty"):
+        executable = old_runtime / "bin" / field
+        executable.symlink_to(config_path.parent / original[field])
+        config["runner"][field] = str(executable)
+    config["runner"]["script"] = str(old_script)
+    config_path.write_text(json.dumps(config))
+    run([command, "down"], client, env)
+    run([command, "setup", "--clients", "cursor"], client, env)
+    assert json.loads(config_path.read_text())["runner"] == original
+    common = ["--profile", "local", "--space", "workspace", "--json"]
+    activity = json.loads(run([command, "workspace", "activity", *common], client, env))
+    assert any(event["path"] == "/smoke/release" for event in activity["items"]), activity
+    event = next(event for event in activity["items"] if event["path"] == "/smoke/release")
+    review_args = [*common, "--document", event["document_id"]]
+    session = json.loads(run([command, "workspace", "review", "start", *review_args], client, env))
+    review = json.loads(run([command, "workspace", "review", "list", *review_args,
+                             "--session", session["session_id"]], client, env))
+    assert review["items"] == [], review
+    mod_env = dict(env, HERDR_APP_HOME=str(client.parent / "herdr"))
+    run([command, "client", "herdr", "install", "--profile", "local"], client, mod_env)
+    draft_dir = Path(mod_env["HERDR_APP_HOME"]) / "data/camp-review-drafts"
+    draft = draft_dir / (session["session_id"] + ".txt")
+    draft.write_text("x" * 2800)
+    post = [command, "workspace", "review", "comment", *review_args,
+            "--session", session["session_id"], "--revision", event["revision"],
+            "--operation-id", "post-review", "--herdr-draft"]
+    rejected = subprocess.run(post, cwd=client, env=mod_env, text=True, capture_output=True, timeout=30)
+    assert rejected.returncode and json.loads(rejected.stdout)["error_code"] == "review_rejected", rejected
+    session = json.loads(run([command, "workspace", "review", "start", *review_args], client, env))
+    (draft_dir / (session["session_id"] + ".txt")).write_text("Review after upgrade")
+    post[post.index("--session") + 1] = session["session_id"]
+    posted = json.loads(run(post, client, mod_env))
+    assert posted["status"] == "committed" and json.loads(run(post, client, mod_env))["id"] == posted["id"]
+
+
+def check_update_command(command, client, env, package_dir, package, tarball):
+    work = client.parent
+    releases = work / "releases"
+    tarball_path = package_dir / tarball
+    shutil.copy2(tarball_path, releases / "npm-package.tgz")
+    registry = env["CAMP_RELEASE_BASE"]
+    npm_version = package["version"]
+    metadata = dict(package, dist={
+        "tarball": registry + "/npm-package.tgz",
+        "shasum": hashlib.sha1(tarball_path.read_bytes()).hexdigest(),
+    })
+    (releases / package["name"]).write_text(json.dumps({
+        "name": package["name"], "dist-tags": {"latest": npm_version, "next": npm_version},
+        "versions": {npm_version: metadata},
+    }))
+    update_env = dict(env, npm_config_registry=registry)
+    output = run([command, "update"], client, update_env)
+    assert "workspace migrations complete" in output, output
+    assert (Path(env["CAMP_INSTALL_DIR"]) / "active-release").read_text().strip() == npm_version
+    old_wrapper = work / "previous-launcher"
+    shutil.copytree(package_dir, old_wrapper)
+    (old_wrapper / "package.json").write_text(json.dumps(dict(package, version="0.0.0")))
+    output = run(["node", str(old_wrapper / "bin/camp.js"), "--version"], client, env)
+    assert "v" + npm_version in output, output
+    report = json.loads(run([command, "doctor", "--write", "--json"], client, env))
+    assert any("write/read check passed" in row.get("detail", "") for row in report), report
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -150,11 +223,12 @@ def main():
             assert any("write/read check passed" in r.get("detail", "") for r in reports), reports
             shutil.rmtree(work / "npm-cache")
             mcp_check(launcher, entry["args"], client, env)
-            run([launcher, "setup", "--clients", "cursor"], client, env)
+            check_managed_runtime_upgrade(launcher, client, env)
+            check_update_command(launcher, client, env, pkg, package, tarball)
             assert not list(client.iterdir()), "user reconnect must leave the current directory untouched"
             again = json.loads((work / "private/profiles/profile-local.json").read_text())
             assert again["agent_id"] == profile["agent_id"] and again["user_id"] == profile["user_id"]
-            print("release smoke passed: npm install, user setup, startup hook, real SDK write, MCP after cache removal, stable reconnect")
+            print("release smoke passed: npm install, user setup, startup hook, real SDK write, MCP after cache removal, managed runtime upgrade, camp update, stable reconnect")
         finally:
             if launcher:
                 subprocess.run([launcher, "down"], cwd=client, env=env, capture_output=True, timeout=20)
