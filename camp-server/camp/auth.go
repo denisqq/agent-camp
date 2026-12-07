@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -234,6 +235,16 @@ func (a *Auth) DecideAccess(ctx context.Context, p Principal, space Space, acl *
 func (b *Broker) AuthorizePath(ctx context.Context, p Principal, snap Snapshot, path, action string) error {
 	if _, err := cleanPath(path); err != nil {
 		return err
+	}
+	if target, protected := reviewTarget(path); protected {
+		doc, err := b.Store.Record(ctx, snap, target)
+		if errors.Is(err, ErrNotFound) || (err == nil && (doc.Deleted || strings.HasPrefix(doc.Path, reviewPrefix))) {
+			return ErrDenied
+		}
+		if err != nil {
+			return err
+		}
+		return b.AuthorizePath(ctx, p, snap, doc.Path, action)
 	}
 	acl, err := b.Store.SectionACL(ctx, snap, path)
 	if err != nil {

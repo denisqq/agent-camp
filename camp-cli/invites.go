@@ -46,9 +46,9 @@ func invitationAuthority(profile string) (string, string, error) {
 	if err != nil {
 		return "", "", fmt.Errorf("local Camp listen address is invalid")
 	}
-	token, err := creds.Load("server-admin")
+	token, err := creds.Load(credstore.ServerAdminRef(cfg))
 	if err != nil {
-		return "", "", fmt.Errorf("local administrator credential unavailable; use --profile")
+		return "", "", fmt.Errorf("local administrator credential unavailable; run camp server setup or use --profile")
 	}
 	return "http://127.0.0.1:" + port, token, nil
 }
