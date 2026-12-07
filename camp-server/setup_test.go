@@ -9,6 +9,7 @@ import (
 
 	"github.com/denisqq/agent-camp/camp-server/testdb"
 	"github.com/denisqq/agent-camp/internal/config"
+	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
 func TestSetupURLSelectsPostgresWithoutDriverFlag(t *testing.T) {
@@ -50,6 +51,49 @@ func TestSetupEnvironmentCannotSwitchExistingDatabaseBeforeMigration(t *testing.
 	after, _ := os.ReadFile(path)
 	if string(before) != string(after) {
 		t.Fatal("environment switch changed config before migration")
+	}
+}
+
+func TestSetupReusesAdminOnRetry(t *testing.T) {
+	t.Setenv("CAMP_CONFIG", filepath.Join(t.TempDir(), "camp.json"))
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", t.TempDir())
+	run := func() {
+		t.Helper()
+		cmd := NewRoot()
+		cmd.SetArgs([]string{"setup"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run()
+	store := credstore.Store{Dir: credstore.DefaultDir()}
+	cfg, err := config.Load(os.Getenv("CAMP_CONFIG"), config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(credstore.ServerAdminRef(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run()
+	current, err := store.Load(credstore.ServerAdminRef(cfg))
+	if err != nil || current != initial {
+		t.Fatal("server setup replaced the admin credential")
+	}
+	// A legacy token from the first instance must not initialize a new one.
+	if err := store.Save("server-admin", initial); err != nil {
+		t.Fatal(err)
+	}
+	secondPath := filepath.Join(t.TempDir(), "camp.json")
+	t.Setenv("CAMP_CONFIG", secondPath)
+	run()
+	second, err := config.Load(secondPath, config.Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.Load(credstore.ServerAdminRef(second))
+	if err != nil || other == initial {
+		t.Fatal("separate server setup reused the first server's token")
 	}
 }
 

@@ -36,10 +36,13 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	if os.Args[0] == "camp server" {
+		root.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: "camp server"}
+	}
 	root.AddCommand(
 		serveCmd(), mcpCmd(), initCmd(), initAndServeCmd(),
 		tokenCmd(), indexCmd(), backupCmd(), restoreCmd(),
-		setupCmd(), migrateControlCmd(),
+		setupCmd(), migrateControlCmd(), migrationsCmd(),
 	)
 	return root
 }
@@ -265,6 +268,11 @@ func setupCmd() *cobra.Command {
 		Short: "Prepare a server instance (config, admin credential, starter workspace)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := configPath()
+			if os.Args[0] == "camp server" {
+				if err := setup.PrepareLocalRuntime(cmd.Context(), path); err != nil {
+					return err
+				}
+			}
 			if database != "" || databaseStdin || os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
 				source, err := setup.DatabaseSource(cmd.InOrStdin(), databaseStdin)
 				if err != nil {
@@ -287,21 +295,17 @@ func setupCmd() *cobra.Command {
 			if err = os.MkdirAll(cfg.DataRoot, 0o700); err != nil {
 				return err
 			}
-			adminToken := makeToken()
 			ctx := cmd.Context()
 			engine, err := server.Open(ctx, cfg)
 			if err != nil {
 				return err
 			}
 			defer engine.Close()
-			if err = engine.Bootstrap(ctx, adminToken, true); err != nil {
+			ref := credstore.ServerAdminRef(cfg)
+			if err := bootstrapAdmin(ctx, engine, ref); err != nil {
 				return err
 			}
-			store := credstore.Store{Dir: credstore.DefaultDir()}
-			if err = store.Save("server-admin", adminToken); err != nil {
-				return err
-			}
-			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref server-admin).\nRun: camp-server serve\n", cfg.Listen, cfg.DataRoot)
+			fmt.Printf("Server instance ready at %s (data under %s).\nAdmin credential saved privately (ref %s).\nRun: %s serve\n", cfg.Listen, cfg.DataRoot, ref, cmd.Root().DisplayName())
 			return nil
 		},
 	}

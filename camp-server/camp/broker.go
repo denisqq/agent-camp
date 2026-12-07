@@ -29,6 +29,7 @@ type Execution struct {
 	Bytes          int
 	Closed         bool
 	mapSessionless bool
+	reviewCreates  map[string]bool
 }
 type Broker struct {
 	Store  *Store
@@ -366,6 +367,8 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		return b.list(ctx, e, space, a)
 	case "map":
 		return b.spaceMap(ctx, e, space, a)
+	case "activity":
+		return b.activity(ctx, e, space, number(a, "limit", 20))
 	case "search", "grep":
 		return b.search(ctx, e, space, method, a)
 	case "refresh":
@@ -430,9 +433,14 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		return rev.Metadata["relations"], nil
 	case "backlinks":
 		return b.backlinks(ctx, e, space, rec)
+	case "review":
+		return b.review(ctx, e, space, rec, a)
 	case "comment":
 		if space != e.Primary {
 			return nil, ErrDenied
+		}
+		if str(a, "revision") != "" || str(a, "thread_root") != "" || a["start_line"] != nil || a["end_line"] != nil {
+			return b.writeReview(ctx, e, rec, rev, a)
 		}
 		return b.comment(ctx, e, rec, a)
 	case "proposal_status":

@@ -5,6 +5,7 @@
 package credstore
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,12 @@ type Store struct{ Dir string }
 
 // DefaultDir is the per-user private credential directory.
 func DefaultDir() string { return filepath.Join(config.ClientDir(), "credentials") }
+
+// ServerAdminRef identifies the local administrator for a resolved configuration.
+// config.Load supplies an absolute, cleaned Path even for a new instance.
+func ServerAdminRef(cfg config.Config) string {
+	return fmt.Sprintf("server-admin-%x", sha256.Sum256([]byte(cfg.Path)))
+}
 
 // Save stores the token privately under its reference. The ref, not the
 // token, appears in profiles and client configs.

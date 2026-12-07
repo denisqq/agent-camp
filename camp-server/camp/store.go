@@ -44,6 +44,9 @@ func (s *Store) CreateSpace(ctx context.Context, space Space) (Snapshot, error) 
 		return Snapshot{}, err
 	}
 	snap := Snapshot{Space: space, Commit: ID()}
+	if err := s.ControlSet(ctx, &snap, reviewIndexReady, true); err != nil {
+		return Snapshot{}, err
+	}
 	b, _ := encode(snap)
 	if _, err := s.Objects.Put(ctx, prefix(space.ID)+"commits/"+snap.Commit, b, "*"); err != nil {
 		return Snapshot{}, err
@@ -268,6 +271,10 @@ func (s *Store) commitOnce(ctx context.Context, base Snapshot, revisions []Revis
 		next.Space = *space
 	}
 	tr := s.tree(base.Space.ID)
+	reviewIndexed, err := s.hasReviewIndex(ctx, base)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	ordered, err := orderRevisions(ctx, s, base, revisions)
 	if err != nil {
 		return Snapshot{}, err
@@ -330,6 +337,21 @@ func (s *Store) commitOnce(ctx context.Context, base Snapshot, revisions []Revis
 		next.Paths, err = tr.Set(ctx, next.Paths, rec.Path, b)
 		if err != nil {
 			return Snapshot{}, err
+		}
+		if reviewIndexed {
+			oldKey, newKey := legacyReviewKey(old), legacyReviewKey(rec)
+			if oldKey != newKey {
+				if oldKey != "" {
+					if err := s.ControlDelete(ctx, &next, oldKey); err != nil {
+						return Snapshot{}, err
+					}
+				}
+				if newKey != "" {
+					if err := s.ControlSet(ctx, &next, newKey, rec.ID); err != nil {
+						return Snapshot{}, err
+					}
+				}
+			}
 		}
 		next.Changes = append(next.Changes, rev.ID)
 	}
