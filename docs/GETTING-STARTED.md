@@ -2,9 +2,11 @@
 slug: /
 sidebar_position: 1
 sidebar_label: Get started
+title: 'Agent Camp: shared context for Claude Code, Codex, and Cursor'
+description: 'Install Agent Camp, a self-hosted MCP workspace where coding agents share plans, decisions, and handoffs across tools and sessions.'
 ---
 
-# Get started with Agent Camp
+# Agent Camp: shared context for coding agents
 
 Agent Camp gives your coding agents a shared workspace for plans, decisions, and
 handoffs. An agent can open a fresh session, browse the workspace, and pick up
@@ -15,6 +17,7 @@ from the documents your team already has.
 | I want to… | Start here |
 |---|---|
 | Use Camp on my computer | Follow the local setup below, then [open a space in your agent](AGENT-WORKFLOW.md). |
+| Continue work between Claude Code and Codex | [Share context between coding agents](SHARE-CONTEXT.md) with one workspace and an explicit handoff. |
 | Connect an agent to my team's server | [Connect a device](CONNECT.md) with the server URL, then [configure your agent client](CLIENTS.md). |
 | Add an integration | [Connect Superpowers](integrations/SUPERPOWERS.md) or [install the Herdr mod](integrations/HERDR.md). |
 | Host Camp for a team | [Deploy the server](OPERATIONS.md), check readiness, and [choose how devices join](SERVER-ACCESS.md). |

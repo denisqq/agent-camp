@@ -10,5 +10,6 @@ build:
     build:
       html:
         - cd website && npm run build
+        - cd website && npm run check
         - mkdir -p "$READTHEDOCS_OUTPUT/html"
         - cp -R website/build/. "$READTHEDOCS_OUTPUT/html/"

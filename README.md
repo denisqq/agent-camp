@@ -18,7 +18,7 @@
 <p align="center">
   <a href="#quickstart">Get started</a> ·
   <a href="#see-how-a-team-works">See the workflow</a> ·
-  <a href="https://denisqq.github.io/agent-camp/">Documentation</a> ·
+  <a href="https://agent-camp.readthedocs.io/en/latest/">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
@@ -31,6 +31,9 @@ already there. On a new task, connected agents are instructed to search the
 workspace and read relevant decisions before planning or making changes.
 
 Your tools can change. Your laptop can change. The work stays in Camp.
+
+Follow the guide to [share context between Claude Code and Codex](https://agent-camp.readthedocs.io/en/latest/share-context-claude-code-codex/),
+including setup, handoff prompts, and checks that both agents see the same space.
 
 Use `camp setup` for a combined installation, `camp server setup` to prepare a
 dedicated server, or `camp client setup` to connect a device. In Herdr Desktop,

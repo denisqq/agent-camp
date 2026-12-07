@@ -6,7 +6,7 @@ export default {
       collapsed: false,
       label: 'Client guide',
       items: [
-        'CONNECT', 'CLIENTS', 'AGENT-WORKFLOW',
+        'CONNECT', 'CLIENTS', 'SHARE-CONTEXT', 'AGENT-WORKFLOW',
         {
           type: 'category',
           label: 'Integrations',

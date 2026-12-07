@@ -7,6 +7,7 @@ These guides build the [Read the Docs site](https://agent-camp.readthedocs.io/en
 | Document | Read it for |
 |---|---|
 | [Get started](GETTING-STARTED.md) | Install Camp and open a workspace in your agent. |
+| [Share context between Claude Code and Codex](SHARE-CONTEXT.md) | Connect tools to one MCP workspace and continue from a verified handoff. |
 | [Connect another device](CONNECT.md) | Open registration, invitations, and saved connections. |
 | [Agent clients](CLIENTS.md) | Supported clients, generic MCP, and integration links. |
 | [Work with a Camp space](AGENT-WORKFLOW.md) | Browse the workspace tree and leave a handoff. |
