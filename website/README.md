@@ -77,8 +77,10 @@ real HTML meta verification value, and supply it in the RTD build environment:
 | Yandex | `YANDEX_SITE_VERIFICATION` | `yandex-verification` |
 | Bing | `BING_SITE_VERIFICATION` | `msvalidate.01` |
 
-Use the exact value issued by the engine; unset variables emit no verification
-meta tag. Rebuild, confirm the tag on the live page, then complete verification
+Use the exact value issued by the engine. Google uses the project owner's public
+verification value from the site configuration by default; its environment variable
+can override it. Unset Yandex and Bing variables emit no verification meta tag.
+Rebuild, confirm the tag on the live page, then complete verification
 in the engine's console and submit the live sitemap. A DNS-based domain property
 requires DNS control, which a `readthedocs.io` subdomain generally does not give
 the project owner; use a supported URL-prefix/HTML method instead. Do not invent

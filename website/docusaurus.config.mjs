@@ -49,7 +49,7 @@ export default {
       { name: 'description', content: 'Agent Camp is a self-hosted MCP workspace for coding agents. Share plans, decisions, and handoffs between Claude Code, Codex, and Cursor.' },
       ...(noIndex ? [{ name: 'robots', content: 'noindex, nofollow' }] : []),
       ...[
-        ['google-site-verification', process.env.GOOGLE_SITE_VERIFICATION],
+        ['google-site-verification', process.env.GOOGLE_SITE_VERIFICATION || 'ChM4hNSUG15271uGQfFXcysBy3a1HRrEyExNCtjHYZ0'],
         ['yandex-verification', process.env.YANDEX_SITE_VERIFICATION],
         ['msvalidate.01', process.env.BING_SITE_VERIFICATION],
       ].filter(([, value]) => value).map(([name, content]) => ({ name, content })),
