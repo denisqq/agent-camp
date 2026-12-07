@@ -54,14 +54,7 @@ const complete = (base) => binaries.every((b) => {
   try { return fs.statSync(path.join(base, b)).isFile() } catch { return false }
 })
 try {
-  const active = activeRelease()
-  if (applying) {
-    const source = (process.env.CAMP_UPDATE_FROM_VERSION || '').replace(/^v/, '')
-    const current = versionPattern.test(source) && compareVersions(source, active) > 0 ? source : active
-    if (compareVersions(version, current) < 0) {
-      throw new Error(`activation would downgrade Camp from ${current} to ${version}`)
-    }
-  }
+  const active = applying ? version : activeRelease()
   const activeDir = path.join(installDir(), active)
   const dir = !applying && compareVersions(active, version) > 0 && complete(activeDir)
     ? activeDir
@@ -94,17 +87,9 @@ try {
       }
     } finally { fs.rmSync(stage, { recursive: true, force: true }) }
   }
-  const result = spawnSync(path.join(dir, binaries[0]), args, { stdio: 'inherit', env: process.env })
+  const commandArgs = applying ? [...args, '--install-dir', installDir()] : args
+  const result = spawnSync(path.join(dir, binaries[0]), commandArgs, { stdio: 'inherit', env: process.env })
   if (result.error) throw result.error
-  if (applying && result.status === 0) {
-    const marker = fs.mkdtempSync(path.join(installDir(), '.activate-'))
-    try {
-      const file = path.join(marker, 'version')
-      fs.writeFileSync(file, version + '\n', { mode: 0o600 })
-      fs.renameSync(file, activatedPath)
-    } finally { fs.rmSync(marker, { recursive: true, force: true }) }
-    console.log(`Camp ${version} is active.`)
-  }
   process.exit(result.status === null ? 1 : result.status)
 } catch (err) {
   console.error('agent-camp: ' + err.message)
