@@ -97,7 +97,7 @@ the document API anonymous: reads and writes still require the issued credential
 Create an invitation to a closed server on the host with
 `camp invite create --public-url https://camp.example.com`
 (default TTL 15m, maximum 24h). By default this uses the local configured port on
-loopback and the privately stored `server-admin` credential. `--public-url` only
+loopback and the administrator credential stored privately for that configuration. `--public-url` only
 changes the printed address and never redirects administrator authentication.
 An explicit `--profile` uses that profile's endpoint/credential; the API enforces
 administrator access. Only devices of `user-owner`, with writer access to the

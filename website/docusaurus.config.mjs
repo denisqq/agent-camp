@@ -17,6 +17,7 @@ export default {
         path: '../docs',
         include: [
           'GETTING-STARTED.md', 'CONNECT.md', 'CLIENTS.md', 'AGENT-WORKFLOW.md',
+          'integrations/SUPERPOWERS.md', 'integrations/HERDR.md',
           'MODEL.md', 'OPERATIONS.md', 'S3.md', 'LOCAL-STORAGE.md', 'SQLITE.md', 'POSTGRESQL.md', 'SERVER-ACCESS.md', 'CLI.md', 'API.md', 'ARCHITECTURE.md',
           'DEVELOPMENT.md', 'RELEASING.md',
         ],

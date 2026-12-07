@@ -7,6 +7,57 @@ slug: /cli
 Use `camp COMMAND --help` or `camp-server COMMAND --help` for current flags and
 defaults. The npm package installs both executables.
 
+## Setup entry points
+
+| Command | Purpose |
+|---|---|
+| `camp setup` | Run the combined setup wizard. Prepare and start a local server, or select an existing server, then configure clients. |
+| `camp update` | Install a release and apply pending migrations to the selected local server. See [release channels and updates](RELEASING.md#update-camp). |
+| `camp server migrate --offline` | Apply pending migrations using a newly installed server release with all servers using its storage stopped. |
+| `camp server setup` | Prepare the instance on this machine. Use `camp server up`, `status`, and `down` for the managed service. Use `camp server serve` to run it in the foreground. |
+| `camp client setup` | Connect this device to a saved profile or an existing server and configure the selected agents and integrations. |
+
+Commands under `camp server` operate on the current host. The server runtime also supports direct invocation as `camp-server`.
+
+### Work with a workspace
+
+```bash
+camp workspace map --profile PROFILE --json
+camp workspace map --profile PROFILE --space SPACE --path / --json
+camp workspace read --profile PROFILE --space SPACE --document DOCUMENT --json
+camp workspace activity --profile PROFILE --space SPACE --json
+```
+
+Continue tree pages with `--cursor`. Continue a document read with its revision and the next line and offset from the response.
+
+`workspace activity` returns the latest visible changes and review events in
+one workspace, with author, timestamp, and commit ID. A truncated result covers
+only the recent portion of the commit history.
+
+The review commands share the same comments with the agent SDK. Start a session for the selected space, then include its ID when reading discussions or posting a comment.
+
+```bash
+camp workspace review start --profile PROFILE --space SPACE --document DOCUMENT
+camp workspace review list --profile PROFILE --space SPACE --document DOCUMENT --session SESSION
+camp workspace review comment --profile PROFILE --space SPACE --document DOCUMENT \
+  --session SESSION --operation-id OPERATION --revision REVISION --start-line 3 --end-line 5 \
+  --file comment.txt
+camp workspace review reply --profile PROFILE --space SPACE --document DOCUMENT \
+  --session SESSION --operation-id REPLY_OPERATION --thread-root COMMENT_ID --file reply.txt
+```
+
+Omit line bounds to review the whole revision. Use a distinct operation ID for each new post. An exact retry after a lost response uses the same session, operation, and request.
+
+### Herdr Desktop
+
+| Command | Purpose |
+|---|---|
+| `camp client herdr install --profile PROFILE` | Install or update the mod using a saved Camp profile. |
+| `camp client herdr uninstall` | Remove the managed mod. |
+
+See [Herdr integration](integrations/HERDR.md) for setup, workspace binding,
+and document review.
+
 ## Client commands
 
 | Command | Purpose |
