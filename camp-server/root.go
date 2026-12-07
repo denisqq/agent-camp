@@ -42,7 +42,7 @@ func NewRoot() *cobra.Command {
 	root.AddCommand(
 		serveCmd(), mcpCmd(), initCmd(), initAndServeCmd(),
 		tokenCmd(), indexCmd(), backupCmd(), restoreCmd(),
-		setupCmd(), migrateControlCmd(),
+		setupCmd(), migrateControlCmd(), migrationsCmd(),
 	)
 	return root
 }

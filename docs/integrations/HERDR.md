@@ -45,9 +45,9 @@ review flow has been tested on Linux with Codex. The repository records the
 
 ## Update or remove the mod
 
-Update the Camp server before updating the mod. For a managed local server, run
-`camp server setup` with the upgraded CLI, then restart the running service
-with `camp server down` followed by `camp server up`.
+Run `camp update` to upgrade an npm installation and apply workspace
+migrations before updating the mod. For a container or externally managed
+server, follow the server update procedure. [Update Camp](../RELEASING.md#update-camp)
 
 Run `camp client herdr install --profile PROFILE` again after updating Camp to
 refresh the mod. Run `camp client herdr uninstall` to remove it. If you have

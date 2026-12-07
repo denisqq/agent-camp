@@ -12,6 +12,8 @@ defaults. The npm package installs both executables.
 | Command | Purpose |
 |---|---|
 | `camp setup` | Run the combined setup wizard. Prepare and start a local server, or select an existing server, then configure clients. |
+| `camp update` | Install a release and apply pending migrations to the selected local server. See [release channels and updates](RELEASING.md#update-camp). |
+| `camp server migrate --offline` | Apply pending migrations using a newly installed server release with all servers using its storage stopped. |
 | `camp server setup` | Prepare the instance on this machine. Use `camp server up`, `status`, and `down` for the managed service. Use `camp server serve` to run it in the foreground. |
 | `camp client setup` | Connect this device to a saved profile or an existing server and configure the selected agents and integrations. |
 

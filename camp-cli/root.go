@@ -26,7 +26,7 @@ func NewRoot() *cobra.Command {
 	}
 	root.AddCommand(
 		serverCmd(), clientCmd(), setupCmd(), registerCmd(), bridgeCmd(), doctorCmd(), connectCmd(), inviteCmd(), bootstrapCmd(),
-		statusCmd(), upCmd(), downCmd(), configCmd(), workspaceCmd(),
+		statusCmd(), upCmd(), downCmd(), configCmd(), workspaceCmd(), updateCmd(), applyUpdateCmd(),
 	)
 	root.AddCommand(readycheckCmd())
 	return root

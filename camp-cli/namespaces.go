@@ -74,6 +74,7 @@ func serverCmd() *cobra.Command {
 		"backup Export a workspace backup", "restore Restore a workspace backup",
 		"token Issue an agent token", "index Rebuild the search projection",
 		"migrate-control Migrate the control database",
+		"migrate Apply pending workspace migrations",
 	} {
 		name, description, _ := strings.Cut(entry, " ")
 		server.AddCommand(&cobra.Command{

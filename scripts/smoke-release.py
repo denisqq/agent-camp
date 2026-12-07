@@ -124,6 +124,34 @@ def check_managed_runtime_upgrade(command, client, env):
     assert posted["status"] == "committed" and json.loads(run(post, client, mod_env))["id"] == posted["id"]
 
 
+def check_update_command(command, client, env, package_dir, package, tarball):
+    work = client.parent
+    releases = work / "releases"
+    tarball_path = package_dir / tarball
+    shutil.copy2(tarball_path, releases / "npm-package.tgz")
+    registry = env["CAMP_RELEASE_BASE"]
+    npm_version = package["version"]
+    metadata = dict(package, dist={
+        "tarball": registry + "/npm-package.tgz",
+        "shasum": hashlib.sha1(tarball_path.read_bytes()).hexdigest(),
+    })
+    (releases / package["name"]).write_text(json.dumps({
+        "name": package["name"], "dist-tags": {"latest": npm_version, "next": npm_version},
+        "versions": {npm_version: metadata},
+    }))
+    update_env = dict(env, npm_config_registry=registry)
+    output = run([command, "update"], client, update_env)
+    assert "workspace migrations complete" in output, output
+    assert (Path(env["CAMP_INSTALL_DIR"]) / "active-release").read_text().strip() == npm_version
+    old_wrapper = work / "previous-launcher"
+    shutil.copytree(package_dir, old_wrapper)
+    (old_wrapper / "package.json").write_text(json.dumps(dict(package, version="0.0.0")))
+    output = run(["node", str(old_wrapper / "bin/camp.js"), "--version"], client, env)
+    assert "v" + npm_version in output, output
+    report = json.loads(run([command, "doctor", "--write", "--json"], client, env))
+    assert any("write/read check passed" in row.get("detail", "") for row in report), report
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -196,10 +224,11 @@ def main():
             shutil.rmtree(work / "npm-cache")
             mcp_check(launcher, entry["args"], client, env)
             check_managed_runtime_upgrade(launcher, client, env)
+            check_update_command(launcher, client, env, pkg, package, tarball)
             assert not list(client.iterdir()), "user reconnect must leave the current directory untouched"
             again = json.loads((work / "private/profiles/profile-local.json").read_text())
             assert again["agent_id"] == profile["agent_id"] and again["user_id"] == profile["user_id"]
-            print("release smoke passed: npm install, user setup, startup hook, real SDK write, MCP after cache removal, managed runtime upgrade, stable reconnect")
+            print("release smoke passed: npm install, user setup, startup hook, real SDK write, MCP after cache removal, managed runtime upgrade, camp update, stable reconnect")
         finally:
             if launcher:
                 subprocess.run([launcher, "down"], cwd=client, env=env, capture_output=True, timeout=20)

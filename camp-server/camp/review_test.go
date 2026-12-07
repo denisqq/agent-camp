@@ -107,6 +107,13 @@ func TestReviewContinuesBoundedLegacyScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := b.Store.ControlDelete(ctx, &snap, reviewIndexReady); err != nil {
+		t.Fatal(err)
+	}
+	snap, err = b.Store.Commit(ctx, snap, nil, "", Receipt{}, &snap.Space)
+	if err != nil {
+		t.Fatal(err)
+	}
 	doc, err := b.Store.RecordByPath(ctx, snap, "/doc")
 	if err != nil {
 		t.Fatal(err)
@@ -150,4 +157,49 @@ func TestReviewContinuesBoundedLegacyScan(t *testing.T) {
 	if len(items) != 1 || items[0].Text != "older comment" || items[0].CreatedAt == "" || page["coverage"] != "complete" {
 		t.Fatalf("missing legacy comment: %+v", page)
 	}
+
+	before, err := b.Store.Load(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Store.MigrateReviewIndex(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := b.Store.Load(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Records != migrated.Records || before.Paths != migrated.Paths {
+		t.Fatal("migration changed existing documents or revision pointers")
+	}
+	if err := b.Store.MigrateReviewIndex(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = b.Begin(ctx, alice, "alice")
+	if e.Snapshots["alice"].Commit != migrated.Commit {
+		t.Fatal("migration published a second commit")
+	}
+	got, err = b.Call(ctx, e, "review", map[string]any{"path": doc.Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexed := got.(map[string]any)["items"].([]reviewMessage)
+	if len(indexed) != 1 || indexed[0] != items[0] {
+		t.Fatalf("indexed comment changed: %+v", indexed)
+	}
+	if _, err := b.Call(ctx, e, "comment", map[string]any{"path": doc.Path, "text": "written after update"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Finish(ctx, e, "post-after-migration", Receipt{}); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = b.Begin(ctx, alice, "alice")
+	got, err = b.Call(ctx, e, "review", map[string]any{"path": doc.Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.(map[string]any)["items"].([]reviewMessage)) != 2 {
+		t.Fatalf("new comment missing from index: %+v", got)
+	}
+
 }

@@ -32,3 +32,18 @@ administrator fallback applies only to local setup. Missing/revoked credentials
 produce an actionable error; setup does not silently create another identity.
 Use `camp register` to establish a replacement credential explicitly, then rerun
 setup. External human identity providers are future work.
+
+## Update Camp
+
+Run `camp update` from an npm installation to fetch the latest stable Camp
+release. Use `camp update --channel next` to follow prereleases. Camp verifies
+the release artifacts, prepares the runner for a configured local server,
+applies pending workspace migrations, and restarts the server if it was
+running as a managed service. Rerun the same command after an interruption.
+The npm launcher selects the new version after the update succeeds. Direct
+paths to versioned binaries still select those exact versions.
+
+For a container or externally managed server, stop all Camp processes using
+its storage and deploy the new version. Run `camp server migrate --offline`
+with the same configuration, then start the server. Repeat the migration
+command as needed. Completed workspace migrations are skipped.

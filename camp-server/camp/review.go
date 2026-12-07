@@ -108,7 +108,17 @@ func (b *Broker) review(ctx context.Context, e *Execution, space string, doc Rec
 		}
 	}
 
-	records, next, err := b.Store.List(ctx, snap, dir, after, scanSize)
+	var records []Record
+	var next string
+	ready, err := b.Store.hasReviewIndex(ctx, snap)
+	if err != nil {
+		return nil, err
+	}
+	if dir == "/discussions" && ready {
+		records, next, err = b.Store.indexedLegacyReviews(ctx, snap, doc.ID, after, scanSize)
+	} else {
+		records, next, err = b.Store.List(ctx, snap, dir, after, scanSize)
+	}
 	if err != nil {
 		return nil, err
 	}
