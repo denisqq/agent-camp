@@ -166,7 +166,7 @@ func saveWizardChoices(c setupChoices) error {
 	}
 	return os.Rename(f.Name(), filepath.Join(dir, "setup-wizard.json"))
 }
-func interactiveSetup(cmd *cobra.Command) error {
+func interactiveSetup(cmd *cobra.Command, clientOnly bool) error {
 	initial, saved, detected, err := wizardDefaults()
 	if err != nil {
 		return err
@@ -188,7 +188,8 @@ func interactiveSetup(cmd *cobra.Command) error {
 		if err := validateIntegrations(keys); err != nil {
 			return err
 		}
-		initial.Superpowers = strings.TrimSpace(keys) != ""
+		initial.Superpowers = hasIntegration(keys, "superpowers")
+		initial.Herdr = hasIntegration(keys, "herdr")
 	}
 	if cmd.Flags().Changed("bind") {
 		initial.BindSpace, _ = cmd.Flags().GetString("bind")
@@ -206,7 +207,7 @@ func interactiveSetup(cmd *cobra.Command) error {
 	if initial.Database == "" && os.Getenv("CAMP_DATABASE_URL") != "" {
 		initial.Database = "postgres"
 	}
-	choices, plan, approved, err := runSetupWizard(cmd, initial, saved, detected)
+	choices, plan, approved, err := runSetupWizard(cmd, initial, saved, detected, clientOnly)
 	if err != nil {
 		return err
 	}
@@ -245,6 +246,11 @@ func interactiveSetup(cmd *cobra.Command) error {
 	}
 	if choices.Action == "doctor" {
 		return nil
+	}
+	if choices.Herdr {
+		if err := configureHerdr(cmd, choices.Profile); err != nil {
+			return err
+		}
 	}
 	if err := saveWizardChoices(choices); err != nil {
 		return err
@@ -357,8 +363,8 @@ func configureSetupDatabase(cmd *cobra.Command, server string) error {
 }
 func validateIntegrations(keys string) error {
 	for _, key := range splitClients(keys) {
-		if key != "superpowers" {
-			return fmt.Errorf("unknown integration %q (supported: superpowers)", key)
+		if key != "superpowers" && key != "herdr" {
+			return fmt.Errorf("unknown integration %q (supported: superpowers, herdr)", key)
 		}
 	}
 	return nil
@@ -370,9 +376,21 @@ func installSetupIntegrations(ctx context.Context, keys string, clientList []str
 	if err := validateIntegrations(keys); err != nil {
 		return err
 	}
+	if !hasIntegration(keys, "superpowers") {
+		return nil
+	}
 	p, err := sp.Preview(clientList)
 	if err != nil {
 		return err
 	}
 	return sp.Apply(ctx, p)
+}
+
+func hasIntegration(keys, selected string) bool {
+	for _, key := range splitClients(keys) {
+		if key == selected {
+			return true
+		}
+	}
+	return false
 }

@@ -156,5 +156,8 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 		result += "\n"
 	}
 	result += fmt.Sprintf("\n[%s]\ncommand = %q\nargs = [%q, %q, %q]\n", target, profile.Launcher, "bridge", "--profile", profile.Name)
+	// Codex filters the environment of stdio MCP servers. Forward the
+	// terminal address and config paths so the bridge can find its binding.
+	result += "env_vars = [\"HC_TERMINAL_ID\", \"HC_SOCKET\", \"HERDR_APP_HOME\", \"CAMP_CLIENT_CONFIG_DIR\", \"XDG_CONFIG_HOME\"]\n"
 	return []byte(result), nil
 }
