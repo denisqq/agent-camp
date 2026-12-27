@@ -60,8 +60,8 @@ $LAB/bin/camp doctor --profile 127-0-0-1-18090 --write
 
 - Воспроизведение: чистый `HOME`; `camp connect hermes --server http://127.0.0.1:18090` (или `camp setup --server … --clients codex,hermes --non-interactive`). Вывод: `Reload the client… Generated files do not verify a live connection. Bootstrap: user-rule. State: pending-reload…` и затем `Camp profile "…" connected to …`.
 - Влияние: пользователь видит слово “connected” и может остановиться, не перезапустив клиент и не проверив доступ; цель 10 минут не подтверждена, а сообщение противоречит само себе.
-- Минимальное исправление: после установки интеграций выполнить существующую read-only проверку `/v1/identity` (`checkServer`) и печатать итог: `read access verified` либо причину отказа; добавить точную следующую команду `camp doctor --profile <name> --write` и «start a new session in each configured client». Не называть профиль “connected”, пока проверка не прошла.
-- Критерий приёмки: в выводе `connect` есть отдельное состояние проверки и точная команда `camp doctor --profile … --write`; при 401/недоступном сервере слово “connected” не печатается; regression-тест на оба исхода.
+- Минимальное исправление: использовать уже выполненную в `connection.Connect` проверку `/v1/identity` (новый сетевой вызов не добавлять) и печатать итог: `server access verified` либо причину отказа; добавить точную следующую команду `camp doctor --profile <name> --write` и «start a new session in each configured client». Не называть профиль “connected” без указания, что проверен доступ, а интеграция ещё ждёт перезагрузки.
+- Критерий приёмки: в выводе `connect` есть отдельное состояние проверки и точная команда `camp doctor --profile … --write`; regression-тест на успех; при ошибке `connection.Connect` успешный вывод не печатается.
 
 ### P2. Приглашение на закрытый сервер — код длиной 101 символ и ручной перенос
 
