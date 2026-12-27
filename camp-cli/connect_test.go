@@ -332,6 +332,46 @@ func TestConnectPreviewRejectsInvitationBeforeReading(t *testing.T) {
 	}
 }
 
+func TestConnectReportsVerifiedAccessAndNextSteps(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("HERMES_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/identity":
+			w.Write([]byte(`{}`))
+		case "/v1/connections":
+			w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer server.Close()
+
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"connect", "codex", "--server", server.URL})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"server access verified",
+		"pending reload",
+		"Start a new Codex session",
+		"camp doctor --profile ",
+		"--write",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("connect output missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
 type panicReader struct{}
 
 func (panicReader) Read([]byte) (int, error) { panic("stdin must not be read") }

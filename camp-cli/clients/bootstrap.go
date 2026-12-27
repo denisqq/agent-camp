@@ -153,9 +153,16 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			}
 		}
 	}
-	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
+	action := "Reload the client"
+	switch client {
+	case Codex:
+		action = "Start a new Codex session"
+	case Hermes:
+		action = "Start a new Hermes session"
+	}
+	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if scope.Project {
-		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
+		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
 	for _, file := range plan.files {
