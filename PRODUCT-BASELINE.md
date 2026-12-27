@@ -132,3 +132,4 @@ Verify write access and the loaded tools: camp doctor --profile "127-0-0-1-18090
 - Живые сессии Hermes/Codex, чистое macOS-устройство, npm/npx, Herdr, production и `camp update` не проверены.
 - Обновление проверено заменой бинарника сервера на тех же данных, а не штатным `camp update` с миграциями.
 - Приглашение проверено на тестовом коде; сам код не публикуется.
+- Раннер: `camp_runner.py` взят из рабочей копии, а Python 3.12/Monty — из установленного runtime v0.4.2; отдельный runtime v0.4.3 не собирался (`uv sync --offline` не нашёл wheel `pydantic-monty-runtime` в кэше). Это ограничивает вывод о полной совместимости релизного runtime, но не влияет на проверенные сценарии доступа/данных.
