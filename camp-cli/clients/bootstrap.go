@@ -69,6 +69,11 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
+	// VS Code interpolates expressions in MCP configuration values, which would
+	// silently change the launcher Camp writes. Refuse before any write.
+	if client == Copilot && strings.Contains(profile.Launcher, "${") {
+		return plan, fmt.Errorf("VS Code expands ${...} expressions in MCP configuration values; use a launcher path without them")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -106,7 +111,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Copilot:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
