@@ -30,6 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| Windsurf editor (stable) | User `~/.codeium/windsurf/mcp_config.json` and a managed block in `memories/global_rules.md` | Configuration tests only. No skill; `--project` refused; 6,000-character global rules limit enforced before writes. Next build and the Cascade (JetBrains) plugin variant are not covered. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -188,3 +189,45 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## Windsurf editor adapter (2026-12-28)
+
+Scope: the agreed client backlog, one harness per change. The `windsurf` adapter
+follows the existing adapter contract: private bridge profile, managed MCP entry
+in the documented shape (`command`/`args`, no transport `type`), managed
+instruction block, offline preview, repeat connect without duplicates, and
+refusal before writes.
+
+Variant boundary (opened 2026-12-28):
+
+- Editor, stable build — `docs.windsurf.com/windsurf/cascade/mcp` and `/memories`:
+  MCP in `~/.codeium/windsurf/mcp_config.json`; global rules in
+  `~/.codeium/windsurf/memories/global_rules.md` (6,000 characters, always on);
+  workspace `.windsurf/rules/*.md` (12,000 characters per file). This is the
+  only variant Camp writes.
+- Editor, Next build — `~/.codeium/windsurf-next/mcp_config.json` (per the
+  Cascade plugin documentation). Not written by Camp.
+- Windsurf plugin / Cascade (JetBrains), Cortex-managed —
+  `docs.devin.ai/windsurf/plugins/cascade/mcp` and `/memories`: MCP in
+  `~/.config/devin/mcp_config.json` (or `$XDG_CONFIG_HOME/devin/...`,
+  `%AppData%/devin/...` on Windows) with `${env:...}` interpolation; rule files
+  documented at 12,000 characters each. A different client with different files;
+  not written by Camp and not verified.
+
+Deterministic regression tests (`camp-cli/clients/windsurf_test.go`) cover user
+install, existing MCP entries and top-level settings preserved, repeat connect,
+interpolated launcher/profile refusal, project refusal, the 6,000-character
+boundary (exactly 6,000 accepted, 6,001 refused without writes), the rule
+without the skill reference, the documented entry shape, and a preview that
+neither writes nor exposes unrelated credentials.
+
+Not verified: no Windsurf or model session was available in the sandbox; team
+allowlists and tool approvals were not exercised. Configuration tests are not
+live evidence. Manual check-list for a machine with the Windsurf editor:
+
+1. `camp connect windsurf --print` then `camp connect windsurf --profile NAME`.
+2. Restart Windsurf; confirm the MCP server list shows `agent-camp`.
+3. Start a new Cascade conversation and confirm a Camp tool call appears.
+   Tool approvals remain manual; Camp enables no auto-approve or trust setting.
+4. Ask for a space the device may not access and confirm the agent receives an
+   access denial instead of content.

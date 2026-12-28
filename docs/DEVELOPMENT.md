@@ -139,7 +139,8 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or
+`windsurf`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -165,6 +166,7 @@ and `--profile` apply to all selected clients.
 | Claude Code | `~/.claude.json` | `~/.claude/settings.json` SessionStart hook and `~/.claude/skills/using-agent-camp` |
 | Codex | `~/.codex/config.toml` | Effective nonempty `~/.codex/AGENTS.override.md` or `AGENTS.md`, plus `~/.agents/skills/using-agent-camp` |
 | Cursor | `~/.cursor/mcp.json` | `~/.cursor/hooks.json` sessionStart hook, owned script under `~/.cursor/hooks/`, and `~/.cursor/skills/using-agent-camp` |
+| Windsurf editor (stable) | `~/.codeium/windsurf/mcp_config.json` | Managed block in `~/.codeium/windsurf/memories/global_rules.md`; no skill |
 
 Additional native adapters:
 
@@ -173,6 +175,18 @@ Additional native adapters:
 | Hermes | `$HERMES_HOME/config.yaml` (default `~/.hermes`) | Managed block in existing `SOUL.md`; `skills/using-agent-camp` |
 | Gemini CLI | `~/.gemini/settings.json` | Effective `~/.gemini/GEMINI.md`; `.gemini/skills/using-agent-camp` |
 | OpenCode 1/2 | `~/.config/opencode/opencode.jsonc` or existing supported config | `AGENTS.md` in config directory, or existing effective fallback instructions; `skills/using-agent-camp` |
+
+The Windsurf adapter targets the editor's stable build only and is
+configuration-tested; no live session has been exercised. Windsurf documents only
+user-level MCP configuration, so `--project` fails before writes. Its single
+global rules file is limited to 6,000 characters: `connect` refuses instead of
+writing a file Windsurf would not load in full. Launcher paths and profile names
+containing `$` are rejected because Windsurf interpolates `${env:...}` and
+`${file:...}`. No skill is installed because the documented skill location is
+unverified, and the managed rule omits the sentence that refers to it. The Next
+build (`~/.codeium/windsurf-next/`) and the Cascade (JetBrains) plugin variant
+(`~/.config/devin/mcp_config.json`, `$XDG_CONFIG_HOME/devin`, `%AppData%/devin`)
+use different files and rule limits and are not written by Camp.
 
 Hermes requires an initialized profile with nonempty `SOUL.md`. Its MCP config is
 profile-wide, so `--project` fails before writes. Explicit absolute `HERMES_HOME`
