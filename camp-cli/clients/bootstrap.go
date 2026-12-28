@@ -69,6 +69,11 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
+	// Cline's documentation does not say whether ${...} in MCP values is
+	// expanded. Refuse rather than write a launcher that could change silently.
+	if client == Cline && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("Cline does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -96,6 +101,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			return nil, err
 		}
 		servers[name] = bridgeServer(profile)
+		if client == Cline {
+			servers[name] = clineServerEntry(profile)
+		}
 		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
@@ -106,7 +114,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Cline:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -114,8 +122,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 				return installation{}, err
 			}
 		}
+		render := func(old []byte) ([]byte, error) { return mergeManagedBlock(old, []byte(guide.Bootstrap)) }
+		if client == Cline {
+			// The rule file carries Camp's own name in Cline's global rules
+			// directory; a file with that name and no Camp markers is the
+			// user's rule, not ours to edit.
+			render = func(old []byte) ([]byte, error) {
+				if strings.TrimSpace(string(old)) != "" && !strings.Contains(string(old), blockStart) {
+					return nil, fmt.Errorf("a Cline rule file without Camp markers exists; leaving it untouched")
+				}
+				return mergeManagedBlock(old, []byte(guide.Bootstrap))
+			}
+		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			return mergeManagedBlock(old, []byte(guide.Bootstrap))
+			return render(old)
 		}); err != nil {
 			return installation{}, err
 		}
@@ -154,6 +174,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		}
 	}
 	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
+	if client == Cline {
+		detail = "Restart Cline (reload the IDE window or start a new cline CLI session) so it reads cline_mcp_settings.json; MCP Servers lists agent-camp. Cline asks before each Camp tool call; Camp does not turn on auto-approval. Generated files do not verify a live connection."
+	}
 	if scope.Project {
 		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
 	}

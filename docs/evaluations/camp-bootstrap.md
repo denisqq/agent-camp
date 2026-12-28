@@ -30,6 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| Cline | `mcpServers` entry in `~/.cline/data/settings/cline_mcp_settings.json`, managed block in `~/.cline/rules/agent-camp.md`, skill in `~/.cline/skills/` | Configuration tests only. User scope only (`--project` refused); no `alwaysAllow`; unowned rule file and `$` refused; invalid JSON refused untouched. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -188,3 +189,59 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## Cline adapter (2026-12-28)
+
+Scope: the agreed client backlog, one harness per change. The `cline` adapter
+targets Cline (IDE extension, `cline` CLI and SDK share `~/.cline/`). It follows
+the existing adapter contract: private bridge profile, managed MCP entry,
+managed instruction block, skill, offline preview, repeat connect without
+duplicates, and refusal before writes.
+
+Sources checked on 2026-12-28 (`docs.cline.bot`): `getting-started/config`
+(`~/.cline/` applies globally; MCP settings in
+`~/.cline/data/settings/cline_mcp_settings.json`; global rules in
+`~/.cline/rules/`; project `.cline/` holds rules, workflows, skills, hooks,
+agents and plugins but no MCP settings; `CLINE_DIR` replaces `~/.cline/`,
+`CLINE_DATA_DIR` replaces `~/.cline/data/`), `mcp/configuring-mcp-servers`
+(`mcpServers` with `command`, `args`, `env`, optional `alwaysAllow` and
+`disabled`; stdio entries carry no `type`; the user approves tool use unless
+auto-approval is on), `features/cline-rules` (rules are plain Markdown;
+`AGENTS.md` at the workspace root is read), `features/skills`
+(`~/.cline/skills/<name>/SKILL.md` with `name` and `description` frontmatter).
+
+Design choices: the entry is exactly `command` and `args` — no transport
+`type` (not in the documented stdio example) and no `alwaysAllow` (Camp must not
+switch on auto-approval). `--project` is refused because Cline documents no
+project MCP configuration. Instructions go into Camp's own
+`~/.cline/rules/agent-camp.md`; a non-empty file with that name and no Camp
+markers is refused untouched. The shared `~/.agents/AGENTS.md` that Cline also
+reads globally is not used, because other harnesses read it too. `$` in the
+launcher path or profile name is refused because `${...}` handling in MCP
+values is undocumented.
+
+Deterministic regression tests (`camp-cli/clients/cline_test.go`) cover the
+`mcpServers` merge with other servers (including `env`, `alwaysAllow` and
+`disabled`) and other top-level settings preserved, the exact entry shape,
+repeat connect, a reconnect replacing a disabled Camp entry without writing
+`alwaysAllow`, `CLINE_DIR`/`CLINE_DATA_DIR` relocation (and a relative
+override refused), the project-scope refusal, the unowned rule file refusal
+with nothing written, malformed configurations refused untouched, `$`
+refusal, and a preview that neither writes nor exposes unrelated credentials.
+The setup wizard detects a `cline` executable.
+
+Not verified: no Cline installation or model session was available in the
+sandbox. Configuration tests are not live evidence. Not exercised: Windows
+paths, the older `~/Documents/Cline/Rules` global rules location, whether
+`${...}` is expanded in MCP values (refused as a precaution). Manual
+check-list for a machine with Cline:
+
+1. `camp connect cline --print`, then `camp connect cline --profile NAME`.
+2. Reload the IDE window (or start a new `cline` CLI session). MCP Servers
+   lists `agent-camp` with its tools.
+3. Ask for the Camp rules of a space the device may read. Confirm a Camp tool
+   call appears, asks for approval, and the answer cites the space's rules.
+4. Ask for a space the device may not access and confirm the tool returns an
+   access denial instead of content.
+5. `camp connect cline --profile NAME` again: still one `agent-camp` entry and
+   one rule file.

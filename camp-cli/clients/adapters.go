@@ -46,7 +46,8 @@ var (
 	Gemini           = Client{"gemini"}
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2}
+	Cline            = Client{"cline"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Cline}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -66,6 +67,16 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 		"args":    []string{"bridge", "--profile", profile.Name},
 	}
 	return entry
+}
+
+// clineServerEntry follows Cline's documented stdio example in
+// cline_mcp_settings.json: command and args, without a transport type and
+// without alwaysAllow, so Camp tool calls keep asking for approval.
+func clineServerEntry(profile profiles.Profile) map[string]any {
+	return map[string]any{
+		"command": profile.Launcher,
+		"args":    []string{"bridge", "--profile", profile.Name},
+	}
 }
 
 // installClaudeDesktop prints the merge snippet: the desktop config is a

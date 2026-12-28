@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `cline`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -192,6 +192,17 @@ configuration files, `OPENCODE_CONFIG`/`OPENCODE_CONFIG_CONTENT` overrides,
 wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
+
+Cline keeps MCP servers only in the user-level
+`~/.cline/data/settings/cline_mcp_settings.json` (`CLINE_DIR` and
+`CLINE_DATA_DIR` relocate the directories); its project `.cline/` directory has
+no MCP settings, so `connect cline --project` is refused. The entry is
+`command` and `args` without `alwaysAllow`, so Cline keeps asking before Camp
+tool calls. Startup instructions go into Camp's own `~/.cline/rules/agent-camp.md`
+as a managed block; a file with that name and no Camp markers is left
+untouched and the install is refused. Skills go to `~/.cline/skills/`. Launcher
+paths and profile names containing `$` are rejected because Cline does not
+document `${...}` handling in MCP values.
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block
