@@ -10,6 +10,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -162,6 +163,9 @@ func exchange(ctx context.Context, p *process, code string, callback camp.Callba
 		case "result":
 			return camp.RunOutput{Value: msg.Result, Stdout: msg.Stdout}, nil
 		case "error":
+			if strings.HasPrefix(msg.Error, "camp_sdk: ") {
+				return camp.RunOutput{}, &camp.SDKError{Message: strings.TrimPrefix(msg.Error, "camp_sdk: ")}
+			}
 			return camp.RunOutput{}, errors.New(msg.Error)
 		default:
 			return camp.RunOutput{}, errors.New("invalid runner frame")

@@ -2,10 +2,13 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/denisqq/agent-camp/camp-server/camp"
 )
 
 func TestRealMontySDKAndLimits(t *testing.T) {
@@ -48,5 +51,25 @@ func TestRealMontySDKAndLimits(t *testing.T) {
 	result, err = pool.Execute(ctx, "6*7", cb)
 	if err != nil || result.Value != float64(42) {
 		t.Fatalf("pool did not recover: %+v %v", result, err)
+	}
+}
+
+func TestRealMontyCallbackErrorIsSDKError(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	_, err = pool.Execute(context.Background(), "from camp_sdk import camp\ncamp.read('/a')", func(context.Context, string, map[string]any) (any, error) {
+		return nil, errors.New("access denied")
+	})
+	var sdkErr *camp.SDKError
+	if !errors.As(err, &sdkErr) || sdkErr.Message != "access denied" {
+		t.Fatalf("callback error was not surfaced as SDKError: %v", err)
 	}
 }

@@ -5,11 +5,13 @@ import argparse
 import base64
 import importlib.metadata
 import json
+import secrets
 import sys
 
 from pydantic_monty import ClassInstance, CollectString, ExternalModule, Monty
 
 MAX_FRAME = 2 * 1024 * 1024
+SDK_ERROR_PREFIX = "camp_sdk:" + secrets.token_hex(16) + ":"
 
 
 def receive():
@@ -37,7 +39,7 @@ class Camp:
         send({"type": "call", "method": method, "args": args})
         reply = receive()
         if reply.get("error"):
-            raise RuntimeError(reply["error"])
+            raise RuntimeError(SDK_ERROR_PREFIX + str(reply["error"]))
         return reply.get("result")
 
     def help(self, topic=""):
@@ -168,9 +170,17 @@ def main():
                 if len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode()) > 16384:
                     raise ValueError("result limit")
                 send(result)
-            except Exception:
-                # Program exceptions may embed private values. The coordinator tracks read dependencies.
-                send({"type": "error", "error": "Python execution failed or exceeded its limits"})
+            except Exception as exc:
+                # Program exceptions may embed private values. Only trusted
+                # broker callback errors are safe to describe to the caller.
+                message = "Python execution failed or exceeded its limits"
+                try:
+                    original = exc.exception()
+                except Exception:
+                    original = None
+                if isinstance(original, RuntimeError) and str(original).startswith(SDK_ERROR_PREFIX):
+                    message = "camp_sdk: " + str(original)[len(SDK_ERROR_PREFIX):]
+                send({"type": "error", "error": message})
 
 
 if __name__ == "__main__":

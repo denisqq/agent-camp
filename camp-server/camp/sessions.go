@@ -167,7 +167,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	}
 	if prior, e := s.Broker.Store.Operation(ctx, current, op); e == nil {
 		if prior.Fingerprint != fingerprint {
-			return Receipt{}, ErrConflict
+			return Receipt{}, fmt.Errorf("%w: operation_id already used with different code; use a new operation_id", ErrConflict)
 		}
 		return s.returnReceipt(ctx, p, prior)
 	} else if !errors.Is(e, ErrNotFound) {
@@ -175,7 +175,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	}
 	if previous, _, e := s.State.Execution(ctx, objectKey); e == nil {
 		if previous.Receipt.Fingerprint != fingerprint {
-			return Receipt{}, ErrConflict
+			return Receipt{}, fmt.Errorf("%w: operation_id already used with different code; use a new operation_id", ErrConflict)
 		}
 		if previous.Receipt.Status == "pending" && s.Now().After(previous.Deadline) {
 			previous.Receipt.Status = "failed"
@@ -228,6 +228,10 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		result.Result = nil
 		result.Stdout = ""
 		result.Error = "execution failed"
+		var sdkErr *SDKError
+		if errors.As(runerr, &sdkErr) {
+			result.Error = sdkErr.Message
+		}
 		if errors.Is(runerr, context.DeadlineExceeded) || errors.Is(runctx.Err(), context.DeadlineExceeded) {
 			result.Status = "timeout"
 		}
@@ -256,6 +260,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 				result.Error = "commit not accepted"
 				if errors.Is(commitErr, ErrConflict) {
 					result.Status = "conflict"
+					result.Error = "conflict: another change was accepted first; call camp.refresh() and re-apply with a new operation id"
 				}
 			}
 		}

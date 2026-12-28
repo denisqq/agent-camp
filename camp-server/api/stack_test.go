@@ -192,6 +192,11 @@ func testMontyMCPStack(t *testing.T, objects objectstore.Store, python string) {
 	if rules.Status != "no_changes" || !strings.Contains(string(payload), "Read existing documents") {
 		t.Fatal("MCP rules read", rules)
 	}
+	var denied camp.Receipt
+	call("run", map[string]any{"session_id": start.ID, "operation_id": "denied-read", "code": "from camp_sdk import camp\ncamp.read('/skills/review', space='bob')"}, &denied)
+	if denied.Status != "failed" || !strings.Contains(denied.Error, "access denied") {
+		t.Fatalf("SDK access denial was not actionable: %+v", denied)
+	}
 	var largeMetadata camp.Receipt
 	call("run", map[string]any{"session_id": start.ID, "operation_id": "read-metadata", "code": "from camp_sdk import camp\ncamp.read('/rules/metadata', space='shared')"}, &largeMetadata)
 	if largeMetadata.Status != "no_changes" {
