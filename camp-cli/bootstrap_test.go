@@ -3,6 +3,7 @@ package campcli
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +26,11 @@ func TestBootstrapClaudeJSON(t *testing.T) {
 	}
 	if payload.Hook.Event != "SessionStart" || payload.Hook.Context == "" {
 		t.Fatalf("missing startup context: %s", out.String())
+	}
+	for _, want := range []string{"cursor", "camp.refresh()", "next_separator"} {
+		if !strings.Contains(payload.Hook.Context, want) {
+			t.Fatalf("startup context missing %q: %s", want, payload.Hook.Context)
+		}
 	}
 }
 
