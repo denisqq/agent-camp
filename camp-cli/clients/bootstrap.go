@@ -57,6 +57,58 @@ func defaultServerName(name string) string {
 	return name
 }
 
+// mergeZCodeServer adds the Camp entry under the nested "mcp.servers" key of a
+// ZCode configuration, keeping every other setting of the file.
+func mergeZCodeServer(old []byte, name string, profile profiles.Profile) ([]byte, error) {
+	doc, err := jsonObject(old)
+	if err != nil {
+		return nil, err
+	}
+	mcp, err := objectField(doc, "mcp")
+	if err != nil {
+		return nil, err
+	}
+	servers, err := objectField(mcp, "servers")
+	if err != nil {
+		return nil, err
+	}
+	servers[name] = zcodeServerEntry(profile)
+	mcp["servers"] = servers
+	doc["mcp"] = mcp
+	return marshalConfig(doc)
+}
+
+// zcodeAgentsMCPWouldBeHidden reports whether adding a Camp server would make
+// ZCode stop loading the .agents/mcp.json of the same scope: ZCode ignores that
+// file entirely once the .zcode configuration of the scope holds any server.
+func zcodeAgentsMCPWouldBeHidden(config installTarget) (bool, error) {
+	current, err := readInstallTarget(config)
+	if err != nil {
+		return false, err
+	}
+	if len(current) > 0 {
+		if doc, err := jsonObject(current); err == nil {
+			if mcp, ok := doc["mcp"].(map[string]any); ok {
+				if servers, ok := mcp["servers"].(map[string]any); ok && len(servers) > 0 {
+					return false, nil
+				}
+			}
+		}
+		// An unreadable ZCode configuration fails later in its renderer.
+	}
+	shared, err := readInstallTarget(installTarget{config.root, ".agents/mcp.json"})
+	if err != nil || len(shared) == 0 {
+		return false, err
+	}
+	// A malformed shared file is not Camp's to judge; ZCode cannot load it either way.
+	doc, err := jsonObject(shared)
+	if err != nil {
+		return false, nil
+	}
+	servers, ok := doc["mcpServers"].(map[string]any)
+	return ok && len(servers) > 0, nil
+}
+
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
 	if err := profile.Validate(); err != nil {
@@ -69,6 +121,11 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
+	// ZCode's documentation does not say whether ${...} in MCP values is
+	// expanded. Refuse rather than write a launcher that could change silently.
+	if client == ZCode && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("ZCode does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -80,12 +137,24 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err != nil {
 		return plan, err
 	}
+	if client == ZCode {
+		hidden, err := zcodeAgentsMCPWouldBeHidden(locations.config)
+		if err != nil {
+			return plan, err
+		}
+		if hidden {
+			return plan, fmt.Errorf("ZCode ignores the .agents/mcp.json of this scope once its .zcode configuration holds an MCP server; merge that file into the ZCode configuration first, then reconnect")
+		}
+	}
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
 			return mergeNativeServer(old, client, name, profile)
 		}
 		if client == Codex {
 			return mergeCodexServer(old, name, profile)
+		}
+		if client == ZCode {
+			return mergeZCodeServer(old, name, profile)
 		}
 		doc, err := jsonObject(old)
 		if err != nil {
@@ -106,7 +175,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -154,8 +223,14 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		}
 	}
 	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
+	if client == ZCode {
+		detail = "Start a new ZCode task, or send /reload in an open task, to load Camp and its startup instructions; Settings → MCP Servers lists agent-camp. Generated files do not verify a live connection."
+	}
 	if scope.Project {
 		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
+		if client == ZCode {
+			detail = "Start a new ZCode task in this workspace, or send /reload in an open one. ZCode connects workspace MCP servers only after you trust agent-camp under Settings → MCP Servers. Generated files do not verify a live connection."
+		}
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
 	for _, file := range plan.files {

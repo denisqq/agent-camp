@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `zcode`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -192,6 +192,19 @@ configuration files, `OPENCODE_CONFIG`/`OPENCODE_CONFIG_CONTENT` overrides,
 wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
+
+ZCode keeps MCP servers under the nested `mcp.servers` key: in
+`~/.zcode/cli/config.json` for the user and in `<project>/.zcode/config.json`
+for a workspace (ZCode connects those only after the user trusts the server in
+Settings). Instructions go to `~/.zcode/AGENTS.md` or the project root
+`AGENTS.md` as a managed block, skills to `.zcode/skills/` of the same scope.
+ZCode ignores the `.agents/mcp.json` of a scope entirely once the `.zcode`
+configuration of that scope holds any MCP server, so `connect` refuses before
+writes when adding Camp would hide a non-empty shared file; merge it into the
+ZCode configuration first. Launcher paths and profile names containing `$` are
+rejected because ZCode does not document `${...}` handling in MCP values. A
+reconnect writes the Camp entry without `"enabled": false`, which re-enables a
+server disabled in ZCode Settings.
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block

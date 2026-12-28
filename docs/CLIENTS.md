@@ -19,6 +19,7 @@ camp connect codex claude-code --profile work
 | Hermes Agent | `hermes` | An initialized user profile |
 | Gemini CLI | `gemini` | User or trusted project |
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
+| ZCode (Z.ai) | `zcode` | User or workspace (workspace servers need trust) |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -34,6 +35,36 @@ for the difference between tested adapters and verified live client versions.
 
 Use `camp connect <client> --project --print` to preview project-level changes.
 Camp preserves other MCP entries, including Trail-code.
+
+## ZCode (Z.ai)
+
+The `zcode` adapter targets ZCode, the agent harness of Z.ai, as described in
+its MCP, Agent and Skill documentation. It is **configuration-tested**: the
+entry follows the documented `mcp.servers` shape, and regression tests cover
+existing servers, repeat connects, malformed configuration, the `.agents`
+precedence rule, and previews. No live ZCode session has been exercised, so a
+generated configuration is not evidence that the agent follows the Camp
+workflow.
+
+```sh
+camp connect zcode --profile work            # user scope
+camp connect zcode --profile work --project  # workspace scope
+```
+
+| | ZCode (`zcode`) |
+|---|---|
+| Scope | User: `mcp.servers` in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill in `~/.zcode/skills/using-agent-camp/`. Workspace: `mcp.servers` in `<project>/.zcode/config.json`, managed block in the project root `AGENTS.md`, skill in `<project>/.zcode/skills/`. |
+| Entry shape | `command` and `args`, following the documented stdio example; no transport `type` |
+| After connect | Start a new ZCode task, or send `/reload` in an open task. ZCode reads `AGENTS.md` when a task starts. |
+| Verify | Settings → MCP Servers lists `agent-camp` with a connection status. In a workspace, ZCode connects the server only after you click **Trust**; Camp grants no trust itself. |
+| Refused input | A launcher path or profile name containing `$`: ZCode does not document `${...}` handling in MCP values. |
+| `.agents/mcp.json` | ZCode ignores the `.agents/mcp.json` of a scope entirely once the `.zcode` configuration of that scope holds any MCP server. `connect` refuses before writes when adding Camp would hide such a file; merge it into the ZCode configuration first, then reconnect. |
+| Disabled server | ZCode stores `"enabled": false` in the entry. `camp connect zcode` writes the entry again without that flag, so a Camp server you disabled in Settings is enabled again by a reconnect. |
+| Limits | Workspace servers win over user servers with the same name. No custom home directory or Windows paths are documented for ZCode; the adapter uses the home directory. |
+
+Remove the connection like the others: delete the `agent-camp` entry from
+`mcp.servers`, the skill directory, and the managed block between the Camp
+markers in `AGENTS.md`.
 
 ## Generic MCP
 

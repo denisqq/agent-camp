@@ -30,6 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| ZCode | `mcp.servers` entry in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill in `~/.zcode/skills/`; workspace `.zcode/config.json`, root `AGENTS.md`, `.zcode/skills/` | Configuration tests only. Workspace servers need the user's trust; `.agents/mcp.json` precedence guarded; `$` refused; invalid JSON refused untouched. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -188,3 +189,51 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## ZCode adapter (2026-12-28)
+
+Scope: the agreed client backlog, one harness per change. The `zcode` adapter
+targets ZCode, the agent harness of Z.ai (not the GLM model and not a GLM
+compatibility mode). It follows the existing adapter contract: private bridge
+profile, managed MCP entry, managed instruction block, skill, offline preview,
+repeat connect without duplicates, and refusal before writes.
+
+Sources checked on 2026-12-28 (`zcode.z.ai/en/docs`): `mcp-services` (user
+`~/.zcode/cli/config.json` and workspace `<project>/.zcode/config.json`, both
+under `mcp.servers`; the stdio example `command`/`args`/`env`; `"enabled":
+false`; workspace servers must be trusted; `.zcode` takes precedence over
+`.agents/mcp.json` within a scope, which is then ignored entirely; new sessions
+pick up changes, `/reload` in an open task), `agents` (global
+`~/.zcode/AGENTS.md` and workspace root `AGENTS.md`, concatenated, no
+`@import`, subdirectories not scanned, `CLAUDE.md` not read), `skill`
+(`~/.zcode/skills/<name>/SKILL.md`, `<project>/.zcode/skills/<name>/SKILL.md`;
+`name` and `description` frontmatter required), `safety-confirm` (permission
+modes are the user's choice; Camp changes none).
+
+Deterministic regression tests (`camp-cli/clients/zcode_test.go`) cover the
+nested `mcp.servers` merge with other servers (including `env` and `"enabled":
+false`) and other settings preserved, the exact entry shape, repeat connect, a
+reconnect replacing a disabled Camp entry, the workspace install (`.zcode`
+files and the root `AGENTS.md`), the `.agents/mcp.json` precedence refusal in
+both scopes (and no refusal once the ZCode configuration already holds a
+server, or when the shared file is empty), malformed configurations refused
+untouched, `$` refusal, the skill in ZCode's documented location, and a preview
+that neither writes nor exposes unrelated credentials.
+
+Not verified: no ZCode installation or model session was available in the
+sandbox. Configuration tests are not live evidence. Not documented by ZCode
+and therefore not covered: a custom home directory, Windows paths, and
+`${...}` handling in MCP values (refused as a precaution). Manual check-list
+for a machine with ZCode:
+
+1. `camp connect zcode --print`, then `camp connect zcode --profile NAME`.
+2. Settings → MCP Servers (User) lists `agent-camp` with a connected status.
+3. Start a new ZCode task (or send `/reload`): the task sees the Camp tools and
+   the `AGENTS.md` block. Ask for the Camp rules of a space the device may read
+   and confirm a Camp tool call appears.
+4. Ask for a space the device may not access and confirm the tool returns an
+   access denial instead of content.
+5. For `--project`: trust `agent-camp` under Settings → MCP Servers for the
+   workspace, then repeat steps 3–4 in a task in that folder.
+6. `camp connect zcode --profile NAME` again: still one `agent-camp` entry and
+   one managed block.
