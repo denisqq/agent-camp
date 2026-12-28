@@ -18,7 +18,7 @@
 
 Машинный путь работоспособен: `camp connect` → `camp doctor --write` → MCP `map`/`start`/`run` (запись знания) → новый процесс-сессия → `map`/`read`/`write` с использованием сохранённого маркера. Перезапуск сервера сохраняет документ и доступ; замена сервера v0.4.2 → v0.4.3 на тех же данных сохраняет документ и credential устройства; закрытое пространство не попадает в discovery, а `map`/`start` по нему возвращают `access denied`.
 
-Порог 10 минут **не подтверждён**: измерены только секунды на команды в лаборатории; живые приложения и чистое устройство не проверены. Главное подтверждённое препятствие — `camp connect` завершался словами “connected” без понятного разделения «доступ проверен» и «клиент ещё не перезагружен»; в этой итерации оно исправлено (раздел 6). Второй проход (раздел 8) закрыл ещё два поведенческих дефекта: потерянные ошибки SDK внутри `run` и невосстановимый конфликт. Второе — приглашение на закрытый сервер требует ручного переноса кода длиной 101 символ; это продуктовое решение, а не исправление в этой итерации.
+Порог 10 минут **не подтверждён**: измерены только секунды на команды в лаборатории; живые приложения и чистое устройство не проверены. Главное подтверждённое препятствие — `camp connect` завершался словами “connected” без понятного разделения «доступ проверен» и «клиент ещё не перезагружен»; в этой итерации оно исправлено (раздел 6). Второй проход (раздел 8) закрыл ещё два поведенческих дефекта: потерянные ошибки SDK внутри `run` и невосстановимый конфликт. Второе — приглашение на закрытый сервер требует ручного переноса кода длиной 101 символ; это продуктовое решение, а не исправление в этой итерации. Третий проход (раздел 9) закрыл три P2-регрессии, подтверждённые независимым review; четвёртый (раздел 10) добавил адаптеры GitHub Copilot (VS Code) и Windsurf уровня configuration-tested — живые IDE-сессии не проверены.
 
 ## 3. Сценарии, команды и наблюдения
 
@@ -167,3 +167,80 @@ Verify write access and the loaded tools: camp doctor --profile "127-0-0-1-18090
 - Живые LLM-сессии Hermes/Codex, чистое macOS-устройство, npm/npx, Herdr, production и штатный `camp update` не проверены.
 - Приглашение (101-символьный код) остаётся продуктовым решением.
 - Устаревшее чтение в pinned-сессии не помечается отдельным флагом; агент видит `snapshot`, но должен сам решить, когда делать `refresh`. Это соответствует документированной модели сессий, а не дефект этого прохода.
+
+## 9. Третий проход (2026-12-28): P2-регрессии PR #18, подтверждённые независимым проверяющим
+
+Коммиты `3d66b46` и `3eef9b4`. Источник — независимый review (диагностические артефакты `camp-review-*` в scratch). Каждый случай сначала закреплён regression-тестом на реальном Monty (`CAMP_TEST_PYTHON`), затем минимально исправлен; прежний green CI не считался доказательством отсутствия дефектов.
+
+### 9.1 Подделка доверенной ошибки SDK из пользовательского кода — PASS (исправлено)
+
+- Воспроизведение: внутри `run` выполнить `try: camp.read('/missing', space='not-allowed') except RuntimeError as err: marker = str(err)` и затем `raise RuntimeError(marker + ' SYNTHETIC_PRIVATE_VALUE')`.
+- До: доверенность определялась случайным строковым префиксом в `str(err)`, который пользовательский код видел; receipt становился `access denied SYNTHETIC_PRIVATE_VALUE`.
+- После: `runner/camp_runner.py` больше не содержит nonce и не решает доверенность. Go-координатор (`camp-server/runner/runner.go`, `exchange`) запоминает ошибку callback, шлёт в Python только класс из `camp.SafeCallbackError` (явный allowlist: `access denied`, `invalid request`, `conflict`, `not found`; иначе `Camp SDK call failed`) и при кадре `"error"` от Python возвращает `SDKError` только по записанной ошибке. `context.Canceled`/`DeadlineExceeded` пробрасываются; прочие Python-исключения остаются `execution failed`.
+- Тест: `TestRealMontyForgedCallbackErrorDoesNotLeak` (`camp-server/runner/runner_test.go`): класс остаётся `access denied`, синтетическое значение не попадает в ошибку.
+
+### 9.2 Утечка внутренних ошибок хранилища через callback — PASS (исправлено)
+
+- Воспроизведение: injected callback error `open /synthetic/private/storage/HEAD: permission denied` доходила наружу как `camp_sdk: open /synthetic/private/storage/HEAD: permission denied` и была видна пользовательскому Python-коду.
+- После: в Python уходит только `camp.SafeCallbackError(err)`; наружу — только безопасный класс. Полезные semantics сохранены: `conflict`/`invalid request`/`access denied`/`not found` различимы, восстановление после конфликта (`camp.refresh()` + новый `operation_id`) работает; атомарность, ACL и replay-инварианты не менялись.
+- Тесты: `TestRealMontyCallbackErrorHidesInternalDetail`, `TestRealMontyInternalCallbackDetailHiddenFromUserCode`, `TestRealMontyCallbackErrorClassStaysVisible`.
+
+### 9.3 Терминальный отказ review оставался `unconfirmed` — PASS (исправлено)
+
+- Воспроизведение: receipt `{status: failed, error: access denied}` (также `not found`, `object not found`) давал `reviewRefused == false`; Herdr `draft.pending` не снимался, редактирование блокировалось, replay старой operation сохранял отказ.
+- После (`installer/workspace/review.go`): `timeout` больше не считается отказом — действие могло выполниться; `failed` с `execution failed`/`invalid request`/`access denied`/`not found`/`object not found` — окончательный отказ; прочие `failed` — неизвестный исход, `pending` сохраняется.
+- Тест: `TestReviewRefusalRequiresDefinitiveReceipt` — 11 случаев (`pending`, `timeout`, неизвестный `failed` → не отказ; `conflict` и явные отказы → отказ).
+
+### Проверки третьего прохода (перезапущены на финальном HEAD четвёртого прохода)
+
+- `go build ./...`, `go vet ./...` — PASS.
+- `go test -count=1 ./...` с `CAMP_TEST_PYTHON` (реальный Monty) — все пакеты `ok`.
+- `go test -race -count=1 ./camp-server/runner ./camp-server/camp ./camp-server/api ./camp-cli/...` — `ok` (полный `go test -race ./...` целиком не заявляется).
+- `docker build -t agent-camp .` — PASS (обязателен, так как менялся runner).
+- Исходные exploit-сценарии независимого проверяющего выполняются через указанные regression-тесты, а не через self-check.
+
+## 10. Четвёртый проход (2026-12-28): backlog расширения клиентов — GitHub Copilot (VS Code) и Windsurf/Cascade
+
+Разрешение: пользователь расширил scope на согласованный backlog `agent-camp:/backlog/harness-coverage`; партия — tier-1: Copilot в VS Code и Windsurf. Live-чтение backlog через Camp MCP оказалось недоступно: `map()` отвечает, но `run()` с любым `camp.*` возвращает `execution failed` (сессия `18396e61-7cd1-433f-a3ce-94ede1632afa`); содержимое карточек не прочитано, ретраи не выполнялись, записей в Camp нет. Состав партии взят из явного указания пользователя. ZCode/Z.ai, Cline/Kiro/Kilo и GLM-совместимость в этот проход не начинались.
+
+Официальные источники (открыты 2026-12-28): `code.visualstudio.com/docs/copilot/customization/mcp-servers` (user `mcp-config.json` под `$COPILOT_HOME`, workspace-root `.mcp.json`, stdio `type`/`command`/`args`), `code.visualstudio.com/docs/copilot/customization/custom-instructions` (`.github/copilot-instructions.md` или `AGENTS.md`; «не создавать конкурирующую копию»), `docs.windsurf.com/windsurf/cascade/memories` (`~/.codeium/windsurf/memories/global_rules.md`, 6000 символов; `.windsurf/rules/*.md`, 12000/файл).
+
+### Что добавлено — только существующий контракт адаптеров (`Install`/`Preview`, managed MCP entry, managed block, `.camp-backup`, dry-run)
+
+- `camp connect copilot`: user — `$COPILOT_HOME/mcp-config.json` (по умолчанию `~/.copilot`), `copilot-instructions.md`, `skills/using-agent-camp`; `--project` — `.mcp.json`, `.github/copilot-instructions.md` (или блок в существующий непустой `AGENTS.md`), `.github/skills/using-agent-camp`. Запись `type: stdio`; launcher с `${` отклоняется до записи.
+- `camp connect windsurf`: user — `~/.codeium/windsurf/mcp_config.json` (форма официального примера, без `type`), managed block в `memories/global_rules.md` без ссылки на неустановленный skill; лимит 6000 символов проверяется до записи; `--project` отклоняется (документирован только user-level MCP); `$` в launcher или имени профиля отклоняется.
+- Уровень: **configuration-tested / experimental**. Слово «поддерживается» не используется.
+
+### Сценарии и статусы
+
+| Сценарий | Ожидаемый результат | Наблюдение / доказательство | Статус |
+|---|---|---|---|
+| Copilot user: существующий конфиг, повторный connect | чужие `mcpServers` и settings сохранены, нет дублей, skill и инструкции установлены один раз | `TestCopilotUserInstallMergesExistingConfigAndRepeats` | PASS (config) |
+| Copilot `COPILOT_HOME` absolute / relative | absolute переносит конфиг, инструкции и skill; relative — отказ до записи | `TestCopilotCustomHomeSelectsProfile` | PASS |
+| Copilot `--project` | `.mcp.json`, `.github/skills/...`, существующий `copilot-instructions.md` сохранён с одним блоком | `TestCopilotProjectInstallUsesWorkspaceFiles` | PASS |
+| Copilot `--project` с непустым `AGENTS.md` | блок в `AGENTS.md`, конкурирующего файла нет | `TestCopilotProjectReusesExistingAgentsFile` | PASS |
+| Copilot malformed JSON (user и project) | отказ, файл не изменён, нет backup и частичной установки | `TestCopilotMalformedConfigLeftUntouched` | PASS |
+| Copilot launcher с `${` | отказ до записи | `TestCopilotRefusesInterpolatedLauncher` | PASS |
+| Windsurf user: конфиг + правила, повтор | чужие entries сохранены, нет `type`, один блок, нет skill, лимит соблюдён | `TestWindsurfUserInstallMergesRulesAndRepeats` | PASS |
+| Windsurf `--project` | отказ до записи | `TestWindsurfProjectScopeRefusedBeforeWrites` | PASS |
+| Windsurf `$` в launcher / имени профиля | отказ до записи | `TestWindsurfRefusesDollarInLauncherAndProfile` | PASS |
+| Windsurf 6000 / 6001 символов | ровно 6000 принято, 6001 отказ без записи | `TestWindsurfGlobalRulesLimit` | PASS |
+| Preview `--print` (оба) | только Camp-owned содержимое, без чужих secrets, без записей | `TestTier1PreviewHidesExistingSettingsAndWritesNothing`; CLI в lab: `camp-tier1 connect copilot windsurf --profile work --print` → `evidence/tier1-preview.json` (`access: unverified`, 3 и 2 файла), файлов не записано | PASS |
+| CLI: ключи в `connect`, `windsurf --project` | usage содержит `copilot\|windsurf`; `--project` exit 1 с явной причиной | выполнено в lab на свежесобранном бинарнике | PASS |
+| Живой Copilot в VS Code: agent находит Camp → read/write → новая сессия использует знание → denied space недоступен | tool call в новом чате, отказ по закрытому пространству | нет VS Code и Copilot access в песочнице | NOT TESTED |
+| Живой Windsurf/Cascade: тот же сценарий | tool call в новой сессии Cascade | нет Windsurf и модельной авторизации | NOT TESTED |
+| Copilot CLI / JetBrains / cloud agents | — | вне scope; user-файл может читать Copilot CLI, но не проверено | NOT TESTED |
+| Windsurf team allowlist / approvals | — | не проверялось; auto-approve/trust не включается | NOT TESTED |
+| Сборка сайта Docusaurus | — | нет `website/node_modules`; новых страниц нет, `docs.include`/sidebar не менялись | NOT TESTED |
+
+Ручной check-list для машины с IDE — в `docs/evaluations/camp-bootstrap.md` (раздел «Tier-1 adapters»).
+
+### Проверки четвёртого прохода
+
+`go build ./...`, `go vet ./...`, `go test -count=1 ./...` с `CAMP_TEST_PYTHON`, `go test -race -count=1 ./camp-cli/...` — PASS на финальном HEAD после последней правки. Docker build для этого изменения не требуется (runner не менялся).
+
+## 11. Итог и следующий шаг
+
+- Пользователь получил: (1) закрытие трёх подтверждённых P2-регрессий — подделка и утечка ошибок SDK, терминальный отказ review; (2) два tier-1 адаптера `copilot` и `windsurf` уровня configuration-tested с честной маркировкой и ручным check-list.
+- Не проверено: живые IDE-сессии Copilot/Windsurf, Copilot CLI/JetBrains/cloud-агенты, Windsurf team allowlists, сборка сайта, production; порог 10 минут для новых клиентов не измерялся. Время выполнения команд в lab не является временем пользователя.
+- Следующий шаг: независимая проверка Hermes (самопроверка не является review); затем на машине с VS Code и Windsurf выполнить ручной check-list и записать фактические версии; следующая партия backlog — только по отдельному разрешению.
