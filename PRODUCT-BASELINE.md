@@ -191,7 +191,21 @@ Verify write access and the loaded tools: camp doctor --profile "127-0-0-1-18090
 - После (`installer/workspace/review.go`): `timeout` больше не считается отказом — действие могло выполниться; `failed` с `execution failed`/`invalid request`/`access denied`/`not found`/`object not found` — окончательный отказ; прочие `failed` — неизвестный исход, `pending` сохраняется.
 - Тест: `TestReviewRefusalRequiresDefinitiveReceipt` — 11 случаев (`pending`, `timeout`, неизвестный `failed` → не отказ; `conflict` и явные отказы → отказ).
 
-### Проверки третьего прохода (перезапущены на финальном HEAD четвёртого прохода)
+### 9.4 Обработанная ошибка SDK ошибочно классифицировала позднейшую ошибку программы — PASS (исправлено)
+
+- Воспроизведение (независимый review): внутри `run` код ловит ошибку `camp.read(...)` (`access denied`) и продолжает работу; позднее независимое исключение (`1/0`, `RuntimeError('user')`) получало класс старой callback-ошибки, потому что `exchange` помнил `callbackErr` до конца запуска.
+- Probe на реальном Monty: класс хоста через границу песочницы не сохраняется (`exception()` возвращает `builtins.RuntimeError` с теми же args), песочница не может объявлять классы с наследованием.
+- После: Python-хост шлёт маркер `camp_sdk` только если непойманное исключение — `RuntimeError`, чьи args совпадают с **записью самого хоста** о последней ошибке callback (запись сбрасывается при каждом новом вызове SDK и в конце запуска); Go использует класс только из своей записи (`callbackErr`), иначе `execution failed`. Подделанный текст (`access denied SYNTHETIC_PRIVATE_VALUE`) теперь остаётся generic, а не получает ложную причину.
+- Тесты: `TestRealMontyHandledCallbackErrorThenProgramErrorIsGeneric` (4 случая + re-raise пойманной SDK-ошибки), обновлённый `TestRealMontyForgedCallbackErrorDoesNotLeak`; RED на прежней логике подтверждён (`evidence/runner-prefix.log`), GREEN после исправления (`evidence/runner-postfix.log`).
+
+### 9.5 Коллизия имени сервера и чужой SKILL.md перезаписывались — PASS (исправлено)
+
+- Воспроизведение: существующий `mcpServers["agent-camp"]` с другим `command`/`args`, лишними `env`/`tools` или другим транспортом молча заменялся; таблица `[mcp_servers.agent-camp]` в Codex (включая подтаблицу `.env`) заменялась целиком; чужой `SKILL.md` по пути Camp заменялся на копию Camp.
+- После: Camp заменяет только запись своей формы (stdio, строковый `command`, `args = ["bridge","--profile",…]`; для Codex — ключи ⊆ command/args/env_vars, `env_vars` ровно как у Camp); старый путь launcher обновляется, всё прочее — отказ до записи без backup и частичной установки. Codex: подтаблица или изменённые `env_vars` — отказ. `SKILL.md` заменяется только если он текущий или более ранний навык Camp (frontmatter `name: using-agent-camp`), иначе отказ.
+- Тесты: `TestForeignServerEntryIsLeftUntouched`, `TestForeignSkillFileIsLeftUntouched`, `TestForeignCodexTableIsLeftUntouched`; существующие сценарии обновления (`TestArgumentsAfterClientKeepValues`, `TestCodexWhitespaceTableReinstall`, `TestCodexReinstallPreservesNestedTables`) остаются зелёными.
+- Не покрыто в этом проходе: JSON-Patch путь native-клиентов (Gemini/OpenCode/Hermes YAML) — существующее поведение замены `mcpServers[name]` не менялось; отмечено как следующий пункт.
+
+### Проверки третьего прохода (перезапущены на финальном HEAD)
 
 - `go build ./...`, `go vet ./...` — PASS.
 - `go test -count=1 ./...` с `CAMP_TEST_PYTHON` (реальный Monty) — все пакеты `ok`.
@@ -199,48 +213,19 @@ Verify write access and the loaded tools: camp doctor --profile "127-0-0-1-18090
 - `docker build -t agent-camp .` — PASS (обязателен, так как менялся runner).
 - Исходные exploit-сценарии независимого проверяющего выполняются через указанные regression-тесты, а не через self-check.
 
-## 10. Четвёртый проход (2026-12-28): backlog расширения клиентов — GitHub Copilot (VS Code) и Windsurf/Cascade
+## 10. Адаптеры Copilot и Windsurf вынесены в отдельные PR (2026-12-28)
 
-Разрешение: пользователь расширил scope на согласованный backlog `agent-camp:/backlog/harness-coverage`; партия — tier-1: Copilot в VS Code и Windsurf. Live-чтение backlog через Camp MCP оказалось недоступно: `map()` отвечает, но `run()` с любым `camp.*` возвращает `execution failed` (сессия `18396e61-7cd1-433f-a3ce-94ede1632afa`); содержимое карточек не прочитано, ретраи не выполнялись, записей в Camp нет. Состав партии взят из явного указания пользователя. ZCode/Z.ai, Cline/Kiro/Kilo и GLM-совместимость в этот проход не начинались.
+По правилу «один harness = один PR» адаптеры GitHub Copilot (VS Code) и Windsurf editor (stable) удалены из итогового diff PR #18 обычным коммитом (история сохранена: исходные коммиты `9134d1f`, `ec17d09`, `a2cd150` остаются в ветке) и перенесены в независимые ветки от актуального `origin/main` (`6ee528a`):
 
-Официальные источники (открыты 2026-12-28): `code.visualstudio.com/docs/copilot/customization/mcp-servers` (user `mcp-config.json` под `$COPILOT_HOME`, workspace-root `.mcp.json`, stdio `type`/`command`/`args`), `code.visualstudio.com/docs/copilot/customization/custom-instructions` (`.github/copilot-instructions.md` или `AGENTS.md`; «не создавать конкурирующую копию»), `docs.windsurf.com/windsurf/cascade/memories` (`~/.codeium/windsurf/memories/global_rules.md`, 6000 символов; `.windsurf/rules/*.md`, 12000/файл).
-
-### Что добавлено — только существующий контракт адаптеров (`Install`/`Preview`, managed MCP entry, managed block, `.camp-backup`, dry-run)
-
-- `camp connect copilot`: user — `$COPILOT_HOME/mcp-config.json` (по умолчанию `~/.copilot`), `copilot-instructions.md`, `skills/using-agent-camp`; `--project` — `.mcp.json`, `.github/copilot-instructions.md` (или блок в существующий непустой `AGENTS.md`), `.github/skills/using-agent-camp`. Запись `type: stdio`; launcher с `${` отклоняется до записи.
-- `camp connect windsurf`: user — `~/.codeium/windsurf/mcp_config.json` (форма официального примера, без `type`), managed block в `memories/global_rules.md` без ссылки на неустановленный skill; лимит 6000 символов проверяется до записи; `--project` отклоняется (документирован только user-level MCP); `$` в launcher или имени профиля отклоняется.
-- Уровень: **configuration-tested / experimental**. Слово «поддерживается» не используется.
-
-### Сценарии и статусы
-
-| Сценарий | Ожидаемый результат | Наблюдение / доказательство | Статус |
+| Клиент | Ветка | PR | Уровень проверки |
 |---|---|---|---|
-| Copilot user: существующий конфиг, повторный connect | чужие `mcpServers` и settings сохранены, нет дублей, skill и инструкции установлены один раз | `TestCopilotUserInstallMergesExistingConfigAndRepeats` | PASS (config) |
-| Copilot `COPILOT_HOME` absolute / relative | absolute переносит конфиг, инструкции и skill; relative — отказ до записи | `TestCopilotCustomHomeSelectsProfile` | PASS |
-| Copilot `--project` | `.mcp.json`, `.github/skills/...`, существующий `copilot-instructions.md` сохранён с одним блоком | `TestCopilotProjectInstallUsesWorkspaceFiles` | PASS |
-| Copilot `--project` с непустым `AGENTS.md` | блок в `AGENTS.md`, конкурирующего файла нет | `TestCopilotProjectReusesExistingAgentsFile` | PASS |
-| Copilot malformed JSON (user и project) | отказ, файл не изменён, нет backup и частичной установки | `TestCopilotMalformedConfigLeftUntouched` | PASS |
-| Copilot launcher с `${` | отказ до записи | `TestCopilotRefusesInterpolatedLauncher` | PASS |
-| Windsurf user: конфиг + правила, повтор | чужие entries сохранены, нет `type`, один блок, нет skill, лимит соблюдён | `TestWindsurfUserInstallMergesRulesAndRepeats` | PASS |
-| Windsurf `--project` | отказ до записи | `TestWindsurfProjectScopeRefusedBeforeWrites` | PASS |
-| Windsurf `$` в launcher / имени профиля | отказ до записи | `TestWindsurfRefusesDollarInLauncherAndProfile` | PASS |
-| Windsurf 6000 / 6001 символов | ровно 6000 принято, 6001 отказ без записи | `TestWindsurfGlobalRulesLimit` | PASS |
-| Preview `--print` (оба) | только Camp-owned содержимое, без чужих secrets, без записей | `TestTier1PreviewHidesExistingSettingsAndWritesNothing`; CLI в lab: `camp-tier1 connect copilot windsurf --profile work --print` → `evidence/tier1-preview.json` (`access: unverified`, 3 и 2 файла), файлов не записано | PASS |
-| CLI: ключи в `connect`, `windsurf --project` | usage содержит `copilot\|windsurf`; `--project` exit 1 с явной причиной | выполнено в lab на свежесобранном бинарнике | PASS |
-| Живой Copilot в VS Code: agent находит Camp → read/write → новая сессия использует знание → denied space недоступен | tool call в новом чате, отказ по закрытому пространству | нет VS Code и Copilot access в песочнице | NOT TESTED |
-| Живой Windsurf/Cascade: тот же сценарий | tool call в новой сессии Cascade | нет Windsurf и модельной авторизации | NOT TESTED |
-| Copilot CLI / JetBrains / cloud agents | — | вне scope; user-файл может читать Copilot CLI, но не проверено | NOT TESTED |
-| Windsurf team allowlist / approvals | — | не проверялось; auto-approve/trust не включается | NOT TESTED |
-| Сборка сайта Docusaurus | — | нет `website/node_modules`; новых страниц нет, `docs.include`/sidebar не менялись | NOT TESTED |
+| GitHub Copilot в VS Code | `codex/harness-copilot` | #19 | configuration-tested; live NOT TESTED |
+| Windsurf editor (stable) | `codex/harness-windsurf` | #20 | configuration-tested; live NOT TESTED; вариант Cascade (JetBrains) plugin/Cortex (`~/.config/devin/mcp_config.json`, лимит правил 12000) и Next build не покрываются |
 
-Ручной check-list для машины с IDE — в `docs/evaluations/camp-bootstrap.md` (раздел «Tier-1 adapters»).
-
-### Проверки четвёртого прохода
-
-`go build ./...`, `go vet ./...`, `go test -count=1 ./...` с `CAMP_TEST_PYTHON`, `go test -race -count=1 ./camp-cli/...` — PASS на финальном HEAD после последней правки. Docker build для этого изменения не требуется (runner не менялся).
+Общие безопасные primitives (гарды присвоения, раздел 9.5) остаются в #18 и применяются ко всем адаптерам после его слияния.
 
 ## 11. Итог и следующий шаг
 
-- Пользователь получил: (1) закрытие трёх подтверждённых P2-регрессий — подделка и утечка ошибок SDK, терминальный отказ review; (2) два tier-1 адаптера `copilot` и `windsurf` уровня configuration-tested с честной маркировкой и ручным check-list.
-- Не проверено: живые IDE-сессии Copilot/Windsurf, Copilot CLI/JetBrains/cloud-агенты, Windsurf team allowlists, сборка сайта, production; порог 10 минут для новых клиентов не измерялся. Время выполнения команд в lab не является временем пользователя.
-- Следующий шаг: независимая проверка Hermes (самопроверка не является review); затем на машине с VS Code и Windsurf выполнить ручной check-list и записать фактические версии; следующая партия backlog — только по отдельному разрешению.
+- Пользователь получил: (1) закрытие подтверждённых P2-регрессий (9.1–9.3); (2) исправление ложной классификации после обработанной ошибки SDK (9.4); (3) гарды присвоения: чужие записи MCP/таблицы Codex/SKILL.md не перезаписываются (9.5); (4) разделение PR: общие исправления в #18, Copilot — #19, Windsurf — #20.
+- Не проверено: живые IDE-сессии (см. #19/#20), native JSON-Patch путь для коллизий, сборка сайта, production; порог 10 минут не измерялся. Время команд не является временем пользователя.
+- Следующий шаг: независимая проверка Hermes (#18, #19, #20); затем следующие клиенты backlog — по одному PR на клиента.

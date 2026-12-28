@@ -19,8 +19,6 @@ camp connect codex claude-code --profile work
 | Hermes Agent | `hermes` | An initialized user profile |
 | Gemini CLI | `gemini` | User or trusted project |
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
-| GitHub Copilot in VS Code | `copilot` | User or workspace (`.mcp.json`) |
-| Windsurf / Cascade | `windsurf` | User only |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -36,31 +34,6 @@ for the difference between tested adapters and verified live client versions.
 
 Use `camp connect <client> --project --print` to preview project-level changes.
 Camp preserves other MCP entries, including Trail-code.
-
-## Copilot in VS Code and Windsurf
-
-Both adapters are **configuration-tested**: `camp connect` writes and merges the
-files described in the official documentation, and the regression tests cover
-existing entries, repeat connects, malformed configuration, and previews. No live
-IDE session with a Copilot or Cascade model has been exercised, so a generated
-configuration is not evidence that the agent follows the Camp workflow.
-
-```sh
-camp connect copilot windsurf --profile work
-```
-
-| | GitHub Copilot in VS Code (`copilot`) | Windsurf / Cascade (`windsurf`) |
-|---|---|---|
-| User scope | `$COPILOT_HOME/mcp-config.json` (default `~/.copilot/mcp-config.json`); instructions in `copilot-instructions.md`; skill in `skills/using-agent-camp` | `~/.codeium/windsurf/mcp_config.json`; managed block in `memories/global_rules.md`; no skill (no documented location) |
-| `--project` | `.mcp.json`, `.github/copilot-instructions.md` (an existing nonempty `AGENTS.md` receives the block instead), `.github/skills/using-agent-camp` in the workspace | Refused before writes: Windsurf documents only user-level MCP configuration |
-| After connect | Reload the window and start a new Copilot chat. For a workspace install, approve the workspace MCP server when VS Code asks. | Restart Windsurf. |
-| Verify | `Chat: Open Customizations` → MCP Servers lists `agent-camp`; a new chat shows a Camp tool call for a Camp task. | Cascade's MCP server list shows `agent-camp`; a new Cascade conversation calls a Camp tool. Tool approvals stay manual. |
-| Refused input | A launcher path containing `${`, because VS Code interpolates it. | A launcher path or profile name containing `$`, because Windsurf interpolates `${env:...}` and `${file:...}`. |
-| Limits | Only the VS Code Copilot harness is targeted. Copilot CLI, JetBrains, and cloud agents share neither this verification nor these instruction paths. | `global_rules.md` is limited to 6,000 characters; `connect` refuses instead of writing a file Windsurf would truncate. Team allowlists may block the server. |
-
-Remove the connection like the others: delete the `agent-camp` entry, the
-`using-agent-camp` skill directory (Copilot only), and the managed block between
-the Camp markers.
 
 ## Generic MCP
 
