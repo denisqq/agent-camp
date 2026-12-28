@@ -46,7 +46,9 @@ var (
 	Gemini           = Client{"gemini"}
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2}
+	Copilot          = Client{"copilot"}
+	Windsurf         = Client{"windsurf"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Copilot, Windsurf}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -66,6 +68,19 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 		"args":    []string{"bridge", "--profile", profile.Name},
 	}
 	return entry
+}
+
+// mcpServerEntry returns the stdio entry in the client's documented shape.
+// Windsurf's configuration example omits `type`; the other clients accept the
+// explicit stdio tag.
+func mcpServerEntry(client Client, profile profiles.Profile) map[string]any {
+	if client == Windsurf {
+		return map[string]any{
+			"command": profile.Launcher,
+			"args":    []string{"bridge", "--profile", profile.Name},
+		}
+	}
+	return bridgeServer(profile)
 }
 
 // installClaudeDesktop prints the merge snippet: the desktop config is a
