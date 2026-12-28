@@ -30,6 +30,8 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| GitHub Copilot in VS Code | User `$COPILOT_HOME/mcp-config.json` (default `~/.copilot`), `copilot-instructions.md`, `skills/using-agent-camp`; workspace `.mcp.json`, `.github/copilot-instructions.md`, `.github/skills/using-agent-camp` | Configuration tests only. Workspace servers need VS Code approval. Copilot CLI, JetBrains and cloud agents are not covered. |
+| Windsurf / Cascade | User `~/.codeium/windsurf/mcp_config.json` and a managed block in `memories/global_rules.md` | Configuration tests only. No skill; `--project` refused; 6,000-character global rules limit enforced before writes. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -188,3 +190,51 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## Tier-1 adapters: GitHub Copilot in VS Code and Windsurf (2026-12-28)
+
+Scope: the agreed client backlog limited this batch to `copilot` (GitHub Copilot
+in VS Code) and `windsurf` (Windsurf/Cascade). Both follow the existing adapter
+contract: private bridge profile, managed MCP entry, managed instruction block,
+offline preview, repeat connect without duplicates, and refusal before writes.
+
+Documented interfaces used (opened 2026-12-28):
+
+- VS Code MCP configuration: user `mcp-config.json` under `$COPILOT_HOME`
+  (default `~/.copilot`), workspace-root `.mcp.json`, stdio `type`/`command`/
+  `args`. Workspace-root entries do not set `cwd`.
+- VS Code custom instructions: project `.github/copilot-instructions.md` or
+  `AGENTS.md`. The adapter writes the former unless a nonempty project
+  `AGENTS.md` already exists, in which case the block goes there instead of a
+  competing copy. Skills live in `.github/skills/` (project) and
+  `~/.copilot/skills/` (user).
+- Windsurf MCP configuration: `~/.codeium/windsurf/mcp_config.json` with
+  top-level `mcpServers`; no documented project-level MCP file, so `--project` is
+  refused. Rules: global `memories/global_rules.md` (6,000 characters) and
+  workspace `.windsurf/rules/*.md` (12,000 characters per file).
+
+Deterministic regression tests (`camp-cli/clients/tier1_test.go`) cover user and
+workspace installs, custom and relative `COPILOT_HOME`, existing MCP entries and
+top-level settings preserved, repeat connect, malformed JSON left untouched with
+no backup or partial install, interpolated launcher refusal, Windsurf project
+refusal, the 6,000-character boundary (exactly 6,000 accepted, 6,001 refused
+without writes), the Windsurf rule without the skill reference, reuse of an
+existing project `AGENTS.md`, and previews that neither write nor expose
+unrelated credentials.
+
+Not verified: no VS Code, Copilot access, Windsurf, or model session was
+available in the sandbox. Copilot CLI, JetBrains, cloud agents, and Windsurf
+team allowlists were not exercised. Configuration tests are not live evidence.
+Manual check-list for a machine with the IDE:
+
+1. `camp connect copilot --print` then `camp connect copilot --profile NAME`.
+2. Reload the VS Code window; `Chat: Open Customizations` → MCP Servers lists
+   `agent-camp`. For a workspace install, approve the server when prompted.
+3. Start a new Copilot chat and ask for a Camp task; confirm a Camp tool call
+   appears in the conversation rather than a plausible answer without tools.
+4. `camp connect windsurf --print` then `camp connect windsurf --profile NAME`;
+   restart Windsurf and confirm the MCP list shows `agent-camp`.
+5. Start a new Cascade conversation and confirm a Camp tool call. Tool approvals
+   remain manual; Camp enables no auto-approve or trust setting.
+6. Ask for a space the device may not access and confirm the agent receives an
+   access denial instead of content.
