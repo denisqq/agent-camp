@@ -30,6 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| Freehand | User `~/.freehand/config.json` `mcp_servers` entry in the `freehand mcp add` shape, managed block in `~/.freehand/AGENTS.md`, skill in `~/.freehand/skills/` | Configuration tests only. `--project` refused (no project configuration); invalid JSON refused untouched; the model reaches Camp from bash with `freehand mcp call`. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -188,3 +189,46 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## Freehand adapter (2026-12-28)
+
+Scope: the agreed client backlog, one harness per change. The `freehand`
+adapter follows the existing adapter contract: private bridge profile, managed
+MCP entry, managed instruction block, skill, offline preview, repeat connect
+without duplicates, and refusal before writes.
+
+Sources checked on 2026-12-28 (`microsoft/FreeHand`, `main`): `docs/config.md`
+(files under `~/.freehand/` or `$FREEHAND_HOME`; `config.json` that is not
+valid JSON stops Freehand at startup and is never replaced; `mcp_servers`
+entries; "There is no project configuration"), `docs/usage.md` (the model gets
+one tool, bash; `freehand mcp add|tools|call`; `AGENTS.md` and skills in the
+first message; trust and permissions), `src/freehand/cli.py` (`mcp add` writes
+`{"command", "args"[, "env"][, "persistent"]}`), `src/freehand/mcp.py` (a
+server is started per call; `${NAME}` expands only in `env`/`headers`; the
+first message names the servers and the `freehand mcp call` form).
+
+Deterministic regression tests (`camp-cli/clients/freehand_test.go`) cover the
+user install with existing `mcp_servers` entries, `env` interpolation and
+top-level settings preserved, the exact entry shape, a launcher path with
+spaces written verbatim, repeat connect, a custom server name replacing the
+managed block, `FREEHAND_HOME` relocation and relative-path refusal, project
+refusal, malformed configurations refused untouched (invalid JSON, non-object,
+`mcp_servers` not an object), a sibling entry Freehand's loader ignores left as
+is, the skill in the Agent Skills format, and a preview that neither writes nor
+exposes unrelated credentials.
+
+Not verified: no Freehand installation or model session was available in the
+sandbox (Freehand itself is not installed here and must not be run on the host
+without an isolated boundary). Configuration tests are not live evidence.
+Manual check-list for a machine with Freehand:
+
+1. `camp connect freehand --print`, then `camp connect freehand --profile NAME`.
+2. `freehand mcp` lists `agent-camp`; `freehand mcp tools agent-camp` returns
+   the Camp tools.
+3. Start a new Freehand session: `/mcp` shows `agent-camp`, and the first
+   message carries the `AGENTS.md` block. Ask for the Camp rules of a space the
+   device may read and confirm the model runs `freehand mcp call agent-camp …`.
+4. Ask for a space the device may not access and confirm the call returns an
+   access denial instead of content.
+5. `camp connect freehand --profile NAME` again: `freehand mcp` still lists one
+   `agent-camp`, `AGENTS.md` keeps one managed block.

@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `freehand`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -192,6 +192,17 @@ configuration files, `OPENCODE_CONFIG`/`OPENCODE_CONFIG_CONTENT` overrides,
 wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
+
+Freehand keeps one user-level `config.json` under `~/.freehand` (or an absolute
+`FREEHAND_HOME`); a repository cannot add MCP servers, so `--project` fails
+before writes. Camp adds `mcp_servers.<name>` in the shape `freehand mcp add`
+writes (`command` and `args`, no `type`), a managed block in
+`~/.freehand/AGENTS.md` that also says how bash reaches Camp
+(`freehand mcp call <name> <tool> '<JSON>'`), and the skill under
+`~/.freehand/skills/`. A `config.json` that is not valid JSON stops Freehand at
+startup; Camp refuses it without touching it. `${NAME}` expansion applies only
+to `env` and `headers` values, which Camp does not write, so launcher paths with
+dollar signs are accepted.
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block
