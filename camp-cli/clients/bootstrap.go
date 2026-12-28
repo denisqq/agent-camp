@@ -50,6 +50,68 @@ func Preview(client Client, scope Scope, profile profiles.Profile, serverName st
 	return files, plan.result, nil
 }
 
+// refuseForeignServer keeps a differently defined server under Camp's name.
+// Camp owns an entry only when it has Camp's shape: optional stdio type, a
+// string command, and args launching the bridge for some profile. An older
+// launcher path or profile is upgraded; extra settings such as env or tool
+// restrictions, another transport, or other arguments are left to the user.
+func refuseForeignServer(servers map[string]any, name string) error {
+	existing, exists := servers[name]
+	if !exists {
+		return nil
+	}
+	obj, ok := existing.(map[string]any)
+	if !ok {
+		return foreignServerError(name)
+	}
+	for key, value := range obj {
+		switch key {
+		case "type":
+			if value != "stdio" {
+				return foreignServerError(name)
+			}
+		case "command":
+			if _, ok := value.(string); !ok {
+				return foreignServerError(name)
+			}
+		case "args":
+			if !bridgeArgsList(value) {
+				return foreignServerError(name)
+			}
+		default:
+			return foreignServerError(name)
+		}
+	}
+	return nil
+}
+
+func foreignServerError(name string) error {
+	return fmt.Errorf("MCP server %q already exists with a different definition; remove or rename it before connecting Camp (existing entry left untouched)", name)
+}
+
+// bridgeArgsList accepts ["bridge", "--profile", "<profile>"] as decoded from JSON.
+func bridgeArgsList(value any) bool {
+	items, ok := value.([]any)
+	if !ok || len(items) != 3 {
+		return false
+	}
+	bridge, ok := items[0].(string)
+	if !ok || bridge != "bridge" {
+		return false
+	}
+	flag, ok := items[1].(string)
+	if !ok || flag != "--profile" {
+		return false
+	}
+	profile, ok := items[2].(string)
+	return ok && profile != ""
+}
+
+func campOwnedSkill(body []byte) bool {
+	text := string(body)
+	return strings.Contains(text, "name: "+guide.Name+"\n") && strings.Contains(text, "(agent-camp)")
+}
+
 func defaultServerName(name string) string {
 	if name == "" {
 		return "agent-camp"
@@ -95,13 +157,23 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if err != nil {
 			return nil, err
 		}
+		if err := refuseForeignServer(servers, name); err != nil {
+			return nil, err
+		}
 		servers[name] = bridgeServer(profile)
 		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
 		return installation{}, err
 	}
-	if err = plan.addFile(locations.skill, 0644, func([]byte) ([]byte, error) { return []byte(guide.Markdown), nil }); err != nil {
+	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
+		// Only replace a file Camp itself owns (its current or earlier skill).
+		// A foreign file with the same path is left untouched.
+		if len(old) > 0 && string(old) != guide.Markdown && !campOwnedSkill(old) {
+			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
+		}
+		return []byte(guide.Markdown), nil
+	}); err != nil {
 		return installation{}, err
 	}
 	mode := "hook"

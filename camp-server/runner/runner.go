@@ -167,7 +167,11 @@ func exchange(ctx context.Context, p *process, code string, callback camp.Callba
 		case "result":
 			return camp.RunOutput{Value: msg.Result, Stdout: msg.Stdout}, nil
 		case "error":
-			if callbackErr != nil {
+			// Python reports "camp_sdk" only when its own uncaught exception is
+			// the SDK error it raised; a handled callback error followed by an
+			// unrelated program error must stay generic. The class still comes
+			// from this coordinator's record, never from user-visible text.
+			if msg.Error == "camp_sdk" && callbackErr != nil {
 				if errors.Is(callbackErr, context.Canceled) || errors.Is(callbackErr, context.DeadlineExceeded) {
 					return camp.RunOutput{}, callbackErr
 				}

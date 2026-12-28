@@ -118,6 +118,7 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 	var out strings.Builder
 	skipping := false
 	section := ""
+	var existing []string
 	for _, line := range lines {
 		trim := strings.TrimSpace(line)
 		if section == "mcp_servers" && !strings.HasPrefix(trim, "#") && !strings.HasPrefix(trim, "[") && strings.Contains(trim, "=") {
@@ -145,11 +146,21 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 			if strings.ContainsAny(header, "\"'") && strings.Contains(header, "mcp_servers") {
 				return nil, fmt.Errorf("quoted MCP table names require manual Camp configuration")
 			}
-			skipping = header == target || strings.HasPrefix(header, target+".")
+			if skipping && header != target {
+				// A sub-table such as target.env carries settings Camp would drop.
+				return nil, fmt.Errorf("MCP server %q has extra settings in config.toml; remove or rename it before connecting Codex (existing entry left untouched)", name)
+			}
+			skipping = header == target
+		}
+		if skipping && !strings.HasPrefix(strings.TrimSpace(line), "[") {
+			existing = append(existing, line)
 		}
 		if !skipping {
 			out.WriteString(line)
 		}
+	}
+	if err := refuseForeignCodexTable(existing, name, profile); err != nil {
+		return nil, err
 	}
 	result := out.String()
 	if result != "" && !strings.HasSuffix(result, "\n") {
@@ -160,4 +171,58 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 	// terminal address and config paths so the bridge can find its binding.
 	result += "env_vars = [\"HC_TERMINAL_ID\", \"HC_SOCKET\", \"HERDR_APP_HOME\", \"CAMP_CLIENT_CONFIG_DIR\", \"XDG_CONFIG_HOME\"]\n"
 	return []byte(result), nil
+}
+
+// refuseForeignCodexTable keeps a differently defined Codex MCP table. Camp
+// owns a table only when it has Camp's shape: at most command/args/env_vars,
+// args launching the bridge for some profile, and Camp's exact env_vars list.
+// An older launcher path is upgraded; extra keys, edited env_vars, other
+// arguments, or sub-tables are left for the user to resolve.
+func refuseForeignCodexTable(existing []string, name string, profile profiles.Profile) error {
+	for _, line := range existing {
+		trim := strings.TrimSpace(line)
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		eq := strings.Index(trim, "=")
+		if eq < 0 {
+			return fmt.Errorf("MCP server %q already exists in config.toml with a different definition; remove or rename it before connecting Codex (existing entry left untouched)", name)
+		}
+		key, value := strings.TrimSpace(trim[:eq]), strings.TrimSpace(trim[eq+1:])
+		switch key {
+		case "command":
+		case "args":
+			if !bridgeArgs(value) {
+				return fmt.Errorf("MCP server %q already exists in config.toml with different arguments; remove or rename it before connecting Codex (existing entry left untouched)", name)
+			}
+		case "env_vars":
+			if value != `["HC_TERMINAL_ID", "HC_SOCKET", "HERDR_APP_HOME", "CAMP_CLIENT_CONFIG_DIR", "XDG_CONFIG_HOME"]` {
+				return fmt.Errorf("MCP server %q already exists in config.toml with edited env_vars; remove or rename it before connecting Codex (existing entry left untouched)", name)
+			}
+		default:
+			return fmt.Errorf("MCP server %q already exists in config.toml with a different definition; remove or rename it before connecting Codex (existing entry left untouched)", name)
+		}
+	}
+	return nil
+}
+
+// bridgeArgs accepts a TOML array of three quoted strings whose first two
+// elements launch the Camp bridge for a profile.
+func bridgeArgs(value string) bool {
+	if len(value) < 2 || value[0] != '[' || value[len(value)-1] != ']' {
+		return false
+	}
+	parts := strings.Split(value[1:len(value)-1], ",")
+	if len(parts) != 3 {
+		return false
+	}
+	var items []string
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if len(part) < 2 || part[0] != '"' || part[len(part)-1] != '"' {
+			return false
+		}
+		items = append(items, part[1:len(part)-1])
+	}
+	return items[0] == "bridge" && items[1] == "--profile" && items[2] != ""
 }
