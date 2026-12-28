@@ -103,7 +103,7 @@ func reviewRefused(receipt map[string]any) bool {
 	case "timeout", "conflict":
 		return true
 	case "failed":
-		return receipt["error"] == "execution failed"
+		return receipt["error"] == "execution failed" || receipt["error"] == "invalid request"
 	default:
 		return false
 	}
