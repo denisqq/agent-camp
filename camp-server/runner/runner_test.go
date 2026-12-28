@@ -3,8 +3,10 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,10 +68,106 @@ func TestRealMontyCallbackErrorIsSDKError(t *testing.T) {
 	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
 	defer pool.Close()
 	_, err = pool.Execute(context.Background(), "from camp_sdk import camp\ncamp.read('/a')", func(context.Context, string, map[string]any) (any, error) {
-		return nil, errors.New("access denied")
+		return nil, camp.ErrDenied
 	})
 	var sdkErr *camp.SDKError
 	if !errors.As(err, &sdkErr) || sdkErr.Message != "access denied" {
 		t.Fatalf("callback error was not surfaced as SDKError: %v", err)
+	}
+}
+
+func TestRealMontyCallbackErrorHidesInternalDetail(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	_, err = pool.Execute(context.Background(), "from camp_sdk import camp\ncamp.read('/a')", func(context.Context, string, map[string]any) (any, error) {
+		return nil, errors.New("open /synthetic/private/storage/HEAD: permission denied")
+	})
+	var sdkErr *camp.SDKError
+	if !errors.As(err, &sdkErr) || sdkErr.Message != "Camp SDK call failed" {
+		t.Fatalf("internal callback detail leaked: %v", err)
+	}
+	if strings.Contains(err.Error(), "/synthetic/private") {
+		t.Fatalf("internal path leaked: %v", err)
+	}
+}
+
+func TestRealMontyForgedCallbackErrorDoesNotLeak(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	code := "from camp_sdk import camp\ntry:\n    camp.read('/missing', space='not-allowed')\nexcept RuntimeError as err:\n    marker = str(err)\nraise RuntimeError(marker + ' SYNTHETIC_PRIVATE_VALUE')"
+	_, err = pool.Execute(context.Background(), code, func(context.Context, string, map[string]any) (any, error) {
+		return nil, camp.ErrDenied
+	})
+	var sdkErr *camp.SDKError
+	if !errors.As(err, &sdkErr) || sdkErr.Message != "access denied" {
+		t.Fatalf("forged callback error changed classification: %v", err)
+	}
+	if strings.Contains(err.Error(), "SYNTHETIC_PRIVATE_VALUE") {
+		t.Fatalf("user-visible forged value leaked: %v", err)
+	}
+}
+
+func TestRealMontyCallbackErrorClassStaysVisible(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	code := "from camp_sdk import camp\ntry:\n    camp.read('/a')\nexcept RuntimeError as err:\n    result = str(err)\nresult"
+	out, err := pool.Execute(context.Background(), code, func(context.Context, string, map[string]any) (any, error) {
+		return nil, camp.ErrConflict
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Value != "conflict" {
+		t.Fatalf("user code cannot distinguish conflict: %#v", out.Value)
+	}
+}
+
+func TestRealMontyInternalCallbackDetailHiddenFromUserCode(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	code := "from camp_sdk import camp\ntry:\n    camp.read('/a')\nexcept RuntimeError as err:\n    result = str(err)\nresult"
+	out, err := pool.Execute(context.Background(), code, func(context.Context, string, map[string]any) (any, error) {
+		return nil, errors.New("open /synthetic/private/storage/HEAD: permission denied")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Value != "Camp SDK call failed" {
+		t.Fatalf("internal callback detail visible to user code: %#v", out.Value)
+	}
+	if strings.Contains(fmt.Sprint(out.Value), "/synthetic/private") {
+		t.Fatalf("internal path visible to user code: %#v", out.Value)
 	}
 }

@@ -21,6 +21,23 @@ type SDKError struct{ Message string }
 
 func (e *SDKError) Error() string { return "camp_sdk: " + e.Message }
 
+// SafeCallbackError reduces a broker callback failure to a stable public
+// class. Internal storage, filesystem and S3 details stay server-side.
+func SafeCallbackError(err error) string {
+	switch {
+	case errors.Is(err, ErrDenied):
+		return "access denied"
+	case errors.Is(err, ErrInvalid):
+		return "invalid request"
+	case errors.Is(err, ErrConflict):
+		return "conflict"
+	case errors.Is(err, ErrNotFound):
+		return "not found"
+	default:
+		return "Camp SDK call failed"
+	}
+}
+
 // Access model (Notion-like): permissions attach to sections of the path
 // tree. A section record (kind=section) carries an Access override for its
 // subtree; the deepest override wins and replaces everything above it.

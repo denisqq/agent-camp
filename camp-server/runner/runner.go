@@ -10,7 +10,6 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 )
@@ -135,6 +134,7 @@ func exchange(ctx context.Context, p *process, code string, callback camp.Callba
 	if err := encoder.Encode(map[string]any{"code": code}); err != nil {
 		return camp.RunOutput{}, err
 	}
+	var callbackErr error
 	for p.out.Scan() {
 		var msg struct {
 			Type   string         `json:"type"`
@@ -155,7 +155,11 @@ func exchange(ctx context.Context, p *process, code string, callback camp.Callba
 			value, err := callback(ctx, msg.Method, msg.Args)
 			reply := map[string]any{"result": value}
 			if err != nil {
-				reply = map[string]any{"error": err.Error()}
+				callbackErr = err
+				// Never send internal storage/filesystem/S3 details to the
+				// Python process; user code can read exception strings. The
+				// stable public class keeps conflict/recovery handling usable.
+				reply = map[string]any{"error": camp.SafeCallbackError(err)}
 			}
 			if err = encoder.Encode(reply); err != nil {
 				return camp.RunOutput{}, err
@@ -163,10 +167,13 @@ func exchange(ctx context.Context, p *process, code string, callback camp.Callba
 		case "result":
 			return camp.RunOutput{Value: msg.Result, Stdout: msg.Stdout}, nil
 		case "error":
-			if strings.HasPrefix(msg.Error, "camp_sdk: ") {
-				return camp.RunOutput{}, &camp.SDKError{Message: strings.TrimPrefix(msg.Error, "camp_sdk: ")}
+			if callbackErr != nil {
+				if errors.Is(callbackErr, context.Canceled) || errors.Is(callbackErr, context.DeadlineExceeded) {
+					return camp.RunOutput{}, callbackErr
+				}
+				return camp.RunOutput{}, &camp.SDKError{Message: camp.SafeCallbackError(callbackErr)}
 			}
-			return camp.RunOutput{}, errors.New(msg.Error)
+			return camp.RunOutput{}, errors.New("execution failed")
 		default:
 			return camp.RunOutput{}, errors.New("invalid runner frame")
 		}
