@@ -79,7 +79,8 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` in the client list to connect Cursor. Native packages target Linux
+Use `cursor` in the client list to connect Cursor and `kiro` for Kiro
+(configuration-tested only; see the table below). Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
 
@@ -196,6 +197,7 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | Gemini CLI | `gemini` | 0.71.1: native configuration and skill discovery verified | Full; user or `--project`; workspace trust applies |
 | OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
+| Kiro | `kiro` | Configuration tests against the documented `mcpServers` shape; live version not verified | User or `--project`: `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`, `steering/agent-camp.md`, `skills/`; no `autoApprove` |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
 

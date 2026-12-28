@@ -18,7 +18,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor {
+	if client != ClaudeCode && client != Codex && client != Cursor && client != Kiro {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -76,6 +76,14 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
+	case Kiro:
+		// Kiro reads the same .kiro/ tree at both levels: user ~/.kiro/ and
+		// workspace .kiro/. Workspace mcp.json wins per server name when both
+		// exist; steering and skills load from both. Kiro documents no
+		// environment variable that relocates ~/.kiro/, so none is honored.
+		locations.config = target(".kiro/settings/mcp.json")
+		locations.skill = target(".kiro/skills/" + guide.Name + "/SKILL.md")
+		locations.bootstrap = target(".kiro/steering/agent-camp.md")
 	}
 	return locations, nil
 }
