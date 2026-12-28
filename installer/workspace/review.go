@@ -100,10 +100,14 @@ if path:
 // A pending or interrupted operation must be retried with the identical text.
 func reviewRefused(receipt map[string]any) bool {
 	switch receipt["status"] {
-	case "timeout", "conflict":
+	case "conflict":
 		return true
 	case "failed":
-		return receipt["error"] == "execution failed" || receipt["error"] == "invalid request"
+		switch receipt["error"] {
+		case "execution failed", "invalid request", "access denied", "not found", "object not found":
+			return true
+		}
+		return false
 	default:
 		return false
 	}
