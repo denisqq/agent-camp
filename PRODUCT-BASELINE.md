@@ -160,6 +160,7 @@ Verify write access and the loaded tools: camp doctor --profile "127-0-0-1-18090
 - `go build ./...`, `go vet ./...`, `go test -count=1 ./...` с `CAMP_TEST_PYTHON` — все пакеты `ok`.
 - Race: `camp-cli/...`, `camp-server/runner`, `camp-server/api` и отдельный тест `TestRunReportsSDKErrorAndConflictRecovery` в `camp-server/camp` — `ok`. Полный `go test -race ./...` в этой песочнице не завершён (процесс обрывается на пакете `camp`), поэтому не выдаю его за пройденный.
 - Детерминированные прогоны: `deep-conflict-final.json`, `deep-errors-final.json`, `deep-stale.json`, `deep-cursor-restart.json`, `deep-pages.json` в `/root/.hermes/cache/scratch/camp-polish-lab/evidence/`.
+- CLI-проверка `camp workspace review comment --herdr-draft` с текстом 2800 символов: после изменения классификации снова возвращает `error_code=review_rejected` (до этого surfaced `invalid request` ломал release smoke).
 
 ### Осталось за пределами подтверждённого
 
