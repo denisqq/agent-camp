@@ -58,7 +58,8 @@ func TestForeignServerEntryIsLeftUntouched(t *testing.T) {
 		{"other arguments", `{"type":"stdio","command":"/opt/camp","args":["serve","x"]}`, true},
 		{"extra env settings", `{"type":"stdio","command":"/opt/old-camp","args":["bridge","--profile","local"],"env":{"TOKEN":"x"}}`, true},
 		{"other transport", `{"type":"sse","serverUrl":"https://example.invalid/mcp"}`, true},
-		{"older camp launcher", `{"type":"stdio","command":"/opt/old-camp","args":["bridge","--profile","work"]}`, false},
+		{"plugin http entry", `{"type":"http","url":"${CAMP_MCP_URL:-http://127.0.0.1:8090}/mcp","headers":{"Authorization":"Bearer ${CAMP_TOKEN}"}}`, true},
+		{"older camp launcher", `{"type":"stdio","command":"/opt/old-camp","args":["bridge","--profile","work"]}`, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			chdirTemp(t)
@@ -69,7 +70,9 @@ func TestForeignServerEntryIsLeftUntouched(t *testing.T) {
 			}
 			_, err := Install(ClaudeCode, Scope{Project: true, Root: "."}, testProfile(home), "")
 			if test.wantRefused {
-				if err == nil || !strings.Contains(err.Error(), `already exists with a different definition`) {
+				// A Camp-shaped entry with an unproven command is named as
+				// Camp's earlier entry; a foreign shape keeps the general refusal.
+				if err == nil || !strings.Contains(err.Error(), `already exists`) {
 					t.Fatalf("foreign entry accepted: %v", err)
 				}
 				assertUntouched(t, ".mcp.json", original)
@@ -127,13 +130,13 @@ func TestForeignCodexTableIsLeftUntouched(t *testing.T) {
 		{"extra settings", "[mcp_servers.agent-camp]\ncommand = \"other\"\ntools = [\"read\"]\n", true},
 		{"sub-table", "[mcp_servers.agent-camp]\ncommand = \"other\"\n[mcp_servers.agent-camp.env]\nKEEP = \"yes\"\n", true},
 		{"edited env_vars", "[mcp_servers.agent-camp]\ncommand = \"other\"\nenv_vars = [\"OTHER\"]\n", true},
-		{"older camp table", "[mcp_servers.agent-camp]\ncommand = \"/opt/old-camp\"\nargs = [\"bridge\", \"--profile\", \"local\"]\n", false},
-		{"whitespace table", "[mcp_servers . agent-camp]\ncommand = \"old\"\n", false},
+		{"older camp table", "[mcp_servers.agent-camp]\ncommand = \"/opt/old-camp\"\nargs = [\"bridge\", \"--profile\", \"local\"]\n", true},
+		{"whitespace table", "[mcp_servers . agent-camp]\ncommand = \"old\"\n", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := isolatedClientHome(t)
 			config := filepath.Join(home, ".codex", "config.toml")
-			original := "[model = \"x\"]\n" + test.table
+			original := "model = \"x\"\n" + test.table
 			writeFile(t, config, original)
 			_, err := Install(Codex, Scope{}, testProfile(home), "")
 			if test.wantRefused {

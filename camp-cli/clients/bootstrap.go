@@ -50,68 +50,6 @@ func Preview(client Client, scope Scope, profile profiles.Profile, serverName st
 	return files, plan.result, nil
 }
 
-// refuseForeignServer keeps a differently defined server under Camp's name.
-// Camp owns an entry only when it has Camp's shape: optional stdio type, a
-// string command, and args launching the bridge for some profile. An older
-// launcher path or profile is upgraded; extra settings such as env or tool
-// restrictions, another transport, or other arguments are left to the user.
-func refuseForeignServer(servers map[string]any, name string) error {
-	existing, exists := servers[name]
-	if !exists {
-		return nil
-	}
-	obj, ok := existing.(map[string]any)
-	if !ok {
-		return foreignServerError(name)
-	}
-	for key, value := range obj {
-		switch key {
-		case "type":
-			if value != "stdio" {
-				return foreignServerError(name)
-			}
-		case "command":
-			if _, ok := value.(string); !ok {
-				return foreignServerError(name)
-			}
-		case "args":
-			if !bridgeArgsList(value) {
-				return foreignServerError(name)
-			}
-		default:
-			return foreignServerError(name)
-		}
-	}
-	return nil
-}
-
-func foreignServerError(name string) error {
-	return fmt.Errorf("MCP server %q already exists with a different definition; remove or rename it before connecting Camp (existing entry left untouched)", name)
-}
-
-// bridgeArgsList accepts ["bridge", "--profile", "<profile>"] as decoded from JSON.
-func bridgeArgsList(value any) bool {
-	items, ok := value.([]any)
-	if !ok || len(items) != 3 {
-		return false
-	}
-	bridge, ok := items[0].(string)
-	if !ok || bridge != "bridge" {
-		return false
-	}
-	flag, ok := items[1].(string)
-	if !ok || flag != "--profile" {
-		return false
-	}
-	profile, ok := items[2].(string)
-	return ok && profile != ""
-}
-
-func campOwnedSkill(body []byte) bool {
-	text := string(body)
-	return strings.Contains(text, "name: "+guide.Name+"\n") && strings.Contains(text, "(agent-camp)")
-}
-
 func defaultServerName(name string) string {
 	if name == "" {
 		return "agent-camp"
@@ -142,12 +80,17 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err != nil {
 		return plan, err
 	}
+	launchers, err := registeredLaunchers()
+	if err != nil {
+		return installation{}, err
+	}
+	note := ""
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
-			return mergeNativeServer(old, client, name, profile)
+			return mergeNativeServerInfo(old, client, name, profile, launchers, &note)
 		}
 		if client == Codex {
-			return mergeCodexServer(old, name, profile)
+			return mergeCodexServerInfo(old, name, profile, launchers, &note)
 		}
 		doc, err := jsonObject(old)
 		if err != nil {
@@ -157,10 +100,16 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if err != nil {
 			return nil, err
 		}
-		if err := refuseForeignServer(servers, name); err != nil {
-			return nil, err
+		entry := bridgeServer(profile)
+		if existing, exists := servers[name]; exists {
+			info, err := campOwnedEntry(name, existing, genericEntryShape(), profile, launchers)
+			if err != nil {
+				return nil, err
+			}
+			entry = carryDisabled(entry, genericEntryShape(), info)
+			note = ownershipNote(info, genericEntryShape(), profile)
 		}
-		servers[name] = bridgeServer(profile)
+		servers[name] = entry
 		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
@@ -235,6 +184,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if scope.Project {
 		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
+	}
+	if note != "" {
+		detail += " " + note
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
 	for _, file := range plan.files {

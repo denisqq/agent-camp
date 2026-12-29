@@ -35,6 +35,22 @@ for the difference between tested adapters and verified live client versions.
 Use `camp connect <client> --project --print` to preview project-level changes.
 Camp preserves other MCP entries, including Trail-code.
 
+## Reconnect and ownership
+
+`camp connect` replaces an entry under the Camp server name only when that
+entry is provably Camp's own: Camp's key shape, the arguments
+`bridge --profile <name>`, and a command that is the launcher of the profile
+being connected, the launcher recorded in another saved Camp profile, or a
+regular file with the same contents as the current launcher. Anything else —
+another program with similar arguments, an old launcher path that no saved
+profile uses, a symlink, extra keys such as `env` or `tools` — is refused before
+any file is written, with the existing entry left untouched; rename or remove
+it and connect again. A reconnect never re-enables a server you disabled where
+the client documents a disabled flag (OpenCode `enabled`/`disabled`, Codex
+`enabled = false`); the result says so and how to enable it again. The result
+text also names the profile a replaced entry pointed at and whether the
+launcher path moved.
+
 ## Generic MCP
 
 Run `camp connect generic --profile work --print` to print the stdio MCP

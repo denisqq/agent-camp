@@ -120,6 +120,13 @@ func TestArgumentsAfterClientKeepValues(t *testing.T) {
 	chdirTemp(t)
 	dir := t.TempDir()
 	profile := testProfile(dir)
+	// The launcher moves to a new path: the move is provable only when both
+	// paths name regular files with the same contents (ownership proof P3).
+	for _, launcher := range []string{profile.Launcher, filepath.Join(dir, "camp-new")} {
+		if err := os.WriteFile(launcher, []byte("synthetic-launcher"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := Install(Cursor, Scope{Project: true, Root: "."}, profile, ""); err != nil {
 		t.Fatal(err)
 	}
