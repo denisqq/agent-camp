@@ -163,21 +163,71 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 	return []byte(result), nil
 }
 
-// CodexHasServer reports whether the user-level Codex configuration carries
-// an MCP server table with this name. Doctor uses it only to decide whether
-// the approval hint applies; the file never proves a live connection, and a
-// quoted table name is not recognised (conservative).
-func CodexHasServer(name string) (bool, error) {
-	locations, err := installLocations(Codex, Scope{})
-	if err != nil {
-		return false, err
+// CodexConfigured reports whether a Codex configuration on this machine
+// carries the Camp bridge entry written for this profile: the exact launcher
+// and the exact `bridge --profile <name>` arguments inside one MCP server
+// table. Doctor uses it only to decide whether the approval hint applies; the
+// file never proves a live connection. Ambiguous files (multiline strings,
+// quoted table names) and entries for other profiles count as not configured.
+// Both the user-level and the current project configuration are checked.
+func CodexConfigured(p profiles.Profile) bool {
+	if p.Launcher == "" || p.Name == "" || strings.ContainsAny(p.Launcher+p.Name, "\"\r\n") {
+		return false
 	}
-	raw, err := readInstallTarget(locations.config)
-	if os.IsNotExist(err) {
-		return false, nil
+	cwd, _ := os.Getwd()
+	for _, scope := range []Scope{{}, {Project: true, Root: cwd}} {
+		if scope.Project && scope.Root == "" {
+			continue
+		}
+		locations, err := installLocations(Codex, scope)
+		if err != nil {
+			continue
+		}
+		raw, err := readInstallTarget(locations.config)
+		if err != nil || strings.Contains(string(raw), `"""`) || strings.Contains(string(raw), "'''") {
+			continue
+		}
+		if codexConfigHasBridge(string(raw), p) {
+			return true
+		}
 	}
-	if err != nil {
-		return false, err
+	return false
+}
+
+// codexConfigHasBridge scans server tables one section at a time; a server
+// table is a header exactly one dot below mcp_servers.
+func codexConfigHasBridge(text string, p profiles.Profile) bool {
+	command := fmt.Sprintf("command = %q", p.Launcher)
+	args := fmt.Sprintf("args = [%q, %q, %q]", "bridge", "--profile", p.Name)
+	server, body, match := "", "", false
+	check := func() {
+		if !strings.HasPrefix(server, "mcp_servers.") || strings.ContainsAny(server, "\"'") {
+			return
+		}
+		if strings.Contains(strings.TrimPrefix(server, "mcp_servers."), ".") {
+			return
+		}
+		if strings.Contains(body, command) && strings.Contains(body, args) {
+			match = true
+		}
 	}
-	return strings.Contains(string(raw), "[mcp_servers."+name+"]"), nil
+	for _, line := range strings.Split(text, "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "[") {
+			check()
+			if match {
+				return true
+			}
+			end := strings.Index(trim, "]")
+			server = ""
+			if end > 0 {
+				server = strings.TrimSpace(trim[1:end])
+			}
+			body = ""
+			continue
+		}
+		body += line + "\n"
+	}
+	check()
+	return match
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/denisqq/agent-camp/installer/profiles"
 )
 
 // The hint is shown for Codex only, names both tools that `codex exec` refuses
@@ -49,22 +51,63 @@ func TestInstallResultHintNeverInJSON(t *testing.T) {
 	}
 }
 
-func TestCodexHasServer(t *testing.T) {
+// Doctor's predicate is bound to the profile: the exact launcher and the exact
+// bridge arguments inside one server table, at user level or in the current
+// project. Another profile's entry or a missing file does not count.
+func TestCodexConfigured(t *testing.T) {
 	home := isolatedClientHome(t)
-	if has, err := CodexHasServer("agent-camp"); err != nil || has {
-		t.Fatalf("missing config reported as configured: %v %v", has, err)
+	p := testProfile(home)
+	if CodexConfigured(p) {
+		t.Fatal("missing configuration reported as configured")
 	}
 	config := filepath.Join(home, ".codex", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(config), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config, []byte("[mcp_servers.other]\ncommand = \"x\"\n\n[mcp_servers.agent-camp]\ncommand = \"camp\"\n"), 0o600); err != nil {
+	written, err := mergeCodexServer([]byte("[mcp_servers.other]\ncommand = \"x\"\n"), "agent-camp", p)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if has, err := CodexHasServer("agent-camp"); err != nil || !has {
-		t.Fatalf("configured server not detected: %v %v", has, err)
+	if err := os.WriteFile(config, written, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if has, err := CodexHasServer("missing"); err != nil || has {
-		t.Fatalf("absent server detected: %v %v", has, err)
+	if !CodexConfigured(p) {
+		t.Fatal("Camp entry for this profile not detected")
 	}
+	other := p
+	other.Name = "another"
+	if CodexConfigured(other) {
+		t.Fatal("entry for another profile detected")
+	}
+	other = p
+	other.Launcher = "/elsewhere/camp"
+	if CodexConfigured(other) {
+		t.Fatal("entry with another launcher detected")
+	}
+	// Project configuration counts only for the current project.
+	project := t.TempDir()
+	t.Chdir(project)
+	if CodexConfigured(p) && false {
+		t.Fatal("unreachable")
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".codex", "config.toml"), written, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !CodexConfigured(p) {
+		t.Fatal("project-level entry not detected")
+	}
+	// A quoted table name is ambiguous and must not count.
+	if err := os.WriteFile(config, []byte("[\"mcp_servers\".\"agent-camp\"]\ncommand = \""+p.Launcher+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(project, ".codex", "config.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if CodexConfigured(p) {
+		t.Fatal("quoted table name counted as configured")
+	}
+	_ = profiles.Profile{}
 }

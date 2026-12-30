@@ -30,7 +30,8 @@ Ask the operator for an invitation if the server uses [invitation-only access](S
 When `connect` installs Codex, it prints an approval hint: non-interactive
 `codex exec` cannot confirm the `start` and `run` tools, so open interactive
 Codex, check the request and choose a one-time "Allow". `camp doctor` repeats
-the short form once a Codex configuration with the Camp server exists.
+the short form after a profile whose Codex configuration carries its Camp
+bridge; the configuration file alone never predicts a refusal.
 
 ## Invitation to a closed server
 

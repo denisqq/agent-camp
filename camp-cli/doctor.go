@@ -45,6 +45,10 @@ type report struct {
 	AgentID string `json:"agent_id,omitempty"`
 	State   string `json:"state"`
 	Detail  string `json:"detail,omitempty"`
+
+	// hint: a Codex configuration carries this profile's bridge, so the
+	// approval hint applies to it.
+	hint bool
 }
 
 func doctorRun(profileName string, write, jsonOut bool) error {
@@ -72,7 +76,7 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 			reports = append(reports, report{Profile: profile, State: "configured", Detail: "profile unreadable: " + err.Error()})
 			continue
 		}
-		r := report{Profile: p.Name, Server: p.ServerURL, AgentID: p.AgentID}
+		r := report{Profile: p.Name, Server: p.ServerURL, AgentID: p.AgentID, hint: clients.CodexConfigured(p)}
 		token, credErr := credStore.Load(p.CredentialRef)
 		switch {
 		case credErr != nil:
@@ -97,25 +101,24 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 	if jsonOut {
 		return json.NewEncoder(os.Stdout).Encode(reports)
 	}
-	hint := ""
-	if has, err := clients.CodexHasServer("agent-camp"); err == nil && has {
-		hint = clients.CodexDoctorHint
-	}
-	writeDoctorReport(os.Stdout, reports, hint)
+	writeDoctorReport(os.Stdout, reports)
 	return nil
 }
 
-// writeDoctorReport renders the human-readable report; the hint is a separate
-// line and never part of the JSON output.
-func writeDoctorReport(w io.Writer, reports []report, hint string) {
+// writeDoctorReport renders the human-readable report. The approval hint is a
+// separate line printed once, after the first profile whose Codex
+// configuration carries its bridge; it is never part of the JSON output.
+func writeDoctorReport(w io.Writer, reports []report) {
+	shown := false
 	for _, r := range reports {
 		fmt.Fprintf(w, "profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
 		if r.Detail != "" {
 			fmt.Fprintf(w, "  detail: %s\n", r.Detail)
 		}
-	}
-	if hint != "" {
-		fmt.Fprintln(w, hint)
+		if r.hint && !shown {
+			fmt.Fprintln(w, clients.CodexDoctorHint)
+			shown = true
+		}
 	}
 }
 
