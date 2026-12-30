@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/spf13/cobra"
@@ -36,15 +37,18 @@ func doctorCmd() *cobra.Command {
 	return c
 }
 
+// doctorReport is one checked profile: state is reachable+authorized,
+// reachable+unauthorized, unreachable or configured.
+type report struct {
+	Profile string `json:"profile"`
+	Server  string `json:"server"`
+	AgentID string `json:"agent_id,omitempty"`
+	State   string `json:"state"`
+	Detail  string `json:"detail,omitempty"`
+}
+
 func doctorRun(profileName string, write, jsonOut bool) error {
 
-	type report struct {
-		Profile string `json:"profile"`
-		Server  string `json:"server"`
-		AgentID string `json:"agent_id,omitempty"`
-		State   string `json:"state"` // reachable+authorized | reachable+unauthorized | unreachable | configured
-		Detail  string `json:"detail,omitempty"`
-	}
 	var reports []report
 	profileStore := profiles.Store{Dir: profiles.DefaultDir()}
 	credStore := credstore.Store{Dir: credstore.DefaultDir()}
@@ -93,13 +97,26 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 	if jsonOut {
 		return json.NewEncoder(os.Stdout).Encode(reports)
 	}
+	hint := ""
+	if has, err := clients.CodexHasServer("agent-camp"); err == nil && has {
+		hint = clients.CodexDoctorHint
+	}
+	writeDoctorReport(os.Stdout, reports, hint)
+	return nil
+}
+
+// writeDoctorReport renders the human-readable report; the hint is a separate
+// line and never part of the JSON output.
+func writeDoctorReport(w io.Writer, reports []report, hint string) {
 	for _, r := range reports {
-		fmt.Printf("profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
+		fmt.Fprintf(w, "profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
 		if r.Detail != "" {
-			fmt.Printf("  detail: %s\n", r.Detail)
+			fmt.Fprintf(w, "  detail: %s\n", r.Detail)
 		}
 	}
-	return nil
+	if hint != "" {
+		fmt.Fprintln(w, hint)
+	}
 }
 
 func checkServer(server, token string) (string, string) {

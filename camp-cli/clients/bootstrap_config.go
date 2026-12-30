@@ -3,6 +3,7 @@ package clients
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/denisqq/agent-camp/installer/profiles"
@@ -160,4 +161,23 @@ func mergeCodexServer(old []byte, name string, profile profiles.Profile) ([]byte
 	// terminal address and config paths so the bridge can find its binding.
 	result += "env_vars = [\"HC_TERMINAL_ID\", \"HC_SOCKET\", \"HERDR_APP_HOME\", \"CAMP_CLIENT_CONFIG_DIR\", \"XDG_CONFIG_HOME\"]\n"
 	return []byte(result), nil
+}
+
+// CodexHasServer reports whether the user-level Codex configuration carries
+// an MCP server table with this name. Doctor uses it only to decide whether
+// the approval hint applies; the file never proves a live connection, and a
+// quoted table name is not recognised (conservative).
+func CodexHasServer(name string) (bool, error) {
+	locations, err := installLocations(Codex, Scope{})
+	if err != nil {
+		return false, err
+	}
+	raw, err := readInstallTarget(locations.config)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.Contains(string(raw), "[mcp_servers."+name+"]"), nil
 }

@@ -263,6 +263,9 @@ func (cliClientInstaller) Install(client, profileName string) error {
 		for _, f := range result.Files {
 			fmt.Fprintf(os.Stderr, "camp: updated %s\n", f)
 		}
+		if result.Hint != "" {
+			fmt.Fprintln(os.Stderr, "camp: "+result.Hint)
+		}
 	}
 	return err
 }

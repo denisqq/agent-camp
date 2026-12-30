@@ -158,6 +158,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
+	if client == Codex {
+		plan.result.Hint = CodexApprovalHint
+	}
 	for _, file := range plan.files {
 		plan.result.Files = append(plan.result.Files, file.Path)
 	}

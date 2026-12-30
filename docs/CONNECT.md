@@ -27,6 +27,11 @@ server uses it only to tell installs apart by client and never for access.
 
 Ask the operator for an invitation if the server uses [invitation-only access](SERVER-ACCESS.md).
 
+When `connect` installs Codex, it prints an approval hint: non-interactive
+`codex exec` cannot confirm the `start` and `run` tools, so open interactive
+Codex, check the request and choose a one-time "Allow". `camp doctor` repeats
+the short form once a Codex configuration with the Camp server exists.
+
 ## Invitation to a closed server
 
 Ask the operator for the server URL and a one-time invitation. On your device, run:
