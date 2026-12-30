@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/denisqq/agent-camp/camp-cli/guide"
 	"github.com/denisqq/agent-camp/installer/profiles"
 )
 
@@ -335,5 +336,93 @@ func TestClineRefusesForeignServer(t *testing.T) {
 		}
 		assertNoWrites(t, path+".camp-backup")
 		assertNoWrites(t, filepath.Join(home, ".cline", "skills"))
+	}
+}
+
+func TestClineDisabledSkill(t *testing.T) {
+	for _, tc := range []struct{ header, want string }{
+		{"", "upgrade"}, {"enabled: true", "upgrade"}, {"disabled: false", "upgrade"},
+		{"enabled: false", "keep"}, {"disabled: true", "keep"},
+		{"disabled: yes", "reject"}, {"enabled: \"false\"", "reject"}, {"enabled:", "reject"},
+		{"disabled: true\ndisabled: false", "reject"}, {"enabled: true\ndisabled: true", "reject"},
+		{"enabled: [", "reject"}, {"<<: {disabled: true}", "reject"},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			skill := filepath.Join(home, ".cline", "skills", guide.Name, "SKILL.md")
+			old := "---\nname: " + guide.Name + "\n" + tc.header + "\n---\n# Working with the shared workspace (agent-camp)\n\nPRIVATE_OLD\n"
+			writeFile(t, skill, old)
+			p := testProfile(home)
+			config := clineConfigPath(home)
+			path := matrixPathFor("cline")
+			raw := path.wrap(path.render(p.Launcher, bridgeList("old"), map[string]any{"disabled": true}))
+			writeFile(t, config, raw)
+			files, preview, preErr := Preview(Cline, Scope{}, p, "")
+			for _, file := range files {
+				if strings.Contains(file.Content, "PRIVATE_OLD") {
+					t.Fatal("preview exposed skill body")
+				}
+			}
+			result, err := Install(Cline, Scope{}, p, "")
+			if tc.want == "reject" {
+				if err == nil || preErr == nil || readRaw(t, config) != raw || readRaw(t, skill) != old {
+					t.Fatalf("expected refusal: %v / %v", err, preErr)
+				}
+				assertNoWrites(t, config+".camp-backup")
+				assertNoWrites(t, filepath.Join(home, ".cline", "rules"))
+				return
+			}
+			if err != nil || preErr != nil {
+				t.Fatalf("unexpected refusal: %v / %v", err, preErr)
+			}
+			for _, detail := range []string{preview.Detail, result.Detail} {
+				if !strings.Contains(detail, "Kept the Camp server disabled") || strings.Contains(detail, "skill disabled") != (tc.want == "keep") {
+					t.Errorf("bad notices: %s", detail)
+				}
+			}
+			want := guide.Markdown
+			if tc.want == "keep" {
+				want = old
+				assertNoWrites(t, skill+".camp-backup")
+			}
+			if readRaw(t, skill) != want {
+				t.Error("wrong skill contents")
+			}
+		})
+	}
+}
+
+func TestClineRuleAndSkillOwnership(t *testing.T) {
+	for _, body := range []string{"private", blockEnd + blockStart, blockStart, blockStart + blockEnd + blockStart + blockEnd} {
+		home := isolatedClientHome(t)
+		rule := filepath.Join(home, ".cline", "rules", "agent-camp.md")
+		writeFile(t, rule, body)
+		if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil || readRaw(t, rule) != body {
+			t.Fatalf("rule accepted: %s", body)
+		}
+		assertNoWrites(t, clineConfigPath(home))
+	}
+	home := isolatedClientHome(t)
+	work := t.TempDir()
+	t.Chdir(work)
+	p := testProfile(home)
+	rule := filepath.Join(home, ".cline", "rules", "agent-camp.md")
+	writeFile(t, rule, "prefix\n"+blockStart+"\nold\n"+blockEnd+"\nsuffix")
+	if _, err := Install(Cline, Scope{}, p, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRaw(t, rule); !strings.HasPrefix(got, "prefix\n"+blockStart) || !strings.HasSuffix(got, blockEnd+"\nsuffix") || strings.Count(got, blockStart) != 1 {
+		t.Fatal("rule boundary changed")
+	}
+	skill := filepath.Join(home, ".cline", "skills", guide.Name, "SKILL.md")
+	writeFile(t, skill, "unowned")
+	p.Name = "after"
+	if _, err := Install(Cline, Scope{}, p, ""); err == nil || readRaw(t, skill) != "unowned" {
+		t.Fatal("foreign skill accepted")
+	}
+	assertNoWrites(t, clineConfigPath(home)+".camp-backup")
+	assertNoWrites(t, filepath.Join(home, "Documents"))
+	if files, err := os.ReadDir(work); err != nil || len(files) != 0 {
+		t.Fatal("project modified")
 	}
 }

@@ -145,11 +145,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			return plan, err
 		}
 	}
+	skillDisabled := false
 	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
 		// Only replace a file Camp itself owns (its current or earlier skill).
 		// A foreign file with the same path is left untouched.
 		if old != nil && string(old) != guide.Markdown && !campOwnedSkill(old) {
 			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
+		}
+		if client == Cline {
+			body, disabled, err := clineSkillContent(old)
+			// addFile renders again with nil to build the private preview.
+			if old != nil {
+				skillDisabled = disabled
+			}
+			return body, err
 		}
 		return []byte(guide.Markdown), nil
 	}); err != nil {
@@ -225,7 +234,10 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if client == Cline {
-		detail = "Restart Cline (reload the IDE window or start a new cline CLI session) so it reads cline_mcp_settings.json; MCP Servers lists agent-camp. Cline asks before each Camp tool call; Camp does not turn on auto-approval. Generated files do not verify a live connection."
+		detail = fmt.Sprintf("Reload the VS Code window so Cline reads cline_mcp_settings.json. Check server %q in MCP Servers and start a new task. Camp does not enable auto-approval. Generated files do not verify a live connection.", name)
+		if skillDisabled {
+			detail += " Kept the using-agent-camp skill disabled and deferred its update. To update it, enable the skill and reconnect."
+		}
 	}
 	if scope.Project {
 		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
