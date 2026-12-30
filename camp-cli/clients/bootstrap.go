@@ -84,6 +84,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err != nil {
 		return installation{}, err
 	}
+	if scope.previousLauncher != "" {
+		launchers = append(launchers, scope.previousLauncher)
+	}
 	note := ""
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
@@ -118,7 +121,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
 		// Only replace a file Camp itself owns (its current or earlier skill).
 		// A foreign file with the same path is left untouched.
-		if len(old) > 0 && string(old) != guide.Markdown && !campOwnedSkill(old) {
+		if old != nil && string(old) != guide.Markdown && !campOwnedSkill(old) {
 			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
 		}
 		return []byte(guide.Markdown), nil

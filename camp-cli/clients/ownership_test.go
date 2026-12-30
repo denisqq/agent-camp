@@ -95,6 +95,7 @@ func TestInstallPreservesUserSkillMentioningCamp(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
 	}{
+		{"empty user file", ""},
 		{"example in body", "---\nname: local-guide\n---\n\nExample\n\n---\nname: using-agent-camp\n---\n\n" + heading},
 		{"other heading", "---\nname: using-agent-camp\n---\n\n# My workflow (agent-camp)\n"},
 		{"ambiguous name", "---\nname: local-guide\nname: using-agent-camp\n---\n\n" + heading},

@@ -103,6 +103,11 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		}
 		p = profiles.Profile{Name: profile, ServerURL: server}
 	}
+	if p.Launcher != "" && p.Launcher != launcher && len(keys) > 0 {
+		if err := scope.RememberLauncher(p.Name); err != nil {
+			return err
+		}
+	}
 	p.Launcher = launcher
 	if err = preflightConnections(keys, p, scope, name); err != nil {
 		return err
