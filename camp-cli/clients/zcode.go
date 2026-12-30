@@ -8,8 +8,8 @@ import (
 
 // ZCode ignores the entire .agents fallback once a scope has a native server.
 // Check both scopes, but only install into the user's configuration.
-func zcodePrecedence(config installTarget, name string) (string, error) {
-	user, err := zcodeServersAt(config, "mcp", "servers")
+func zcodePrecedence(config FileEdit, name string) (string, error) {
+	user, err := zcodeServerMap(config.before, "mcp", "servers")
 	if err != nil {
 		return "", err
 	}
@@ -26,11 +26,12 @@ func zcodePrecedence(config installTarget, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	home, err := canonicalInstallRoot(config.root)
+	// Getwd can report the shell's logical PWD, including symlinks.
+	cwd, err = canonicalInstallRoot(cwd)
 	if err != nil {
 		return "", err
 	}
-	if home == cwd {
+	if config.root == cwd {
 		return "", nil
 	}
 	project, err := zcodeServersAt(installTarget{cwd, ".zcode/config.json"}, "mcp", "servers")
@@ -57,6 +58,14 @@ func zcodeServersAt(target installTarget, keys ...string) (map[string]any, error
 	if !json.Valid(body) {
 		return nil, fmt.Errorf("invalid JSON in %s", target.rel)
 	}
+	servers, err := zcodeServerMap(body, keys...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", target.rel, err)
+	}
+	return servers, nil
+}
+
+func zcodeServerMap(body []byte, keys ...string) (map[string]any, error) {
 	doc, err := jsonObject(body)
 	for _, key := range keys {
 		if err != nil {
@@ -64,8 +73,5 @@ func zcodeServersAt(target installTarget, keys ...string) (map[string]any, error
 		}
 		doc, err = objectField(doc, key)
 	}
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", target.rel, err)
-	}
-	return doc, nil
+	return doc, err
 }

@@ -2,7 +2,9 @@ package campcli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/profiles"
+	sp "github.com/denisqq/agent-camp/installer/superpowers"
 	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
@@ -205,5 +208,49 @@ func TestZCodeUserOutput(t *testing.T) {
 				t.Errorf("%q missing %q", mode, want)
 			}
 		}
+	}
+}
+
+func TestZCodeSetupPreflight(t *testing.T) {
+	for _, mode := range []string{"database", "agents", "wizard"} {
+		t.Run(mode, func(t *testing.T) {
+			home := zcodeHome(t)
+			t.Setenv("CAMP_CONFIG", filepath.Join(home, "camp.json"))
+			t.Setenv("CAMP_DATABASE_URL", "")
+			t.Setenv("CAMP_DATABASE_DRIVER", "")
+			t.Setenv("CAMP_MCP_URL", "")
+			if err := os.Mkdir(filepath.Join(home, ".agents"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, ".agents", "mcp.json"), []byte(`{"mcpServers":{"x":{}},"mcpServers":{}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			before := zcodeSnapshot(t, home)
+			var err error
+			if mode != "wizard" {
+				cmd := NewRoot()
+				cmd.SetOut(io.Discard)
+				cmd.SetErr(io.Discard)
+				cmd.SetArgs([]string{"setup", "--non-interactive", "--clients", "codex,zcode", "--database", "sqlite", "--service=false"})
+				if mode == "agents" {
+					t.Setenv("CAMP_DATABASE_DRIVER", "sqlite")
+					cmd.SetArgs([]string{"setup", "agents", "--clients", "zcode,codex"})
+				}
+				err = cmd.Execute()
+			} else {
+				c := setupChoices{Action: "setup", Superpowers: true, Clients: []string{"codex", "zcode"}}
+				ops := wizardOperations{Install: func(context.Context, sp.Plan) error {
+					t.Fatal("integration started before client validation")
+					return nil
+				}}
+				err = executeWizardChoices(t.Context(), c, &sp.Plan{}, ops)
+			}
+			if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), ".agents/mcp.json") {
+				t.Fatalf("expected fallback refusal, got %v", err)
+			}
+			if !reflect.DeepEqual(before, zcodeSnapshot(t, home)) {
+				t.Fatal("setup changed files before refusal")
+			}
+		})
 	}
 }

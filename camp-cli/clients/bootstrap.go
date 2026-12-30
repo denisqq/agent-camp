@@ -96,13 +96,6 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		launchers = append(launchers, scope.previousLauncher)
 	}
 	note := ""
-	var warning string
-	if client == ZCode {
-		warning, err = zcodePrecedence(locations.config, name)
-		if err != nil {
-			return plan, err
-		}
-	}
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
 			return mergeNativeServerInfo(old, client, name, profile, launchers, &note)
@@ -132,6 +125,15 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		return marshalConfig(doc)
 	}); err != nil {
 		return installation{}, err
+	}
+	// The first edit holds the exact config bytes used to render the server.
+	// Reopening the file here can select a different fallback during an edit.
+	var warning string
+	if client == ZCode {
+		warning, err = zcodePrecedence(plan.files[0], name)
+		if err != nil {
+			return plan, err
+		}
 	}
 	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
 		// Only replace a file Camp itself owns (its current or earlier skill).

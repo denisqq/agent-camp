@@ -355,6 +355,11 @@ func TestZCodePreviewHidesExistingSettingsAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	zcode, err = filepath.EvalSymlinks(zcode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolvedConfig := filepath.Join(zcode, "cli", "config.json")
 	skillEdits := 0
 	for _, file := range files {
 		if strings.Contains(file.Content, secret) || strings.Contains(file.Content, "private rule") {
@@ -363,7 +368,7 @@ func TestZCodePreviewHidesExistingSettingsAndWritesNothing(t *testing.T) {
 		if filepath.Base(file.Path) == "SKILL.md" {
 			skillEdits++
 		}
-		if file.Path != config && file.Path != filepath.Join(zcode, "AGENTS.md") {
+		if file.Path != resolvedConfig && file.Path != filepath.Join(zcode, "AGENTS.md") {
 			if _, err := os.Stat(file.Path); !os.IsNotExist(err) {
 				t.Fatal("preview wrote", file.Path)
 			}
@@ -494,5 +499,36 @@ func TestZCodeWorkflowRefusal(t *testing.T) {
 				t.Fatalf("recovery failed: %v", err)
 			}
 		})
+	}
+}
+
+func TestZCodeHomeIsNotAProject(t *testing.T) {
+	home := zcodeTestHome(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(home, alias); err != nil {
+		t.Fatal(err)
+	}
+	// The shell can retain a logical PWD after cd through a symlink.
+	t.Chdir(home)
+	writeFile(t, filepath.Join(home, ".zcode", "config.json"), `{"mcp":{"servers":{"team":{"command":"unrelated"}}}}`)
+	for _, pwd := range []string{home, alias} {
+		t.Setenv("PWD", pwd)
+		_, result, err := Preview(ZCode, Scope{}, testProfile(home), "team")
+		if err != nil || strings.Contains(result.Detail, "overrides") {
+			t.Errorf("treated home %q as a project: %v %s", pwd, err, result.Detail)
+		}
+	}
+}
+
+func TestZCodePrecedenceUsesRenderedSnapshot(t *testing.T) {
+	home := zcodeTestHome(t)
+	t.Chdir(t.TempDir())
+	// The renderer saw no native server. An update on disk must not let
+	// this edit bypass the check for an existing shared server.
+	writeFile(t, filepath.Join(home, ".zcode", "cli", "config.json"), `{"mcp":{"servers":{"other":{}}}}`)
+	writeFile(t, filepath.Join(home, ".agents", "mcp.json"), `{"mcpServers":{"x":{}}}`)
+	_, err := zcodePrecedence(FileEdit{root: home, before: []byte("{}")}, "team")
+	if err == nil || !strings.Contains(err.Error(), ".agents/mcp.json") {
+		t.Fatalf("missed fallback for rendered bytes: %v", err)
 	}
 }

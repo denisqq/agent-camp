@@ -64,6 +64,9 @@ func setupCmd() *cobra.Command {
 			if err := validateDatabaseChoice(cmd, serverAddr); err != nil {
 				return err
 			}
+			if err := preflightSetupClients(clientList, serverAddr, profileName); err != nil {
+				return err
+			}
 			integrations, _ := cmd.Flags().GetString("integrations")
 			if err := installSetupIntegrations(cmd.Context(), integrations, clientList); err != nil {
 				return err
@@ -120,6 +123,28 @@ func setupCmd() *cobra.Command {
 	c.Flags().BoolVar(&databaseStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
 	c.AddCommand(setupStorageCmd(), setupAgentsCmd(), setupDatabaseCmd())
 	return c
+}
+
+// Setup can configure the database or install integrations before it reaches
+// connect. Validate the entire selection before those side effects as well.
+// Keep connect's own preflight because an integration may change client files.
+func preflightSetupClients(keys []string, server, profile string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if server == "" {
+		server = "http://127.0.0.1:8090"
+		if profile == "" {
+			profile = "local"
+		}
+	} else if profile == "" {
+		p, err := connection.Resolve(server, "", "", false)
+		if err != nil {
+			return err
+		}
+		profile = p.Name
+	}
+	return connectMultiple(io.Discard, keys, server, profile, "", true, false)
 }
 
 func setupRun(ctx context.Context, serverAddr, name string, clientList []string, jsonOut, startService bool) error {
@@ -324,6 +349,9 @@ func setupAgentsCmd() *cobra.Command {
 				if !knownClient(c) {
 					return fmt.Errorf("unknown client %q", c)
 				}
+			}
+			if err := preflightSetupClients(clientList, "", ""); err != nil {
+				return err
 			}
 			if os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
 				if err := setup.ConfigureDatabase(config.DiscoverPath(), os.Getenv("CAMP_DATABASE_DRIVER"), os.Getenv("CAMP_DATABASE_URL")); err != nil {

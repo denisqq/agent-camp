@@ -30,7 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
-| ZCode | `mcp.servers` entry in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill in `~/.zcode/skills/`; workspace `.zcode/config.json`, root `AGENTS.md`, `.zcode/skills/` | Configuration tests only. Workspace servers need the user's trust; `.agents/mcp.json` precedence guarded; `$` refused; invalid JSON refused untouched. |
+| ZCode Desktop | User only. `mcp.servers` in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill under `~/.zcode/skills/` | Configuration tests only. Reads the current project's settings to warn about name conflicts. Refuses project installs. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -370,7 +370,8 @@ disabled state across profile changes, same-name project warnings, existing
 shared servers and exact preservation of large integers. These are fixture
 outcomes. They do not measure user success.
 
-Reproduce with `go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint|UnprovenCamp' ./camp-cli/...`.
+The 28 pairs above were a separate CLI exercise. For the committed Go regressions run
+`go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint|UnprovenCamp' ./camp-cli/...`.
 Include both client orders with `--project` and duplicate fallback keys, an
 unrelated launcher with bridge arguments, unsafe backup paths and an
 unowned skill. Check recovery after removing the cause of refusal.

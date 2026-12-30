@@ -31,6 +31,9 @@ func executeWizardChoices(ctx context.Context, c setupChoices, p *sp.Plan, ops w
 	if c.Action == "doctor" {
 		return ops.Check(ctx, c.Profile)
 	}
+	if err := preflightSetupClients(c.Clients, c.Server, c.Profile); err != nil {
+		return err
+	}
 	if c.Superpowers {
 		if p == nil {
 			return fmt.Errorf("Superpowers preview is required")
