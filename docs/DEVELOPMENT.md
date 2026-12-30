@@ -230,6 +230,15 @@ installation. It adds local configuration plus a Claude hook, Codex instruction
 block, or Cursor always-applied rule. Project trust and normal instruction
 precedence apply. It does not remove or overwrite existing user integration.
 
+When updating an instruction block, Camp expects each marker on its own
+line, without indentation or trailing spaces. If a marker appears within
+a line, even in an example, installation stops before writing files.
+Save the current file and any existing `.camp-backup` separately before
+editing. Compare them for missing instructions, then remove literal markers
+from examples or correct the boundaries of the intended block. A later update
+can replace the backup. Camp checks lines only, so a pair of standalone
+markers inside a fenced code example also counts as a managed block.
+
 To remove startup delivery, remove only the managed block between
 `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in the effective
 Codex instruction file, the Claude SessionStart handler whose `statusMessage` is

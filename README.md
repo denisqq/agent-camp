@@ -256,6 +256,8 @@ including tasks without a project directory. Preview Camp-owned changes with
 you want a directory-specific installation. The workflow asks agents to consult
 shared context before meaningful new work and preserve significant authorized
 results; it does not lock editing or guarantee compliance.
+Keep each Camp instruction marker on a line of its own without indentation
+or trailing spaces. Inline markers stop installation before any files change.
 [Client support and removal instructions →](docs/DEVELOPMENT.md#camp-startup-instructions)
 
 An agent can update a document, connect it to a decision, and ask for review in
