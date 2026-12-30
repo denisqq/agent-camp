@@ -350,8 +350,10 @@ for connection settings and Compose commands.
   If a document you read changes between runs, call `camp.refresh()`, reread it
   with `camp.read()`, and apply any compatible edit with a new operation ID.
 - **Atomic runs.** A successful run publishes one changeset in one space.
-- **Safe retries.** Identical code with the same operation ID returns its original
-  receipt, without executing the operation again.
+- **Safe retries.** Identical code with the same operation ID returns the original
+  receipt if you still have access. The operation runs only once. When a run
+  deletes an existing document, its [receipt](docs/MODEL.md#deletion-receipts)
+  confirms the change and omits the entire run's output.
 - **Versioned documents.** Stable IDs survive moves. History and backlinks keep
   the work traceable.
 - **Controlled execution.** Python runs in Monty with SDK callbacks and no host

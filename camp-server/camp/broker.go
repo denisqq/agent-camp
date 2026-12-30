@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -277,7 +278,38 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 	r.Dependencies = e.Dependencies
 	return b.Store.Commit(ctx, e.Snapshots[e.Primary], revs, operation, r, nil)
 }
+
+// Only an output-free receipt can acknowledge its own deletion. Load the
+// accepted snapshot once, and only if a live dependency is now a tombstone.
+type receiptDeletion struct {
+	space, commit string
+	accepted      *Snapshot
+}
+
+func (d *receiptDeletion) matches(ctx context.Context, store *Store, dep Dependency, current Record) bool {
+	if d == nil || dep.Space != d.space || current.ID != dep.Record {
+		return false
+	}
+	if d.accepted == nil {
+		snap, err := store.At(ctx, d.space, d.commit)
+		if err != nil || snap.Space.ID != d.space || snap.Commit != d.commit {
+			return false
+		}
+		d.accepted = &snap
+	}
+	// A later commit may still contain this tombstone without creating it.
+	if !slices.Contains(d.accepted.Changes, current.Revision) {
+		return false
+	}
+	rec, err := store.Record(ctx, *d.accepted, dep.Record)
+	return err == nil && rec.ID == dep.Record && rec.Deleted && rec.Revision == current.Revision
+}
+
 func (b *Broker) CheckDependencies(ctx context.Context, p Principal, deps []Dependency) error {
+	return b.checkDependencies(ctx, p, deps, nil)
+}
+
+func (b *Broker) checkDependencies(ctx context.Context, p Principal, deps []Dependency, deletion *receiptDeletion) error {
 	for _, d := range deps {
 		snap, err := b.Store.Load(ctx, d.Space)
 		if err != nil {
@@ -290,10 +322,7 @@ func (b *Broker) CheckDependencies(ctx context.Context, p Principal, deps []Depe
 			return err
 		}
 		rec, err := b.Store.Record(ctx, snap, d.Record)
-		if errors.Is(err, ErrNotFound) {
-			return ErrDenied
-		}
-		if err != nil || (rec.Deleted && !d.AllowDeleted) {
+		if err != nil || (rec.Deleted && !d.AllowDeleted && !deletion.matches(ctx, b.Store, d, rec)) {
 			return ErrDenied
 		}
 		if err = b.AuthorizePath(ctx, p, snap, rec.Path, "read"); err != nil {
