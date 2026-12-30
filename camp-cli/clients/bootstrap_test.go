@@ -79,6 +79,7 @@ func TestBootstrapMalformedFilesUntouched(t *testing.T) {
 		{"claude-trailing-object", ClaudeCode, ".claude/settings.json", "{} {}"},
 		{"claude-hooks-type", ClaudeCode, ".claude/settings.json", `{"hooks":[]}`},
 		{"codex-unclosed", Codex, "AGENTS.md", "text\n<!-- camp:bootstrap:start -->\nold"},
+		{"cursor-inline", Cursor, ".cursor/rules/agent-camp.mdc", "---\nalwaysApply: true\n---\nExample: " + blockStart + "\nkeep\n" + blockEnd},
 		{"cursor-unowned", Cursor, ".cursor/rules/agent-camp.mdc", "my custom rule"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -754,5 +755,51 @@ func TestGlobalCodexInlineServerEntriesFailBeforeWrites(t *testing.T) {
 				t.Fatal("instructions written before config validation")
 			}
 		})
+	}
+}
+
+func TestManagedBlockRequiresStandaloneMarkers(t *testing.T) {
+	const middle = "\nuser text\n"
+	const pair = blockStart + middle + blockEnd
+	for name, text := range map[string]string{
+		"inline start":   "example: " + pair,
+		"inline end":     pair + " in an example",
+		"indent start":   "    " + pair,
+		"indent end":     blockStart + middle + "\t" + blockEnd,
+		"trailing start": blockStart + " " + middle + blockEnd,
+		"trailing end":   pair + "\t\r\n",
+		"nonbreaking":    "\u00a0" + pair,
+		"embedded BOM":   "text\n\ufeff" + pair,
+		"double BOM":     "\ufeff\ufeff" + pair,
+		"bare CR before": "text\r" + pair,
+		"bare CR inside": blockStart + "\rold\r" + blockEnd,
+		"bare CR after":  pair + "\r",
+		"same line":      blockStart + " " + blockEnd,
+		"duplicate":      pair + "\n" + pair,
+		"reversed":       blockEnd + middle + blockStart,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := mergeManagedBlock([]byte(text), []byte("new")); err == nil {
+				t.Fatal("accepted ambiguous markers")
+			}
+		})
+	}
+}
+
+func TestManagedBlockPreservesSurroundingBytes(t *testing.T) {
+	for _, tc := range []struct{ prefix, newline, suffix string }{
+		{"", "\n", ""},
+		{"\ufeff", "\r\n", "\r\nAfter"},
+		{"\ufeffBefore \t\r\n", "\n", "\nAfter \t"},
+	} {
+		old := tc.prefix + blockStart + tc.newline + "old" + tc.newline + blockEnd + tc.suffix
+		want := tc.prefix + blockStart + "\nnew\n" + blockEnd + tc.suffix
+		for range 2 {
+			got, err := mergeManagedBlock([]byte(old), []byte("new"))
+			if err != nil || string(got) != want {
+				t.Fatalf("merge %q = %q, %v, want %q", old, got, err, want)
+			}
+			old = string(got)
+		}
 	}
 }

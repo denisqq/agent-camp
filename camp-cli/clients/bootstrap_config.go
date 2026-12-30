@@ -27,7 +27,18 @@ func mergeManagedBlock(old, body []byte) ([]byte, error) {
 	if end < start {
 		return nil, fmt.Errorf("reversed Camp instruction markers")
 	}
+	if !standaloneMarker(text, start, blockStart) || !standaloneMarker(text, end, blockEnd) {
+		return nil, fmt.Errorf("Camp instruction markers must be on separate lines without surrounding spaces. Save this file and any .camp-backup separately, then remove example markers or correct the block boundaries")
+	}
 	return []byte(text[:start] + block + text[end+len(blockEnd):]), nil
+}
+
+// Whitespace can be Markdown indentation. Only a file-leading BOM may
+// precede a marker on the same line.
+func standaloneMarker(text string, at int, marker string) bool {
+	before, after := text[:at], text[at+len(marker):]
+	return (before == "" || before == "\ufeff" || strings.HasSuffix(before, "\n")) &&
+		(after == "" || strings.HasPrefix(after, "\n") || strings.HasPrefix(after, "\r\n"))
 }
 
 // checkJSONDuplicateKeys rejects a document that spells a key twice in the
