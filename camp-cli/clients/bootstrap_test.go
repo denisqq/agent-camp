@@ -320,6 +320,7 @@ func isolatedClientHome(t *testing.T) string {
 	// live $FREEHAND_HOME on a machine where the variable was set).
 	t.Setenv("FREEHAND_HOME", "")
 	t.Setenv("COPILOT_HOME", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
 	return home
 }
 
