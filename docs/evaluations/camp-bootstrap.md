@@ -390,58 +390,37 @@ restart and a supported upgrade. Exercise disabled and foreign-entry recovery.
 Report correct results per attempt, time to the first correct result, manual
 interventions, approvals and failures. Repeated help fails the autonomy check.
 
-## Cline adapter (2026-12-28)
+## Cline VS Code extension 4.1.25 (2026-12-30)
 
-Scope: the agreed client backlog, one harness per change. The `cline` adapter
-targets Cline (IDE extension, `cline` CLI and SDK share `~/.cline/`). It follows
-the existing adapter contract: private bridge profile, managed MCP entry,
-managed instruction block, skill, offline preview, repeat connect without
-duplicates, and refusal before writes.
+Experimental, user scope. [Client guide](../CLIENTS.md#cline-for-vs-code).
+Sources reviewed for [4.1.25](https://github.com/cline/cline/releases/tag/v4.1.25)
+on 2026-12-30. The [extension schema](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/services/mcp/schemas.ts#L91-L137)
+selects stdio for a command without a type. The SSE default in the
+[general guidance](https://docs.cline.bot/mcp/mcp-overview) applies to URL
+entries. Camp writes only command and bridge arguments on creation.
 
-Sources checked on 2026-12-28 (`docs.cline.bot`): `getting-started/config`
-(`~/.cline/` applies globally; MCP settings in
-`~/.cline/data/settings/cline_mcp_settings.json`; global rules in
-`~/.cline/rules/`; project `.cline/` holds rules, workflows, skills, hooks,
-agents and plugins but no MCP settings; `CLINE_DIR` replaces `~/.cline/`,
-`CLINE_DATA_DIR` replaces `~/.cline/data/`), `mcp/configuring-mcp-servers`
-(`mcpServers` with `command`, `args`, `env`, optional `alwaysAllow` and
-`disabled`; stdio entries carry no `type`; the user approves tool use unless
-auto-approval is on), `features/cline-rules` (rules are plain Markdown;
-`AGENTS.md` at the workspace root is read), `features/skills`
-(`~/.cline/skills/<name>/SKILL.md` with `name` and `description` frontmatter).
+| Platform | Source review | Configuration | Extension transport | Live task |
+| --- | --- | --- | --- | --- |
+| Linux x64 | 4.1.25 | Synthetic profiles | Unverified | Unverified |
+| macOS | 4.1.25 | Pending platform run | Unverified | Unverified |
 
-Design choices: the entry is exactly `command` and `args` — no transport
-`type` (not in the documented stdio example) and no `alwaysAllow` (Camp must not
-switch on auto-approval). `--project` is refused because Cline documents no
-project MCP configuration. Instructions go into Camp's own
-`~/.cline/rules/agent-camp.md`; a non-empty file with that name and no Camp
-markers is refused untouched. The shared `~/.agents/AGENTS.md` that Cline also
-reads globally is not used, because other harnesses read it too. `$` in the
-launcher path or profile name is refused because `${...}` handling in MCP
-values is undocumented.
+The [rule search](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/sdk/packages/shared/src/storage/paths.ts#L567-L583)
+includes both the Cline home and Documents. Compare the
+[extension skill scan](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/core/storage/skill-directories.ts#L16-L40)
+with the [SDK paths](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/sdk/packages/shared/src/storage/paths.ts#L511-L522)
+when testing relocated roots. The [skill toggle](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/core/controller/file/toggleSkill.ts#L36-L49)
+can change the skill header independently of server settings.
 
-Deterministic regression tests (`camp-cli/clients/cline_test.go`) cover the
-`mcpServers` merge with other servers (including `env`, `alwaysAllow` and
-`disabled`) and other top-level settings preserved, the exact entry shape,
-repeat connect, a reconnect replacing a disabled Camp entry without writing
-`alwaysAllow`, `CLINE_DIR`/`CLINE_DATA_DIR` relocation (and a relative
-override refused), the project-scope refusal, the unowned rule file refusal
-with nothing written, malformed configurations refused untouched, `$`
-refusal, and a preview that neither writes nor exposes unrelated credentials.
-The setup wizard detects a `cline` executable.
+Run `go test -count=1 -run 'Cline|OwnershipMatrix|DisabledRecovery' ./camp-cli/...`.
+Check both client orders, preview privacy, mismatched paths, server and
+skill ownership, disabled recovery and wizard selection. Confirm the
+intended tests actually ran.
 
-Not verified: no Cline installation or model session was available in the
-sandbox. Configuration tests are not live evidence. Not exercised: Windows
-paths, the older `~/Documents/Cline/Rules` global rules location, whether
-`${...}` is expanded in MCP values (refused as a precaution). Manual
-check-list for a machine with Cline:
-
-1. `camp connect cline --print`, then `camp connect cline --profile NAME`.
-2. Reload the IDE window (or start a new `cline` CLI session). MCP Servers
-   lists `agent-camp` with its tools.
-3. Ask for the Camp rules of a space the device may read. Confirm a Camp tool
-   call appears, asks for approval, and the answer cites the space's rules.
-4. Ask for a space the device may not access and confirm the tool returns an
-   access denial instead of content.
-5. `camp connect cline --profile NAME` again: still one `agent-camp` entry and
-   one rule file.
+For each platform and root layout, start with an isolated profile. Record
+version, model, approval settings, elapsed time, assistance and tool calls.
+Give a fresh task without naming Camp. Require discovery, use of rule A,
+an authorized write and its path and revision. Verify denied reads and
+writes separately without disclosure or mutation. Change only the rule
+to B and start a fresh task. Require the exact prior result and rule B.
+Repeat after reconnect, full restart and upgrade. Test recovery from a
+disabled entry and a foreign collision. Record failures and interventions.

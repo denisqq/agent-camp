@@ -79,7 +79,7 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` for Cursor and `cline` or `zcode` for the experimental Cline and ZCode Desktop integrations.
+Use `cursor` for Cursor, `cline` for Cline in VS Code or `zcode` for ZCode Desktop.
 Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
@@ -198,7 +198,7 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
 | ZCode Desktop (Z.ai) | `zcode` | Experimental, targets 4.2.1 on Linux x64 and macOS Apple Silicon. Live verification pending. | [User only](docs/CLIENTS.md#zcode-zai). Default data directory, built-in agent, local projects. |
-| Cline | `cline` | Configuration tests against the documented `mcpServers` shape; live version not verified | User only: `~/.cline/data/settings/cline_mcp_settings.json`, `~/.cline/rules/agent-camp.md`, `~/.cline/skills/`; `--project` refused |
+| Cline for VS Code | `cline` | Experimental, targets 4.1.25 on macOS and Linux. Live verification pending. | [User only](docs/CLIENTS.md#cline-for-vs-code). Select explicitly. |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
 

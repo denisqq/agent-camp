@@ -209,16 +209,11 @@ Check refusal before registration and before writes in both mixed-client
 orders. Keep detection, a successful tool call, and a correctly completed
 fresh task separate in the evaluation.
 
-Cline keeps MCP servers only in the user-level
-`~/.cline/data/settings/cline_mcp_settings.json` (`CLINE_DIR` and
-`CLINE_DATA_DIR` relocate the directories); its project `.cline/` directory has
-no MCP settings, so `connect cline --project` is refused. The entry is
-`command` and `args` without `alwaysAllow`, so Cline keeps asking before Camp
-tool calls. Startup instructions go into Camp's own `~/.cline/rules/agent-camp.md`
-as a managed block; a file with that name and no Camp markers is left
-untouched and the install is refused. Skills go to `~/.cline/skills/`. Launcher
-paths and profile names containing `$` are rejected because Cline does not
-document `${...}` handling in MCP values.
+[Cline for VS Code](CLIENTS.md#cline-for-vs-code) targets 4.1.25 on macOS
+and Linux. Keep this experimental adapter user-only. The wizard accepts
+explicit selection and saved choices. Validate Cline paths before network
+access. Preserve disabled servers and skills independently. See the
+[configuration and live checks](evaluations/camp-bootstrap.md#cline-vs-code-extension-4125-2026-12-30).
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block
