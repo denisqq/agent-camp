@@ -242,6 +242,16 @@ profile schema is not extended here, and no live behavior is claimed for it
 `TestOwnedEntryDoesNotOwnTheSkillFile`, `TestRegisteredLaunchersDoNotReadCredentials`.
 Skill-file ownership stays a separate predicate (`campOwnedSkill`).
 
+**Regression checks after review (2026-12-30).** With a single saved profile,
+`TestConnectUpgradesOnlyRegisteredLauncher` verifies that updating the profile
+during a reconnect preserves the previous launcher's registration until the
+client configuration is updated. The test uses a local test server.
+`TestInstallPreservesUserSkillMentioningCamp` covers an empty file, a quoted
+example, a different heading and ambiguous YAML names. Refusal leaves the
+skill untouched and creates no backup, MCP configuration or hook. Codex
+tests cover fractions, exponents, digit separators and refusal of malformed
+numbers before installation.
+
 **Disabled state (7.3).** A documented disabled flag on Camp's own entry is kept
 across a reconnect and reported with an enable hint. Documented, per path,
 from sources opened on 2026-12-28: OpenCode v1 `enabled: false` (upstream tag

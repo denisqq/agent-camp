@@ -51,6 +51,11 @@ the client documents a disabled flag (OpenCode `enabled`/`disabled`, Codex
 text also names the profile a replaced entry pointed at and whether the
 launcher path moved.
 
+Camp checks the skill file separately. To update an earlier `SKILL.md`, it
+looks for `name: using-agent-camp` in the YAML frontmatter and the original
+Camp heading at the start of the body. If you have your own skill at that
+path, move it to a different directory before reconnecting.
+
 ## Generic MCP
 
 Run `camp connect generic --profile work --print` to print the stdio MCP
