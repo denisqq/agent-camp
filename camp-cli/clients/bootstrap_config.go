@@ -195,27 +195,27 @@ func CodexConfigured(p profiles.Profile) bool {
 }
 
 // codexConfigHasBridge scans server tables one section at a time; a server
-// table is a header exactly one dot below mcp_servers.
+// table is a header exactly one dot below mcp_servers. Only active
+// assignments count: a line must be exactly the `command = "…"` or
+// `args = […]` line Camp writes, never a comment or a value that merely
+// contains the text.
 func codexConfigHasBridge(text string, p profiles.Profile) bool {
 	command := fmt.Sprintf("command = %q", p.Launcher)
 	args := fmt.Sprintf("args = [%q, %q, %q]", "bridge", "--profile", p.Name)
-	server, body, match := "", "", false
-	check := func() {
+	server, hasCommand, hasArgs := "", false, false
+	check := func() bool {
 		if !strings.HasPrefix(server, "mcp_servers.") || strings.ContainsAny(server, "\"'") {
-			return
+			return false
 		}
 		if strings.Contains(strings.TrimPrefix(server, "mcp_servers."), ".") {
-			return
+			return false
 		}
-		if strings.Contains(body, command) && strings.Contains(body, args) {
-			match = true
-		}
+		return hasCommand && hasArgs
 	}
 	for _, line := range strings.Split(text, "\n") {
 		trim := strings.TrimSpace(line)
 		if strings.HasPrefix(trim, "[") {
-			check()
-			if match {
+			if check() {
 				return true
 			}
 			end := strings.Index(trim, "]")
@@ -223,11 +223,18 @@ func codexConfigHasBridge(text string, p profiles.Profile) bool {
 			if end > 0 {
 				server = strings.TrimSpace(trim[1:end])
 			}
-			body = ""
+			hasCommand, hasArgs = false, false
 			continue
 		}
-		body += line + "\n"
+		if strings.HasPrefix(trim, "#") {
+			continue
+		}
+		if trim == command {
+			hasCommand = true
+		}
+		if trim == args {
+			hasArgs = true
+		}
 	}
-	check()
-	return match
+	return check()
 }

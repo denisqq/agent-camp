@@ -2,12 +2,11 @@ package clients
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/denisqq/agent-camp/installer/profiles"
 )
 
 // The hint is shown for Codex only, names both tools that `codex exec` refuses
@@ -87,9 +86,6 @@ func TestCodexConfigured(t *testing.T) {
 	// Project configuration counts only for the current project.
 	project := t.TempDir()
 	t.Chdir(project)
-	if CodexConfigured(p) && false {
-		t.Fatal("unreachable")
-	}
 	if err := os.MkdirAll(filepath.Join(project, ".codex"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +94,13 @@ func TestCodexConfigured(t *testing.T) {
 	}
 	if !CodexConfigured(p) {
 		t.Fatal("project-level entry not detected")
+	}
+	// Comments and values that merely contain the text are not active
+	// assignments: a commented-out entry for this profile next to an active
+	// entry for another profile must not count (review of #29).
+	commented := fmt.Sprintf("[mcp_servers.agent-camp]\n# command = %q\n# args = [%q, %q, %q]\ncommand = \"/elsewhere/camp\"\nargs = [\"bridge\", \"--profile\", \"another\"]\nnote = %q\n", p.Launcher, "bridge", "--profile", p.Name, "args = [\"bridge\", \"--profile\", \""+p.Name+"\"]")
+	if codexConfigHasBridge(commented, p) {
+		t.Fatal("commented or embedded text counted as an active entry")
 	}
 	// A quoted table name is ambiguous and must not count.
 	if err := os.WriteFile(config, []byte("[\"mcp_servers\".\"agent-camp\"]\ncommand = \""+p.Launcher+"\"\n"), 0o600); err != nil {
@@ -109,5 +112,4 @@ func TestCodexConfigured(t *testing.T) {
 	if CodexConfigured(p) {
 		t.Fatal("quoted table name counted as configured")
 	}
-	_ = profiles.Profile{}
 }
