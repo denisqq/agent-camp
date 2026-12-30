@@ -3,6 +3,7 @@ package campcli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"io"
 	"net/http"
 	"os"
@@ -97,6 +98,9 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 		fmt.Printf("profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
 		if r.Detail != "" {
 			fmt.Printf("  detail: %s\n", r.Detail)
+		}
+		if clients.CodexConfigMentionsProfile(r.Profile) {
+			fmt.Printf("  codex: %s\n", clients.CodexDoctorHint)
 		}
 	}
 	return nil

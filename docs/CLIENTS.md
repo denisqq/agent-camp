@@ -24,7 +24,13 @@ camp connect codex claude-code --profile work
 
 Camp installs the MCP bridge and, for integrated clients, the workflow skill
 and startup instructions. Start a new session after setup. Run `camp doctor`
-to check the profile and server. For an existing installation, `--print`
+to check the profile and server.
+
+Codex asks you to approve each Camp tool call that is not marked read-only
+(`start`, `run`). In an interactive Codex session, check the server, tool and
+arguments and choose a one-time **Allow** (or allow it for the session).
+`codex exec` cannot ask for approvals, so without per-tool settings it stops at
+the first `start`; `camp connect codex` and `camp doctor` print this reminder. For an existing installation, `--print`
 previews configuration and `--project` selects project scope where supported.
 
 Initialize Hermes with `hermes setup` first so its profile has a nonempty

@@ -34,6 +34,8 @@ type InstallResult struct {
 	Files         []string `json:"files"`
 	Detail        string   `json:"detail,omitempty"`
 	BootstrapMode string   `json:"bootstrap_mode"`
+	// Hint is human-only guidance printed after Detail; never serialized.
+	Hint string `json:"-"`
 }
 
 // Supported clients.
