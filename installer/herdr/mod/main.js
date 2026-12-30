@@ -187,6 +187,8 @@ export default class Workspace extends View {
   clearReview() {
     this.review = null;
     this.reviewIssue = null;
+    this.reviewPost = null;
+    this.notice = "";
   }
 
   retryReview(cx) {
@@ -213,6 +215,10 @@ export default class Workspace extends View {
       if (!Array.isArray(page.items)) throw new CampError("Camp returned an unreadable response.");
       this.review = { session, items: prior ? prior.items.concat(page.items) : page.items, cursor: page.cursor };
       this.reviewIssue = null;
+      // The confirmed comment can be on a later page.
+      if (this.reviewPost && page.items.some(item => item.id === this.reviewPost.id)) {
+        this.reviewPost = null;
+      }
       return true;
     } catch (error) {
       if (current()) {
@@ -241,6 +247,7 @@ export default class Workspace extends View {
 
   sendDraft(cx) {
     this.run(cx, async () => {
+      this.reviewPost = null;
       const draft = this.draft;
       const text = draft.input.value();
       if (!text.trim()) throw new Error("Write a comment before posting.");
@@ -259,8 +266,12 @@ export default class Workspace extends View {
       if (thread) args.push("--thread-root", thread);
       else args.push("--revision", revision, "--start-line", String(start), "--end-line", String(end));
       draft.pending = { text, session };
+      let receipt;
       try {
-        await this.camp(thread ? "review reply" : "review comment", args);
+        receipt = await this.camp(thread ? "review reply" : "review comment", args);
+        if (receipt?.status !== "committed" || !receipt.id) {
+          throw new Error("Camp did not confirm the post.");
+        }
       } catch (error) {
         if (error instanceof ReviewRejected) {
           draft.pending = null;
@@ -269,9 +280,11 @@ export default class Workspace extends View {
         throw error;
       }
       this.closeDraft();
-      this.notice = thread ? "Reply posted." : "Comment posted.";
+      const label = thread ? "Reply posted." : "Comment posted.";
+      this.reviewPost = { key: this.reviewKey(), session, label, id: receipt.id };
       await writeTextFile(path, "", text);
       if (!await this.loadReview()) return;
+      if (!this.reviewPost) this.notice = label;
       if (this.space === this.document.space) await this.loadActivity();
     });
   }
@@ -526,9 +539,13 @@ export default class Workspace extends View {
       const discussion = v_flex().rounded(9).border_1().border_color(t.border).bg(t.surface)
         .when(grouped.size > 0, el => el.child(
           div().px(14).py(10).font_semibold().child(named("discussion", "Document discussion"))));
-      const issue = this.reviewIssue;
+      const key = this.reviewKey();
+      const issue = this.reviewIssue?.key === key ? this.reviewIssue : null;
+      const posted = !this.draft && this.reviewPost?.key === key;
+      if (posted) discussion.child(meta(this.reviewPost.label).role("status").px(12).py(8));
       if (issue) {
-        const message = issue.append ? "Could not load more comments." : "Could not load comments.";
+        const message = issue.append ? "Could not load more comments." :
+          posted ? "Could not refresh comments." : "Could not load comments.";
         discussion.child(div().role("alert").px(12).py(8).child(message + " " + issue.reason));
         if (!issue.append && this.review?.items.length) {
           discussion.child(meta("Comments may be outdated.").px(12));

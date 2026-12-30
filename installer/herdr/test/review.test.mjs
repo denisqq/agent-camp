@@ -14,7 +14,7 @@ const message = (id, revision) => ({ id, revision, text: "note " + id, author: "
 
 // Exercise the shipped module through its rendered controls without a desktop or profile.
 async function fixture() {
-  const ui = { calls: [], buttons: new Map(), labels: [], roles: [] };
+  const ui = { files: new Map(), calls: [], buttons: new Map(), labels: [], roles: [] };
   function widget() {
     let id;
     const element = new Proxy({}, {
@@ -64,7 +64,11 @@ async function fixture() {
     "gpui-base": { h_flex: widget, v_flex: widget, Popover: null, TextView: { markdown: widget },
       Textarea: { new: widget }, TextareaState: { new: () => ({ focus() {}, release() {}, value: () => ui.text }) } },
     herdr: { checking: () => false, exec, props: () => ({}), spaces: () => [], theme: () => ({}),
-      shared: () => null, setShared() {}, appHome: () => "/test", readTextFile: null, writeTextFile: null },
+      shared: () => null, setShared() {}, appHome: () => "/test", readTextFile: async path => ui.files.get(path) ?? null,
+      writeTextFile: async (path, text, prior) => {
+        assert.equal(ui.files.get(path) ?? null, prior);
+        ui.files.set(path, text);
+      } },
     "./connection.js": { default: { profile: "test", server: "mock", launcher: "mock" } },
   };
   const mod = new vm.SourceTextModule(source);
@@ -288,4 +292,180 @@ test("cursor and restart", async () => {
     assert.deepEqual(Array.from(ui.view.review.items, m => m.id), ["onea", "oneanext"]);
     assert.equal(ui.view.reviewIssue, null);
   }
+});
+
+const anchors = ["document", "selection", "reply"];
+async function posting(anchor = "document") {
+  const ui = await fixture();
+  await ui.click("node-one/a");
+  ui.posts = [];
+  ui.text = "draft contents";
+  ui.compose = async () => {
+    if (anchor === "selection") ui.select({ range: { start: 4, end: 5 } }, { notify() {} });
+    await ui.click(anchor === "reply" ? "reply-onea" : "comment-" + anchor);
+  };
+  ui.intercept = (call, args) => {
+    const { cmd, session, cursor } = call;
+    if (cmd === "activity") {
+      if (ui.feed === "broken") return { code: 0, stdout: "{" };
+      return ok({ items: ui.feed === "event" ? [{
+        action: "commented", actor: "test", path: "/a", document_id: "a", revision: "sent", time: "2026-01-01",
+      }] : [] });
+    }
+    if (cmd === "comment" || cmd === "reply") {
+      const file = "/test/data/camp-review-drafts/" + session + ".txt";
+      ui.posts.push({ args: Array.from(args), session, text: ui.files.get(file) });
+      if (ui.refuse) return failure(ui.refuse);
+      ui.sent = { ...message("sent" + ui.posts.length, "current"), text: ui.files.get(file) };
+      if (cmd === "reply") ui.sent.thread_root = "onea";
+      return ok({ status: "committed", id: ui.sent.id });
+    }
+    if (ui.sent && !ui.view.draft && cmd === ui.phase) return failure(ui.code);
+    if (ui.sent && cmd === "list") {
+      const items = cursor ? [] : [message("onea", "prior")];
+      if (!ui.later || cursor) items.push(ui.sent);
+      return ok({ items, cursor: ui.later && !cursor ? "next" : "" });
+    }
+  };
+  await ui.compose();
+  return ui;
+}
+
+test("receipt and feed", async () => {
+  for (const anchor of anchors) for (const phase of ["start", "list"]) {
+    for (const [code, reason] of Object.entries(reasons)) for (const feed of ["empty", "event", "broken"]) {
+      const ui = await posting(anchor);
+      Object.assign(ui, { code, phase, feed });
+      const label = anchor === "reply" ? "Reply posted." : "Comment posted.";
+      function check() {
+        assert.equal(ui.labels.filter(text => text === label).length, 1);
+        assert.ok(ui.shown("Could not refresh comments. " + reason));
+        assert.ok(ui.shown("Comments may be outdated.") && ui.shown("note onea"));
+        assert.equal(ui.view.draft, null);
+        assert.deepEqual([...ui.files.values()], [""]);
+      }
+      await ui.click("comment-post");
+      check();
+      await ui.click("refresh-activity");
+      assert.deepEqual(ui.commands(), ["activity"]);
+      check();
+      if (feed === "broken") {
+        assert.ok(ui.shown("Camp returned an unreadable response."));
+        ui.feed = "empty";
+        await ui.click("refresh-activity");
+        assert.ok(!ui.view.activityError);
+        check();
+      }
+      await ui.click("retry-review");
+      check();
+      ui.phase = "";
+      await ui.click("retry-review");
+      assert.deepEqual(ui.commands(), ["start", "list"]);
+      assert.equal(ui.posts.length, 1);
+      assert.equal(ui.posts[0].text, ui.text);
+      assert.equal(ui.labels.filter(text => text === ui.text).length, 1);
+      assert.ok(!ui.shown(label) && !ui.view.reviewIssue);
+    }
+  }
+});
+
+test("next post owns its result", async () => {
+  for (const phase of ["start", "list"]) for (const code of Object.keys(reasons)) {
+    for (const refused of [true, false]) {
+      const ui = await posting();
+      Object.assign(ui, { phase, code });
+      await ui.click("comment-post");
+      assert.ok(ui.shown("Comment posted."));
+      await ui.compose();
+      if (refused) ui.refuse = code;
+      await ui.click("comment-post");
+      assert.notEqual(ui.posts[0].session, ui.posts[1].session);
+      await ui.click("refresh-activity");
+      assert.ok(ui.view.reviewIssue);
+      if (refused) {
+        assert.ok(!ui.shown("Comment posted.") && !ui.shown("Reply posted."));
+        assert.ok(ui.shown("Retry post"));
+        assert.equal(ui.view.draft.pending.text, ui.text);
+        assert.equal(ui.view.reviewPost, null);
+      } else {
+        assert.equal(ui.view.reviewPost.session, ui.posts[1].session);
+        assert.equal(ui.labels.filter(text => text === "Comment posted.").length, 1);
+      }
+    }
+  }
+});
+
+test("empty new attempt cannot revive the previous receipt", async () => {
+  const ui = await posting();
+  ui.phase = "list";
+  ui.code = "denied";
+  await ui.click("comment-post");
+  await ui.compose();
+  ui.text = "";
+  await ui.click("comment-post");
+  assert.deepEqual(ui.calls, []);
+  await ui.click("comment-cancel");
+  assert.ok(!ui.shown("Comment posted.") && ui.view.reviewIssue);
+});
+
+test("a confirmed comment on a later page stays acknowledged until visible", async () => {
+  const ui = await posting();
+  ui.later = true;
+  await ui.click("comment-post");
+  await ui.click("refresh-activity");
+  assert.ok(ui.shown("Comment posted.") && !ui.shown(ui.text));
+  await ui.click("camp-more-review");
+  assert.ok(ui.shown(ui.text) && !ui.shown("Comment posted."));
+  assert.equal(ui.posts.length, 1);
+});
+
+test("normal, unconfirmed and rejected posts", async () => {
+  for (const anchor of anchors) for (const code of ["", "denied", "unavailable", "review_rejected"]) {
+    const ui = await posting(anchor);
+    ui.refuse = code;
+    await ui.click("comment-post");
+    const first = ui.posts[0];
+    assert.equal(first.text, ui.text);
+    assert.ok(first.args.includes("post-review") && !first.args.includes(ui.text));
+    if (code) {
+      const pending = code !== "review_rejected";
+      await ui.click("refresh-activity");
+      assert.equal(ui.shown("Retry post"), pending);
+      assert.equal(Boolean(ui.view.draft.pending), pending);
+      assert.ok(!ui.shown("Comment posted.") && !ui.shown("Reply posted."));
+      ui.refuse = "";
+      ui.text = "edited";
+      if (pending) {
+        await ui.click("comment-post");
+        assert.deepEqual(ui.calls, []);
+        ui.text = first.text;
+      }
+      await ui.click("comment-post");
+      if (pending) assert.deepEqual(ui.posts[1], first);
+      else assert.notEqual(ui.posts[1].session, first.session);
+    }
+    assert.ok(ui.shown(anchor === "reply" ? "Reply posted." : "Comment posted."));
+    assert.equal(ui.view.draft, null);
+    assert.ok(ui.shown(ui.text));
+  }
+});
+
+test("an incomplete receipt must not confirm a post", async () => {
+  const ui = await posting();
+  const respond = ui.intercept;
+  ui.intercept = (call, args) => call.cmd === "comment" ? ok({}) : respond(call, args);
+  await ui.click("comment-post");
+  assert.ok(!ui.shown("Comment posted."));
+  assert.ok(ui.shown("Retry post"));
+  assert.equal(ui.view.draft.pending.text, ui.text);
+});
+
+test("do not display private transport details", async () => {
+  const ui = await fixture();
+  ui.intercept = c => {
+    if (c.cmd === "list") throw new Error("private diagnostic");
+  };
+  await ui.click("node-one/a");
+  assert.ok(ui.shown("Could not load comments. Could not reach Camp."));
+  assert.ok(!ui.labels.join(" ").includes("private diagnostic"));
 });
