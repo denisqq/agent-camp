@@ -89,8 +89,15 @@ func jsonObject(old []byte) (map[string]any, error) {
 	if err := checkJSONDuplicateKeys(old); err != nil {
 		return nil, fmt.Errorf("ambiguous JSON; leaving file untouched: %w", err)
 	}
+	// Decode reads just one value. Reject trailing data before merging.
+	if !json.Valid(old) {
+		return nil, fmt.Errorf("invalid JSON; leaving file untouched")
+	}
+	// Keep unrelated settings exact when the merged document is marshaled.
+	decoder := json.NewDecoder(bytes.NewReader(old))
+	decoder.UseNumber()
 	var doc map[string]any
-	if err := json.Unmarshal(old, &doc); err != nil {
+	if err := decoder.Decode(&doc); err != nil {
 		return nil, fmt.Errorf("invalid JSON; leaving file untouched: %w", err)
 	}
 	if doc == nil {
