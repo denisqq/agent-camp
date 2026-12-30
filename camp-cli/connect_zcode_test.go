@@ -22,13 +22,16 @@ import (
 	"github.com/denisqq/agent-camp/internal/credstore"
 )
 
-func zcodeHome(t *testing.T) string {
+func adapterCLIHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
 	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLINE_DIR", "")
+	t.Setenv("CLINE_DATA_DIR", "")
+	t.Setenv("CLINE_MCP_SETTINGS_PATH", "")
 	work := filepath.Join(home, "project")
 	if err := os.Mkdir(work, 0700); err != nil {
 		t.Fatal(err)
@@ -37,7 +40,7 @@ func zcodeHome(t *testing.T) string {
 	return home
 }
 
-func zcodeSnapshot(t *testing.T, root string) map[string]string {
+func adapterSnapshot(t *testing.T, root string) map[string]string {
 	t.Helper()
 	snapshot := map[string]string{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -63,7 +66,7 @@ func TestZCodeBatchPreflight(t *testing.T) {
 		for _, scope := range []string{"project", "duplicate-fallback"} {
 			for _, mode := range []string{"preview", "install"} {
 				t.Run(strings.Join(order, "-")+"/"+scope+"/"+mode, func(t *testing.T) {
-					home := zcodeHome(t)
+					home := adapterCLIHome(t)
 					var calls atomic.Int32
 					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						calls.Add(1)
@@ -92,9 +95,9 @@ func TestZCodeBatchPreflight(t *testing.T) {
 					cmd.SetOut(&out)
 					cmd.SetErr(&out)
 					cmd.SetArgs(args)
-					before := zcodeSnapshot(t, home)
+					before := adapterSnapshot(t, home)
 					err := cmd.Execute()
-					changed := !reflect.DeepEqual(before, zcodeSnapshot(t, home))
+					changed := !reflect.DeepEqual(before, adapterSnapshot(t, home))
 					if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), want) || calls.Load() != 0 || changed {
 						t.Fatalf("want preflight refusal mentioning %s, got err=%v requests=%d changed=%v", want, err, calls.Load(), changed)
 					}
@@ -105,7 +108,7 @@ func TestZCodeBatchPreflight(t *testing.T) {
 }
 
 func TestZCodeRegistration(t *testing.T) {
-	home := zcodeHome(t)
+	home := adapterCLIHome(t)
 	exe := filepath.Join(home, "zcode")
 	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -129,7 +132,7 @@ func TestZCodeRegistration(t *testing.T) {
 }
 
 func TestZCodeUserOutput(t *testing.T) {
-	home := zcodeHome(t)
+	home := adapterCLIHome(t)
 	t.Setenv("CAMP_MCP_URL", "")
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +180,7 @@ func TestZCodeUserOutput(t *testing.T) {
 			args = append(args, mode)
 		}
 		cmd.SetArgs(args)
-		before := zcodeSnapshot(t, home)
+		before := adapterSnapshot(t, home)
 		calls.Store(0)
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
@@ -191,7 +194,7 @@ func TestZCodeUserOutput(t *testing.T) {
 		text := out.String()
 		switch mode {
 		case "--print":
-			if calls.Load() != 0 || !reflect.DeepEqual(before, zcodeSnapshot(t, home)) {
+			if calls.Load() != 0 || !reflect.DeepEqual(before, adapterSnapshot(t, home)) {
 				t.Fatal("preview has side effects")
 			}
 		case "--json":
@@ -214,7 +217,7 @@ func TestZCodeUserOutput(t *testing.T) {
 func TestZCodeSetupPreflight(t *testing.T) {
 	for _, mode := range []string{"database", "agents", "wizard"} {
 		t.Run(mode, func(t *testing.T) {
-			home := zcodeHome(t)
+			home := adapterCLIHome(t)
 			t.Setenv("CAMP_CONFIG", filepath.Join(home, "camp.json"))
 			t.Setenv("CAMP_DATABASE_URL", "")
 			t.Setenv("CAMP_DATABASE_DRIVER", "")
@@ -225,7 +228,7 @@ func TestZCodeSetupPreflight(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(home, ".agents", "mcp.json"), []byte(`{"mcpServers":{"x":{}},"mcpServers":{}}`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			before := zcodeSnapshot(t, home)
+			before := adapterSnapshot(t, home)
 			var err error
 			if mode != "wizard" {
 				cmd := NewRoot()
@@ -248,7 +251,7 @@ func TestZCodeSetupPreflight(t *testing.T) {
 			if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), ".agents/mcp.json") {
 				t.Fatalf("expected fallback refusal, got %v", err)
 			}
-			if !reflect.DeepEqual(before, zcodeSnapshot(t, home)) {
+			if !reflect.DeepEqual(before, adapterSnapshot(t, home)) {
 				t.Fatal("setup changed files before refusal")
 			}
 		})

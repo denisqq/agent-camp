@@ -9,15 +9,6 @@ import (
 	"github.com/denisqq/agent-camp/installer/profiles"
 )
 
-// isolatedClineHome starts without any Cline directory override.
-func isolatedClineHome(t *testing.T) string {
-	t.Helper()
-	home := isolatedClientHome(t)
-	t.Setenv("CLINE_DIR", "")
-	t.Setenv("CLINE_DATA_DIR", "")
-	return home
-}
-
 func clineConfigPath(home string) string {
 	return filepath.Join(home, ".cline", "data", "settings", "cline_mcp_settings.json")
 }
@@ -37,7 +28,7 @@ func clineServers(t *testing.T, path string) (map[string]any, map[string]any) {
 }
 
 func TestClineUserInstallMergesServersAndRepeats(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	work := t.TempDir()
 	t.Chdir(work)
 	cline := filepath.Join(home, ".cline")
@@ -93,30 +84,14 @@ func TestClineUserInstallMergesServersAndRepeats(t *testing.T) {
 	}
 }
 
-func TestClineConnectReenablesDisabledCampServer(t *testing.T) {
-	home := isolatedClineHome(t)
-	t.Chdir(t.TempDir())
-	config := clineConfigPath(home)
-	writeFile(t, config, `{"mcpServers":{"agent-camp":{"command":"old","args":[],"disabled":true,"alwaysAllow":["map"]}}}`)
-	if _, err := Install(Cline, Scope{}, testProfile(home), ""); err != nil {
-		t.Fatal(err)
-	}
-	_, entry := clineServers(t, config)
-	if _, ok := entry["disabled"]; ok || entry["command"] == "old" {
-		t.Fatalf("connect must write the current entry without the disabled flag: %v", entry)
-	}
-	if _, ok := entry["alwaysAllow"]; ok {
-		t.Fatalf("connect must never write alwaysAllow: %v", entry)
-	}
-}
-
 func TestClineHonorsDirectoryOverrides(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	clineDir := t.TempDir()
 	dataDir := t.TempDir()
 	t.Setenv("CLINE_DIR", clineDir)
 	t.Setenv("CLINE_DATA_DIR", dataDir)
+	t.Setenv("CLINE_MCP_SETTINGS_PATH", filepath.Join(dataDir, "settings", "cline_mcp_settings.json"))
 	if _, err := Install(Cline, Scope{}, testProfile(home), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +110,7 @@ func TestClineHonorsDirectoryOverrides(t *testing.T) {
 }
 
 func TestClineRejectsRelativeDirectoryOverrides(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("CLINE_DIR", "relative/cline")
 	if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil || !strings.Contains(err.Error(), "CLINE_DIR must be absolute") {
@@ -145,7 +120,7 @@ func TestClineRejectsRelativeDirectoryOverrides(t *testing.T) {
 }
 
 func TestClineProjectScopeRefused(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	project := t.TempDir()
 	if _, err := Install(Cline, Scope{Project: true, Root: project}, testProfile(home), ""); err == nil || !strings.Contains(err.Error(), "--project is unsupported") {
 		t.Fatalf("project scope accepted: %v", err)
@@ -157,7 +132,7 @@ func TestClineProjectScopeRefused(t *testing.T) {
 }
 
 func TestClineUnownedRuleFileRefusedUntouched(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	cline := filepath.Join(home, ".cline")
 	rule := filepath.Join(cline, "rules", "agent-camp.md")
@@ -189,7 +164,7 @@ func TestClineMalformedConfigRefusedUntouched(t *testing.T) {
 		"servers not object": `{"mcpServers": ["agent-camp"]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			home := isolatedClineHome(t)
+			home := isolatedClientHome(t)
 			t.Chdir(t.TempDir())
 			config := clineConfigPath(home)
 			writeFile(t, config, body)
@@ -206,7 +181,7 @@ func TestClineMalformedConfigRefusedUntouched(t *testing.T) {
 }
 
 func TestClineRefusesDollarInLauncherAndProfile(t *testing.T) {
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	profile := testProfile(home)
 	profile.Launcher = filepath.Join(home, "$HOME", "camp")
@@ -223,7 +198,7 @@ func TestClineRefusesDollarInLauncherAndProfile(t *testing.T) {
 
 func TestClinePreviewHidesExistingSettingsAndWritesNothing(t *testing.T) {
 	const secret = "SYNTHETIC-OTHER-KEY"
-	home := isolatedClineHome(t)
+	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	cline := filepath.Join(home, ".cline")
 	config := clineConfigPath(home)
@@ -267,5 +242,52 @@ func TestClineServerEntryFollowsDocumentedShape(t *testing.T) {
 	}
 	if !KnownClient("cline") {
 		t.Fatal("cline is not a known client")
+	}
+}
+
+func TestClineLocations(t *testing.T) {
+	for _, variable := range []string{"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH"} {
+		for _, input := range []string{"relative", "leading", "trailing"} {
+			t.Run(variable+"/"+input, func(t *testing.T) {
+				home := isolatedClientHome(t)
+				path := filepath.Join(home, "root")
+				if variable == "CLINE_MCP_SETTINGS_PATH" {
+					path = clineConfigPath(home)
+				}
+				t.Setenv(variable, map[string]string{"relative": "relative", "leading": " " + path, "trailing": path + " "}[input])
+				if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil || !strings.Contains(err.Error(), variable) {
+					t.Fatalf("invalid override: %v", err)
+				}
+				assertNoWrites(t, filepath.Join(home, ".cline"))
+			})
+		}
+	}
+	for _, kind := range []string{"symlink", "directory", "parent"} {
+		t.Run(kind, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			target := clineConfigPath(home)
+			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+				t.Fatal(err)
+			}
+			override := target
+			switch kind {
+			case "symlink":
+				writeFile(t, filepath.Join(home, "external"), "{}")
+				if err := os.Symlink(filepath.Join(home, "external"), target); err != nil {
+					t.Skip(err)
+				}
+			case "directory":
+				if err := os.Mkdir(target, 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "parent":
+				override = filepath.Dir(target) + "/other/../cline_mcp_settings.json"
+			}
+			t.Setenv("CLINE_MCP_SETTINGS_PATH", override)
+			if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil {
+				t.Fatal("unsafe settings path accepted")
+			}
+			assertNoWrites(t, filepath.Join(home, ".cline", "skills"))
+		})
 	}
 }

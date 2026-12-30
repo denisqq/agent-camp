@@ -106,3 +106,24 @@ func TestWizardExplicitBindingSkipsSecondPicker(t *testing.T) {
 		t.Fatal("opened an unrequested picker")
 	}
 }
+
+func TestClineWizardSelection(t *testing.T) {
+	adapterCLIHome(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "cline"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	c, _, detected, err := wizardDefaults()
+	if err != nil || detected["cline"] || len(c.Clients) != 0 {
+		t.Fatalf("CLI detected as extension: %v %v", c.Clients, err)
+	}
+	c.Clients = []string{"cline"}
+	if err := saveWizardChoices(c); err != nil {
+		t.Fatal(err)
+	}
+	c, _, _, err = wizardDefaults()
+	if err != nil || len(c.Clients) != 1 || c.Clients[0] != "cline" {
+		t.Fatalf("lost explicit selection: %v %v", c.Clients, err)
+	}
+}

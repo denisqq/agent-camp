@@ -80,12 +80,13 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
 	case Cline:
-		// Cline applies ~/.cline/ to its IDE extension, CLI and SDK. MCP
-		// servers live only in the data directory's cline_mcp_settings.json;
-		// the project .cline/ directory carries rules, skills and hooks but no
-		// MCP servers, so --project has nothing useful to connect.
 		if scope.Project {
 			return locations, fmt.Errorf("Cline documents no project MCP configuration; --project is unsupported")
+		}
+		for _, key := range []string{"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH"} {
+			if path := os.Getenv(key); path != "" && (strings.TrimSpace(path) != path || filepath.Clean(path) != path) {
+				return locations, fmt.Errorf("%s must be a clean path without outer whitespace", key)
+			}
 		}
 		clineHome, err := profileRoot("CLINE_DIR", filepath.Join(root, ".cline"))
 		if err != nil {
@@ -96,6 +97,9 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			return locations, err
 		}
 		locations.config = installTarget{clineData, filepath.Join("settings", "cline_mcp_settings.json")}
+		if path := os.Getenv("CLINE_MCP_SETTINGS_PATH"); path != "" && path != filepath.Join(clineData, locations.config.rel) {
+			return locations, fmt.Errorf("CLINE_MCP_SETTINGS_PATH must match the settings file under the Cline data directory")
+		}
 		locations.skill = installTarget{clineHome, filepath.Join("skills", guide.Name, "SKILL.md")}
 		locations.bootstrap = installTarget{clineHome, filepath.Join("rules", "agent-camp.md")}
 	}

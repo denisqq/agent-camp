@@ -320,6 +320,7 @@ func TestCodexEmptyOverrideKeepsEffectiveInstructions(t *testing.T) {
 // TestIsolatedClientHomeCoversAdapterVariables fails when an adapter starts
 // reading a variable that is missing here.
 var adapterHomeVariables = []string{
+	"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH",
 	"CODEX_HOME", "CLAUDE_CONFIG_DIR", "FREEHAND_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME",
 	"HERMES_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME",
 	"OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
