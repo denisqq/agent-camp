@@ -46,7 +46,8 @@ var (
 	Gemini           = Client{"gemini"}
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2}
+	Copilot          = Client{"copilot"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Copilot}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.

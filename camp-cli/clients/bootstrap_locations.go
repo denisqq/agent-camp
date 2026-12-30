@@ -18,7 +18,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor {
+	if client != ClaudeCode && client != Codex && client != Cursor && client != Copilot {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -76,6 +76,32 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
+	case Copilot:
+		// VS Code: workspace `.mcp.json` and `.github/` instruction/skill
+		// locations; user `mcp-config.json` under $COPILOT_HOME.
+		if scope.Project {
+			locations.config = target(".mcp.json")
+			locations.skill = target(".github/skills/" + guide.Name + "/SKILL.md")
+			locations.bootstrap = target(".github/copilot-instructions.md")
+			// Copilot reads AGENTS.md too. Reuse an existing project file instead
+			// of creating the competing copy VS Code's guidance warns about.
+			agents, err := readInstallTarget(target("AGENTS.md"))
+			if err != nil {
+				return locations, err
+			}
+			if strings.TrimSpace(string(agents)) != "" {
+				locations.bootstrap = target("AGENTS.md")
+			}
+			break
+		}
+		copilotHome, err := profileRoot("COPILOT_HOME", filepath.Join(root, ".copilot"))
+		if err != nil {
+			return locations, err
+		}
+		root = copilotHome
+		locations.config = target("mcp-config.json")
+		locations.skill = target("skills/" + guide.Name + "/SKILL.md")
+		locations.bootstrap = target("copilot-instructions.md")
 	}
 	return locations, nil
 }

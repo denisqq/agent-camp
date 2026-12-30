@@ -139,7 +139,8 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, or `opencode-v2`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `copilot`).
+The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -165,6 +166,7 @@ and `--profile` apply to all selected clients.
 | Claude Code | `~/.claude.json` | `~/.claude/settings.json` SessionStart hook and `~/.claude/skills/using-agent-camp` |
 | Codex | `~/.codex/config.toml` | Effective nonempty `~/.codex/AGENTS.override.md` or `AGENTS.md`, plus `~/.agents/skills/using-agent-camp` |
 | Cursor | `~/.cursor/mcp.json` | `~/.cursor/hooks.json` sessionStart hook, owned script under `~/.cursor/hooks/`, and `~/.cursor/skills/using-agent-camp` |
+| GitHub Copilot in VS Code | `$COPILOT_HOME/mcp-config.json` (default `~/.copilot/mcp-config.json`) | `copilot-instructions.md` managed block and `skills/using-agent-camp` in the same directory |
 
 Additional native adapters:
 
@@ -173,6 +175,15 @@ Additional native adapters:
 | Hermes | `$HERMES_HOME/config.yaml` (default `~/.hermes`) | Managed block in existing `SOUL.md`; `skills/using-agent-camp` |
 | Gemini CLI | `~/.gemini/settings.json` | Effective `~/.gemini/GEMINI.md`; `.gemini/skills/using-agent-camp` |
 | OpenCode 1/2 | `~/.config/opencode/opencode.jsonc` or existing supported config | `AGENTS.md` in config directory, or existing effective fallback instructions; `skills/using-agent-camp` |
+
+The Copilot adapter is configuration-tested only; no live VS Code session has been
+exercised. `--project` writes the workspace `.mcp.json`,
+`.github/copilot-instructions.md` (or adds the block to an existing nonempty
+`AGENTS.md`, which Copilot also reads, instead of creating a competing copy), and
+`.github/skills/using-agent-camp`. VS Code asks the user to approve workspace MCP
+servers, and Camp does not grant that trust. An absolute `COPILOT_HOME` relocates
+the user configuration, instructions, and skill together. Launcher paths
+containing `${` are rejected because VS Code interpolates configuration values.
 
 Hermes requires an initialized profile with nonempty `SOUL.md`. Its MCP config is
 profile-wide, so `--project` fails before writes. Explicit absolute `HERMES_HOME`
