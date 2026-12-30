@@ -26,6 +26,11 @@ func TestManagedBlockFenceBoundaries(t *testing.T) {
 		{"after quote", "> quote\n  ~~~\n", true},
 		{"list", "- ~~~\n  example\n", false},
 		{"list continuation", "- text\n\n  ~~~\n  code\n", false},
+		{"prose after list", "- text\n\ncontinued\n  ~~~\n", true},
+		{"heading after list", "- text\n# heading\n  ~~~\n", true},
+		{"prose after list code", "-     code\ncontinued\n  ~~~\n", true},
+		{"prose after list fence", "- text\n  ~~~\ncontinued\n  ~~~\n", true},
+		{"rule after list", "- text\n---\n  ~~~\n", true},
 		{"closed list", "- text\n\n  ~~~\n  code\n  ~~~\n", false},
 		{"after list", "- text\n\n~~~\n", true},
 		{"after numbered list", "1. text\n\n  ~~~\n", true},
@@ -70,6 +75,42 @@ func TestManagedBlockFenceBoundaries(t *testing.T) {
 				}
 				if string(got) != want {
 					t.Errorf("replace=%t: unexpected update %q", replace, got)
+				}
+			}
+		})
+	}
+}
+
+func TestManagedBlockAfterListFence(t *testing.T) {
+	const pair = blockStart + "\noriginal\n" + blockEnd
+	for name, prefix := range map[string]string{
+		"lazy continuation": "- text\ncontinued\n  ",
+		"after rule":        "---\n2. item\n   ",
+		"after setext":      "Title\n===\n2. item\n   ",
+		"indented code":     "-     code\n  ",
+		"mixed padding":     "- \t  code\n  ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, fence := range []string{"~~~", "```"} {
+				local := prefix + fence + "md\n"
+				outer := local + fence + "\n"
+				// A column-zero marker is outside a list, even when the
+				// list's own code example has no closing delimiter.
+				for _, old := range []string{local, local + pair} {
+					got, err := mergeManagedBlock([]byte(old), []byte("new"))
+					if err != nil || !strings.HasPrefix(string(got), local) || !strings.Contains(string(got), blockStart+"\nnew\n"+blockEnd) {
+						t.Errorf("valid update after %q: %v, got %q", old, err, got)
+					}
+				}
+				for _, old := range []string{
+					outer,
+					outer + pair + "\n" + fence,
+					outer + blockStart + "\n" + fence + "\n" + blockEnd,
+					blockStart + "\n" + outer + blockEnd + "\n" + fence,
+				} {
+					if _, err := mergeManagedBlock([]byte(old), []byte("new")); err == nil {
+						t.Errorf("accepted top-level code example %q", old)
+					}
 				}
 			}
 		})
