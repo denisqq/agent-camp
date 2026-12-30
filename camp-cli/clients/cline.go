@@ -49,7 +49,7 @@ func clineSkillContent(old []byte) ([]byte, bool, error) {
 // writes. Another adapter can overwrite the same skill, or create a copy
 // under ~/.agents that takes precedence over Cline's disabled global skill.
 func CheckClineBatch(keys []string, scope Scope) error {
-	if len(keys) < 2 || !slices.Contains(keys, Cline.Key) {
+	if !slices.Contains(keys, Cline.Key) {
 		return nil
 	}
 	cline, err := installLocations(Cline, scope)
@@ -69,26 +69,37 @@ func CheckClineBatch(keys []string, scope Scope) error {
 		return err
 	}
 	// Include both global scan roots even if CLINE_DIR is relocated.
-	visible := []string{root, filepath.Join(home, ".agents"), filepath.Join(home, ".cline")}
+	agents := filepath.Join(home, ".agents")
+	standard := installTarget{filepath.Join(home, ".cline"), cline.skill.rel}
+	visible := []string{root, agents, standard.root}
 	for _, key := range keys {
-		if key == Cline.Key || key == "generic" || key == ClaudeDesktop.Key {
+		if key == "generic" || key == ClaudeDesktop.Key {
 			continue
 		}
 		other, err := installLocations(Client{Key: key}, scope)
 		if err != nil {
 			return err
 		}
-		root, err := canonicalInstallRoot(other.skill.root)
+		otherRoot, err := canonicalInstallRoot(other.skill.root)
 		if err != nil {
 			return err
 		}
-		path := filepath.Join(root, other.skill.rel)
+		path := filepath.Join(otherRoot, other.skill.rel)
 		if !slices.ContainsFunc(visible, func(dir string) bool {
 			return strings.EqualFold(path, filepath.Join(dir, cline.skill.rel))
 		}) {
 			continue
 		}
-		for _, target := range []installTarget{cline.skill, other.skill} {
+		var targets []installTarget
+		if key != Cline.Key {
+			targets = append(targets, cline.skill, other.skill)
+		}
+		// Even Cline itself can write the higher-priority copy when
+		// CLINE_DIR points at ~/.agents. Check the original global skill.
+		if strings.EqualFold(path, filepath.Join(agents, cline.skill.rel)) && !strings.EqualFold(root, standard.root) {
+			targets = append(targets, standard)
+		}
+		for _, target := range targets {
 			old, err := readInstallTarget(target)
 			if err != nil {
 				return err

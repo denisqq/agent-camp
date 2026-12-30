@@ -16,8 +16,8 @@ import (
 func TestClineBatchPreflight(t *testing.T) {
 	for _, order := range []string{"codex,cline", "cline,codex"} {
 		for _, op := range []string{"connect", "setup", "preview"} {
-			for _, kind := range []string{"missing", "existing", "project", "same", "shared", "shadow", "alias"} {
-				if op == "setup" && kind == "project" {
+			for _, kind := range []string{"missing", "existing", "project", "same", "shared", "shadow", "relocated-shadow", "agents-shadow", "single-shadow", "alias"} {
+				if (op == "setup" && kind == "project") || (kind == "single-shadow" && order == "cline,codex") {
 					continue
 				}
 				t.Run(order+"/"+op+"/"+kind, func(t *testing.T) {
@@ -41,6 +41,9 @@ func TestClineBatchPreflight(t *testing.T) {
 					}
 					n.Store(0)
 					clients := order
+					if kind == "single-shadow" {
+						clients = "cline"
+					}
 					if kind == "alias" {
 						t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".agents"))
 						clients = strings.ReplaceAll(order, "codex", "claude-code")
@@ -52,13 +55,14 @@ func TestClineBatchPreflight(t *testing.T) {
 					if op == "preview" {
 						args = append(args, "--print")
 					}
+					shadow := kind == "shadow" || strings.HasSuffix(kind, "-shadow")
 					want := "CLINE_MCP_SETTINGS_PATH"
 					if kind == "project" {
 						args = append(args, "--project")
 						want = "--project"
-					} else if kind == "same" || kind == "shared" || kind == "shadow" || kind == "alias" {
+					} else if kind == "same" || kind == "shared" || shadow || kind == "alias" {
 						want = "disabled Cline skill"
-						if kind == "same" {
+						if kind == "same" || kind == "agents-shadow" || kind == "single-shadow" {
 							t.Setenv("CLINE_DIR", filepath.Join(home, ".agents"))
 						}
 						path := filepath.Join(home, ".agents", "skills", "using-agent-camp", "SKILL.md")
@@ -66,7 +70,10 @@ func TestClineBatchPreflight(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						if kind == "shadow" {
+						if kind == "relocated-shadow" {
+							t.Setenv("CLINE_DIR", filepath.Join(home, "custom-cline"))
+						}
+						if shadow {
 							if err := os.Remove(path); err != nil {
 								t.Fatal(err)
 							}

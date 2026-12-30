@@ -197,10 +197,11 @@ A skill with `disabled: true` or `enabled: false` keeps its existing
 contents. Enable it before reconnecting to update the skill. Resolve
 duplicate or ambiguous switches before retrying.
 
-Cline also scans `~/.agents/skills`, where Codex installs the same skill.
-When connecting multiple clients including Cline, Camp stops before
-registration if another client would replace or mask a disabled skill.
-Omit that client or enable the skill before retrying. Check both copies
+Check both `~/.cline/skills` and `~/.agents/skills` even if you set
+`CLINE_DIR`. The Cline extension can prefer the copy in `~/.agents`,
+where Codex installs the same skill. When connecting Cline, Camp stops
+before registration if a client would replace or mask a disabled skill.
+Use separate directories or enable the skill before retrying. Check both copies
 when configuring clients separately. Use separate skill directories for Cline
 and Windsurf. If `CLINE_DIR` points to `~/.codeium/windsurf`, running
 `camp connect windsurf` alone can replace a disabled Cline skill with the
