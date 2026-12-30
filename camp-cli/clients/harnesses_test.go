@@ -8,6 +8,9 @@ import (
 )
 
 func TestAdditionalHarnessFullInstall(t *testing.T) {
+	// Simulate an inherited profile without touching a developer's files.
+	inheritedGeminiHome := t.TempDir()
+	t.Setenv("GEMINI_CLI_HOME", inheritedGeminiHome)
 	for _, key := range []string{"hermes", "gemini", "opencode", "opencode-v2"} {
 		t.Run(key, func(t *testing.T) {
 			home := isolatedClientHome(t)
@@ -45,6 +48,13 @@ func TestAdditionalHarnessFullInstall(t *testing.T) {
 				t.Fatal("wrote into task directory")
 			}
 		})
+	}
+	entries, err := os.ReadDir(inheritedGeminiHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatal("install wrote into inherited GEMINI_CLI_HOME")
 	}
 }
 

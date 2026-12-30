@@ -208,3 +208,63 @@ func TestConnectionInvalidLabelsDoNotPoisonPendingState(t *testing.T) {
 		})
 	}
 }
+
+// The client type travels with a new claim only; a resumed claim keeps the
+// type recorded at first connection, and a connection without clients sends
+// nothing.
+func TestConnectionSendsClientTypeOnNewClaimOnly(t *testing.T) {
+	var mu sync.Mutex
+	var clients []string
+	credentials := map[string]string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/identity" {
+			id := credentials[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+			if id == "" {
+				w.WriteHeader(401)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"user_id": "owner", "agent": map[string]string{"id": id}, "spaces": []string{"workspace"}})
+			return
+		}
+		if r.URL.Path != "/v1/connections" {
+			w.WriteHeader(404)
+			return
+		}
+		var raw map[string]string
+		json.NewDecoder(r.Body).Decode(&raw)
+		if raw["invitation"] != "invite.code" {
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]string{"error": "invitation_required"})
+			return
+		}
+		clients = append(clients, raw["client"])
+		credentials[raw["credential"]] = fmt.Sprintf("agent-%d", len(clients))
+		json.NewEncoder(w).Encode(map[string]string{"user_id": "owner", "agent_id": fmt.Sprintf("agent-%d", len(clients)), "workspace": "workspace"})
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	opts := Options{Server: server.URL, Profile: "work", Invitation: "invite.code", AgentName: "laptop", Launcher: "/tmp/camp", ConfigDir: dir, Client: "codex"}
+	first, err := Connect(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Resuming the saved profile with another client type must not create a new claim.
+	opts.Invitation, opts.Client = "", "claude-code"
+	again, err := Connect(context.Background(), opts)
+	if err != nil || again.AgentID != first.AgentID {
+		t.Fatal(again, err)
+	}
+	// A connection that names no client sends an empty type rather than a guess.
+	opts = Options{Server: server.URL, Profile: "plain", Invitation: "invite.code", AgentName: "laptop", Launcher: "/tmp/camp", ConfigDir: dir}
+	if _, err = Connect(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(clients, ",") != "codex," {
+		t.Fatalf("client types sent: %q", clients)
+	}
+}

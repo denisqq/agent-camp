@@ -103,6 +103,11 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		}
 		p = profiles.Profile{Name: profile, ServerURL: server}
 	}
+	if p.Launcher != "" && p.Launcher != launcher && len(keys) > 0 {
+		if err := scope.RememberLauncher(p.Name); err != nil {
+			return err
+		}
+	}
 	p.Launcher = launcher
 	if err = preflightConnections(keys, p, scope, name); err != nil {
 		return err
@@ -111,7 +116,7 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		_, err = installConnections(cmd.OutOrStdout(), keys, p, scope, name, true)
 		return err
 	}
-	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, ResetPending: o.ResetPending}, o.InviteStdin)
+	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, Client: connectionClientType(keys), ResetPending: o.ResetPending}, o.InviteStdin)
 	if err != nil {
 		return err
 	}
@@ -130,7 +135,20 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		}
 	}
 	if err == nil && !o.JSON {
-		fmt.Fprintf(out, "Camp profile %q connected to %s.\n", p.Name, p.ServerURL)
+		fmt.Fprintf(out, "Camp profile %q connected to %s; server access verified.\n", p.Name, p.ServerURL)
+		fmt.Fprintln(out, "Client integration is pending reload: start a new session in each configured client to load Camp.")
+		fmt.Fprintf(out, "Verify write access and the loaded tools: camp doctor --profile %q --write\n", p.Name)
 	}
 	return err
+}
+
+// connectionClientType reports the client type recorded with the device
+// identity: the first client the operator asked to connect. Later clients
+// on the same device do not change the recorded type, and a connection
+// without clients records nothing.
+func connectionClientType(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	return keys[0]
 }

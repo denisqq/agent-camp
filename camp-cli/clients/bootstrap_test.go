@@ -273,15 +273,17 @@ func TestCodexWhitespaceTableReinstall(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(config), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config, []byte("[mcp_servers . agent-camp]\ncommand = \"old\"\n"), 0600); err != nil {
+	// An earlier Camp wrote the table with spaces in its header. The command
+	// must still be proven to be Camp's launcher (ownership proof P1).
+	if err := os.WriteFile(config, []byte("[mcp_servers . agent-camp]\ncommand = \""+testProfile(dir).Launcher+"\"\nargs = [\"bridge\", \"--profile\", \"local\"]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Install(Codex, Scope{}, testProfile(dir), ""); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(config)
-	if strings.Contains(string(body), "command = \"old\"") {
-		t.Fatalf("duplicate old table retained: %s", body)
+	if strings.Count(string(body), "mcp_servers.agent-camp]") != 1 || strings.Count(string(body), "mcp_servers . agent-camp]") != 0 {
+		t.Fatalf("whitespace table not replaced by exactly one current table: %s", body)
 	}
 }
 
@@ -313,6 +315,12 @@ func isolatedClientHome(t *testing.T) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	// Adapters that honour their own home override must never reach a
+	// developer's real profile from a test (the #21 baseline wrote into a
+	// live $FREEHAND_HOME on a machine where the variable was set).
+	t.Setenv("FREEHAND_HOME", "")
+	t.Setenv("COPILOT_HOME", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
 	return home
 }
 
