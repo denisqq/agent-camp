@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,6 +75,7 @@ func TestBootstrapMalformedFilesUntouched(t *testing.T) {
 		file, body string
 	}{
 		{"claude-json", ClaudeCode, ".claude/settings.json", "{bad json"},
+		{"claude-trailing-object", ClaudeCode, ".claude/settings.json", "{} {}"},
 		{"claude-hooks-type", ClaudeCode, ".claude/settings.json", `{"hooks":[]}`},
 		{"codex-unclosed", Codex, "AGENTS.md", "text\n<!-- camp:bootstrap:start -->\nold"},
 		{"cursor-unowned", Cursor, ".cursor/rules/agent-camp.mdc", "my custom rule"},
@@ -462,6 +464,33 @@ func TestUserCursorHookRunsOutsideProject(t *testing.T) {
 	}
 }
 
+func TestUserCursorPreservesJSONNumbers(t *testing.T) {
+	home := isolatedClientHome(t)
+	base := filepath.Join(home, ".cursor")
+	const values = `[9007199254740993,-9007199254740995,0.1234567890123456789012]`
+	writeFile(t, filepath.Join(base, "mcp.json"), `{"other":`+values+`}`)
+	writeFile(t, filepath.Join(base, "hooks.json"), `{"version":1.0,"other":`+values+`}`)
+	for i := 0; i < 2; i++ {
+		if _, err := Install(Cursor, Scope{}, testProfile(home), ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{"mcp.json", "hooks.json"} {
+			body, err := os.ReadFile(filepath.Join(base, file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct{ Other []json.RawMessage }
+			if err := json.Unmarshal(body, &doc); err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(doc.Other)
+			if err != nil || string(got) != values {
+				t.Errorf("%s after install %d: unrelated numbers changed to %s (%v)", file, i+1, got, err)
+			}
+		}
+	}
+}
+
 func TestUserCursorPreservesOtherHooksAndRejectsMalformed(t *testing.T) {
 	home := isolatedClientHome(t)
 	base := filepath.Join(home, ".cursor")
@@ -483,7 +512,7 @@ func TestUserCursorPreservesOtherHooksAndRejectsMalformed(t *testing.T) {
 	if doc["custom"] != "keep" || len(hooks["sessionStart"].([]any)) != 2 || hooks["sessionStart"].([]any)[0].(map[string]any)["command"] != "other-start" || hooks["stop"].([]any)[0].(map[string]any)["command"] != "other-stop" {
 		t.Fatalf("unrelated hooks lost: %v", doc)
 	}
-	for _, body := range []string{`{"version":2,"hooks":{}}`, `{"version":1,"hooks":{"sessionStart":{}}}`} {
+	for _, body := range []string{`{"version":2,"hooks":{}}`, `{"version":"1","hooks":{}}`, `{"version":1,"hooks":{"sessionStart":{}}}`} {
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}

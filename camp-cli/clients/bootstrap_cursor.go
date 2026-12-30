@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"encoding/json"
 	"fmt"
 	"runtime"
 	"strings"
@@ -44,8 +45,12 @@ func mergeCursorHook(old []byte, command string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if version, exists := doc["version"]; exists && version != float64(1) {
-		return nil, fmt.Errorf("unsupported Cursor hooks version; leaving file untouched")
+	if version, exists := doc["version"]; exists {
+		// Accept the same numeric spellings of version 1 as before UseNumber.
+		number, _ := version.(json.Number)
+		if v, err := number.Float64(); err != nil || v != 1 {
+			return nil, fmt.Errorf("unsupported Cursor hooks version; leaving file untouched")
+		}
 	}
 	hooks, err := objectField(doc, "hooks")
 	if err != nil {
