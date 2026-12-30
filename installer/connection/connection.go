@@ -26,9 +26,13 @@ func validProfileName(name string) bool {
 
 type Options struct {
 	Server, Profile, AgentName, Launcher, AdmissionToken, Invitation, ConfigDir string
-	Local, ResetPending                                                         bool
-	Transport                                                                   Transport
-	saveProfile                                                                 func(profiles.Profile) error
+	// Client is the client type key (for example "codex") recorded with the
+	// device identity when a new claim is created. It is metadata only: the
+	// server stores it on the agent so installs can be told apart by client.
+	Client              string
+	Local, ResetPending bool
+	Transport           Transport
+	saveProfile         func(profiles.Profile) error
 }
 
 func profileName(server string) string {
@@ -191,7 +195,7 @@ func Connect(ctx context.Context, o Options) (profiles.Profile, error) {
 				name = name[:64]
 			}
 		}
-		attempt = pending{Server: p.ServerURL, Profile: p.Name, AdmissionToken: o.AdmissionToken, Request: Request{ClaimID: claimID, Credential: credential, Name: name, Invitation: o.Invitation}}
+		attempt = pending{Server: p.ServerURL, Profile: p.Name, AdmissionToken: o.AdmissionToken, Request: Request{ClaimID: claimID, Credential: credential, Name: name, Client: o.Client, Invitation: o.Invitation}}
 	} else {
 		if o.AgentName != "" && o.AgentName != attempt.Request.Name {
 			return p, fmt.Errorf("pending attempt uses a different agent name; resume it or use --reset-pending")

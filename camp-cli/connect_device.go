@@ -111,7 +111,7 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		_, err = installConnections(cmd.OutOrStdout(), keys, p, scope, name, true)
 		return err
 	}
-	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, ResetPending: o.ResetPending}, o.InviteStdin)
+	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, Client: connectionClientType(keys), ResetPending: o.ResetPending}, o.InviteStdin)
 	if err != nil {
 		return err
 	}
@@ -133,4 +133,15 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		fmt.Fprintf(out, "Camp profile %q connected to %s.\n", p.Name, p.ServerURL)
 	}
 	return err
+}
+
+// connectionClientType reports the client type recorded with the device
+// identity: the first client the operator asked to connect. Later clients
+// on the same device do not change the recorded type, and a connection
+// without clients records nothing.
+func connectionClientType(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	return keys[0]
 }

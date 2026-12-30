@@ -335,3 +335,12 @@ func TestConnectPreviewRejectsInvitationBeforeReading(t *testing.T) {
 type panicReader struct{}
 
 func (panicReader) Read([]byte) (int, error) { panic("stdin must not be read") }
+
+func TestConnectionClientType(t *testing.T) {
+	if got := connectionClientType(nil); got != "" {
+		t.Fatalf("no clients: %q", got)
+	}
+	if got := connectionClientType([]string{"codex", "claude-code"}); got != "codex" {
+		t.Fatalf("first client wins: %q", got)
+	}
+}
