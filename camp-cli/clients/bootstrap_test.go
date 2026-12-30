@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -308,20 +309,70 @@ func TestCodexEmptyOverrideKeepsEffectiveInstructions(t *testing.T) {
 	}
 }
 
+// adapterHomeVariables are every environment override through which a client
+// adapter can move its configuration out of $HOME. Tests clear all of them so
+// no adapter test can reach a developer's real profile (the #21 baseline wrote
+// into a live $FREEHAND_HOME; the Gemini test wrote into GEMINI_CLI_HOME).
+// TestIsolatedClientHomeCoversAdapterVariables fails when an adapter starts
+// reading a variable that is missing here.
+var adapterHomeVariables = []string{
+	"CODEX_HOME", "CLAUDE_CONFIG_DIR", "FREEHAND_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME",
+	"HERMES_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME",
+}
+
 func isolatedClientHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("CODEX_HOME", "")
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	// Adapters that honour their own home override must never reach a
-	// developer's real profile from a test (the #21 baseline wrote into a
-	// live $FREEHAND_HOME on a machine where the variable was set).
-	t.Setenv("FREEHAND_HOME", "")
-	t.Setenv("COPILOT_HOME", "")
-	t.Setenv("GEMINI_CLI_HOME", "")
+	for _, name := range adapterHomeVariables {
+		t.Setenv(name, "")
+	}
 	return home
+}
+
+// TestIsolatedClientHomeCoversAdapterVariables keeps the list in step with the
+// adapters: every variable the package reads through os.Getenv or profileRoot
+// must be cleared by isolatedClientHome.
+func TestIsolatedClientHomeCoversAdapterVariables(t *testing.T) {
+	cleared := map[string]bool{}
+	for _, name := range adapterHomeVariables {
+		cleared[name] = true
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern := regexp.MustCompile(`(?:os\.Getenv|profileRoot)\("([A-Z_]+)"`)
+	missing := []string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range pattern.FindAllStringSubmatch(string(raw), -1) {
+			if !cleared[m[1]] {
+				missing = append(missing, name+":"+m[1])
+			}
+		}
+	}
+	if len(missing) > 0 {
+		t.Fatalf("adapters read variables that isolatedClientHome does not clear: %v", missing)
+	}
+	// And the helper really clears them, whatever the environment holds.
+	for _, name := range adapterHomeVariables {
+		t.Setenv(name, "/tmp/should-not-be-used")
+	}
+	isolatedClientHome(t)
+	for _, name := range adapterHomeVariables {
+		if os.Getenv(name) != "" {
+			t.Errorf("%s still set after isolatedClientHome", name)
+		}
+	}
 }
 
 func TestUserBootstrapWorksWithoutProject(t *testing.T) {
