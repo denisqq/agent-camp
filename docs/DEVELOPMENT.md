@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `zcode`, or `cline`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `zcode`, `windsurf`, or `cline`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -193,6 +193,17 @@ wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
 
+Windsurf stable editor v1.9577.24 with Cascade on Linux x86-64 is an
+experimental user-only target. Select `windsurf` explicitly. Resolve all
+three [Windsurf files](CLIENTS.md#windsurf-editor) from the home directory
+so the symlink check includes `.codeium`. Check the 6,000 Unicode code point
+limit after merging the bootstrap. On reconnect, prove ownership of the
+old command and validate the separate skill. Preserve the exact bytes of
+`disabledTools` and unrelated settings by patching only changed fields.
+Run `go test -count=1 -run 'Windsurf|OwnershipMatrix' ./camp-cli/...`.
+Check both orders of a mixed connect for zero writes and zero requests on
+refusal. Verify refresh, a new Cascade conversation and restart separately.
+
 ZCode Desktop 4.2.1 is experimental. Select `zcode` explicitly. The adapter
 supports only user settings for the built-in agent and local projects with
 the default data directory. It patches strict JSON at `mcp.servers` in
@@ -235,6 +246,15 @@ current task; unavailable service is reported, and independent work can continue
 installation. It adds local configuration plus a Claude hook, Codex instruction
 block, or Cursor always-applied rule. Project trust and normal instruction
 precedence apply. It does not remove or overwrite existing user integration.
+
+When updating an instruction block, Camp expects each marker on its own
+line, without indentation or trailing spaces. If a marker appears within
+a line, even in an example, installation stops before writing files.
+Save the current file and any existing `.camp-backup` separately before
+editing. Compare them for missing instructions, then remove literal markers
+from examples or correct the boundaries of the intended block. A later update
+can replace the backup. Camp checks lines only, so a pair of standalone
+markers inside a fenced code example also counts as a managed block.
 
 To remove startup delivery, remove only the managed block between
 `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in the effective

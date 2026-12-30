@@ -115,7 +115,7 @@ convention again, one line of content.
 | Someone moved/deleted a record the agent read, or changed an ACL involved | `conflict` — structural reads and policy fences are strict |
 | A read document gained newer content while the agent edited a different document | the independent edit can still commit |
 | Run crashes mid-write | staging is discarded; accepted changesets never half-apply |
-| Same operation retried | idempotent: the original receipt is returned, no duplicate write |
+| Same operation retried | Camp rechecks access before returning the original receipt. The write runs only once. |
 | Session reads | pinned snapshot + own staging: a run sees a consistent world |
 
 One changeset per successful run, in one space — like a commit, but authored
@@ -138,13 +138,34 @@ path before editing it.
 After a conflict, call `camp.refresh()` and `camp.read(path)`. Check the current
 text, then rebuild the edit with a new operation ID. You can reread and edit
 in the same run. Your own accepted edit advances the remembered revision.
-Retrying the old operation ID with identical code returns its original receipt.
+Retrying the old operation ID with identical code returns its original receipt
+if you still have access.
 
 The check uses the last explicit read. Camp cannot tell whether your code used
 the returned text or read enough of the document to replace it safely. A new
 session has no previous reads. Session state stores record IDs, paths and
 revision IDs in the control database. Existing sessions begin tracking reads
 when the updated server handles them.
+
+### Deletion receipts
+
+When a run deletes an existing document, the receipt confirms the change with
+`status: completed` and `change_id`. Because the program could have copied
+deleted text into either output channel, Camp omits `result` and `stdout`
+for the entire run. This applies even when the run creates a replacement
+at the same path. If you need output from other work, do it in a separate run.
+
+If this run also rereads a document you previously read, its hidden output
+cannot confirm that you saw another writer's edit. For documents the run
+left unchanged, Camp keeps the prior read guard. Read the document again
+in a separate run before editing it. Your own accepted changes still count.
+
+On retry, Camp checks access to all dependencies again. For each document
+that the run needed to be live and that is now deleted, Camp verifies that
+the original change created its current deletion revision. Restoring a
+document does not bring back the omitted output. Deleting it again creates
+a different revision, so Camp denies the old receipt. Dry runs and documents
+created and deleted within a single run keep their usual output rules.
 
 ## Scoped guidance
 

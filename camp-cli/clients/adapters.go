@@ -78,8 +78,9 @@ var (
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
 	Cline            = Client{"cline"}
+	Windsurf         = Client{"windsurf"}
 	ZCode            = Client{"zcode"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Cline}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf, Cline}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -99,6 +100,15 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 		"args":    []string{"bridge", "--profile", profile.Name},
 	}
 	return entry
+}
+
+// windsurfServerEntry follows the shape of Windsurf's documented stdio example,
+// which omits the transport type.
+func windsurfServerEntry(profile profiles.Profile) map[string]any {
+	return map[string]any{
+		"command": profile.Launcher,
+		"args":    []string{"bridge", "--profile", profile.Name},
+	}
 }
 
 // zcodeServerEntry follows ZCode's documented stdio example under
@@ -147,5 +157,5 @@ func KnownClient(key string) bool {
 	return false
 }
 func nativeClient(client Client) bool {
-	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2 || client == ZCode
+	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2 || client == ZCode || client == Windsurf
 }

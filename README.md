@@ -79,7 +79,9 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` for Cursor, `cline` for Cline in VS Code or `zcode` for ZCode Desktop.
+Use `cursor` for Cursor. Select the experimental desktop adapters explicitly
+with `zcode` for ZCode, [`cline` for Cline in VS Code](docs/CLIENTS.md#cline-for-vs-code),
+or [`windsurf` for Windsurf editor](docs/CLIENTS.md#windsurf-editor).
 Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
@@ -198,6 +200,7 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
 | ZCode Desktop (Z.ai) | `zcode` | Experimental, targets 4.2.1 on Linux x64 and macOS Apple Silicon. Live verification pending. | [User only](docs/CLIENTS.md#zcode-zai). Default data directory, built-in agent, local projects. |
+| Windsurf editor | `windsurf` | Experimental, targets v1.9577.24 on Linux x86-64. Live verification pending. | [User only](docs/CLIENTS.md#windsurf-editor). Cascade, global rules and skill. |
 | Cline for VS Code | `cline` | Experimental, targets 4.1.25 on macOS and Linux. Live verification pending. | [User only](docs/CLIENTS.md#cline-for-vs-code). Select explicitly. |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
@@ -257,6 +260,8 @@ including tasks without a project directory. Preview Camp-owned changes with
 you want a directory-specific installation. The workflow asks agents to consult
 shared context before meaningful new work and preserve significant authorized
 results; it does not lock editing or guarantee compliance.
+Keep each Camp instruction marker on a line of its own without indentation
+or trailing spaces. Inline markers stop installation before any files change.
 [Client support and removal instructions →](docs/DEVELOPMENT.md#camp-startup-instructions)
 
 An agent can update a document, connect it to a decision, and ask for review in
@@ -353,8 +358,10 @@ for connection settings and Compose commands.
   If a document you read changes between runs, call `camp.refresh()`, reread it
   with `camp.read()`, and apply any compatible edit with a new operation ID.
 - **Atomic runs.** A successful run publishes one changeset in one space.
-- **Safe retries.** Identical code with the same operation ID returns its original
-  receipt, without executing the operation again.
+- **Safe retries.** Identical code with the same operation ID returns the original
+  receipt if you still have access. The operation runs only once. When a run
+  deletes an existing document, its [receipt](docs/MODEL.md#deletion-receipts)
+  confirms the change and omits the entire run's output.
 - **Versioned documents.** Stable IDs survive moves. History and backlinks keep
   the work traceable.
 - **Controlled execution.** Python runs in Monty with SDK callbacks and no host

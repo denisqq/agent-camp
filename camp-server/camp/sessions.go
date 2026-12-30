@@ -138,11 +138,28 @@ func (s *Sessions) load(ctx context.Context, p Principal, id string) (SessionSta
 	}
 	return st, tag, nil
 }
-func (s *Sessions) returnReceipt(ctx context.Context, p Principal, r Receipt) (Receipt, error) {
+
+// Match by ID because a run may also create a replacement at the same path.
+func (e *Execution) deletesLiveDependency() bool {
+	for _, d := range e.Dependencies {
+		if d.Space == e.Primary && !d.AllowDeleted {
+			if change, ok := e.Staged[d.Record]; ok && change.Deleted && change.Parent != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Sessions) returnReceipt(ctx context.Context, p Principal, primary string, r Receipt) (Receipt, error) {
 	if _, err := s.Broker.Auth.Current(ctx, p); err != nil {
 		return Receipt{}, err
 	}
-	if err := s.Broker.CheckDependencies(ctx, p, r.Dependencies); err != nil {
+	var deletion *receiptDeletion
+	if r.Status == "completed" && r.ChangeID != "" && r.Result == nil && r.Stdout == "" && r.Error == "" {
+		deletion = &receiptDeletion{space: primary, commit: r.ChangeID}
+	}
+	if err := s.Broker.checkDependencies(ctx, p, r.Dependencies, deletion); err != nil {
 		return Receipt{}, err
 	}
 	r.Dependencies = nil
@@ -171,7 +188,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		if prior.Fingerprint != fingerprint {
 			return Receipt{}, fmt.Errorf("%w: operation_id already used with different code; use a new operation_id", ErrConflict)
 		}
-		return s.returnReceipt(ctx, p, prior)
+		return s.returnReceipt(ctx, p, st.Primary, prior)
 	} else if !errors.Is(e, ErrNotFound) {
 		return Receipt{}, e
 	}
@@ -183,7 +200,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 			previous.Receipt.Status = "failed"
 			previous.Receipt.Error = "execution interrupted; use a new operation id after checking state"
 		}
-		return s.returnReceipt(ctx, p, previous.Receipt)
+		return s.returnReceipt(ctx, p, st.Primary, previous.Receipt)
 	} else if !errors.Is(e, ErrNotFound) {
 		return Receipt{}, e
 	}
@@ -263,9 +280,17 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		stag = tag
 		protected = checkpoint.Reads
 	}
+	var deletionReceipt bool
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
 		result.Status = "no_changes"
 	} else if runerr == nil {
+		// Either output channel can contain deleted text. Strip both before
+		// storing either receipt so a later restore cannot change the reply.
+		deletionReceipt = e.deletesLiveDependency()
+		if deletionReceipt {
+			result.Result = nil
+			result.Stdout = ""
+		}
 		accepted, commitErr := s.Broker.Finish(runctx, e, op, result)
 		if commitErr == nil {
 			result.ChangeID = accepted.Commit
@@ -300,13 +325,13 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	}
 	var receipt Receipt
 	if err == nil {
-		receipt, err = s.returnReceipt(finalctx, p, result)
+		receipt, err = s.returnReceipt(finalctx, p, st.Primary, result)
 	}
 	if result.Status == "completed" || result.Status == "no_changes" {
 		st.Reads = e.reads
-		if err != nil {
-			// A replayable receipt need not have reached the caller. Keep
-			// prior guards on rereads, but always reflect committed writes.
+		if err != nil || deletionReceipt {
+			// A missing or output-free deletion receipt cannot show a
+			// reread. Keep prior guards, but reflect our committed writes.
 			st.Reads = protected.clone()
 		}
 		if result.Status == "completed" {

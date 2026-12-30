@@ -26,6 +26,10 @@ func nativeLocations(client Client, scope Scope) (clientLocations, error) {
 	}
 	target := func(rel string) installTarget { return installTarget{root, filepath.FromSlash(rel)} }
 	switch client {
+	case Windsurf:
+		locations.config = target(".codeium/windsurf/mcp_config.json")
+		locations.skill = target(".codeium/windsurf/skills/" + guide.Name + "/SKILL.md")
+		locations.bootstrap = target(".codeium/windsurf/memories/global_rules.md")
 	case ZCode:
 		locations.config = target(".zcode/cli/config.json")
 		locations.skill = target(".zcode/skills/" + guide.Name + "/SKILL.md")
