@@ -33,7 +33,7 @@ func preflightConnections(keys []string, p profiles.Profile, scope clients.Scope
 			return fmt.Errorf("%s preflight: %w", key, err)
 		}
 	}
-	return nil
+	return clients.CheckClineBatch(keys, scope)
 }
 
 // Both setup and connect reconcile the selected clients through this batch.
@@ -52,6 +52,9 @@ func installConnections(out io.Writer, keys []string, p profiles.Profile, scope 
 			return nil, fmt.Errorf("%s preflight: %w", key, err)
 		}
 		previews = append(previews, clientPreview{key, json.RawMessage(buf.Bytes())})
+	}
+	if err := clients.CheckClineBatch(keys, scope); err != nil {
+		return nil, err
 	}
 	if printOnly {
 		if len(previews) == 1 {

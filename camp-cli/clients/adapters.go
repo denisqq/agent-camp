@@ -77,9 +77,10 @@ var (
 	Gemini           = Client{"gemini"}
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
+	Cline            = Client{"cline"}
 	Windsurf         = Client{"windsurf"}
 	ZCode            = Client{"zcode"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf, Cline}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -113,6 +114,14 @@ func windsurfServerEntry(profile profiles.Profile) map[string]any {
 // zcodeServerEntry follows ZCode's documented stdio example under
 // mcp.servers: command and args, without a transport type.
 func zcodeServerEntry(profile profiles.Profile) map[string]any {
+	return map[string]any{
+		"command": profile.Launcher,
+		"args":    []string{"bridge", "--profile", profile.Name},
+	}
+}
+
+// Cline VS Code 4.1.25 selects stdio from command. Omit type and approval settings.
+func clineServerEntry(profile profiles.Profile) map[string]any {
 	return map[string]any{
 		"command": profile.Launcher,
 		"args":    []string{"bridge", "--profile", profile.Name},

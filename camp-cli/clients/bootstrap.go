@@ -88,6 +88,11 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if client == ZCode && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
 		return plan, fmt.Errorf("ZCode does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
 	}
+	// Cline's documentation does not say whether ${...} in MCP values is
+	// expanded. Refuse rather than write a launcher that could change silently.
+	if client == Cline && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("Cline does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -123,13 +128,18 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			return nil, err
 		}
 		entry := bridgeServer(profile)
+		shape := genericEntryShape()
+		if client == Cline {
+			entry = clineServerEntry(profile)
+			shape = clineEntryShape()
+		}
 		if existing, exists := servers[name]; exists {
-			info, err := campOwnedEntry(name, existing, genericEntryShape(), profile, launchers)
+			info, err := campOwnedEntry(name, existing, shape, profile, launchers)
 			if err != nil {
 				return nil, err
 			}
-			entry = carryDisabled(entry, genericEntryShape(), info)
-			note = ownershipNote(info, genericEntryShape(), profile)
+			entry = carryDisabled(entry, shape, info)
+			note = ownershipNote(info, shape, profile)
 		}
 		servers[name] = entry
 		doc["mcpServers"] = servers
@@ -146,11 +156,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			return plan, err
 		}
 	}
+	skillDisabled := false
 	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
 		// Only replace a file Camp itself owns (its current or earlier skill).
 		// A foreign file with the same path is left untouched.
 		if old != nil && string(old) != guide.Markdown && !campOwnedSkill(old) {
 			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
+		}
+		if client == Cline {
+			body, disabled, err := clineSkillContent(old)
+			// addFile renders again with nil to build the private preview.
+			if old != nil {
+				skillDisabled = disabled
+			}
+			return body, err
 		}
 		return []byte(guide.Markdown), nil
 	}); err != nil {
@@ -158,7 +177,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf, Cline:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -166,8 +185,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 				return installation{}, err
 			}
 		}
+		render := func(old []byte) ([]byte, error) { return mergeManagedBlock(old, []byte(guide.Bootstrap)) }
+		if client == Cline {
+			// The rule file carries Camp's own name in Cline's global rules
+			// directory; a file with that name and no Camp markers is the
+			// user's rule, not ours to edit.
+			render = func(old []byte) ([]byte, error) {
+				if strings.TrimSpace(string(old)) != "" && !strings.Contains(string(old), blockStart) {
+					return nil, fmt.Errorf("a Cline rule file without Camp markers exists; leaving it untouched")
+				}
+				return mergeManagedBlock(old, []byte(guide.Bootstrap))
+			}
+		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			merged, err := mergeManagedBlock(old, []byte(guide.Bootstrap))
+			merged, err := render(old)
 			if err != nil {
 				return nil, err
 			}
@@ -220,6 +251,12 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		action = "Start a new Hermes session"
 	}
 	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
+	if client == Cline {
+		detail = fmt.Sprintf("Reload the VS Code window so Cline reads cline_mcp_settings.json. Check server %q in MCP Servers and start a new task. Camp does not enable auto-approval. Generated files do not verify a live connection.", name)
+		if skillDisabled {
+			detail += " Kept the using-agent-camp skill disabled and deferred its update. To update it, enable the skill and reconnect."
+		}
+	}
 	if scope.Project {
 		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
 	}

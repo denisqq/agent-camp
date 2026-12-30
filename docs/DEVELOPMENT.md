@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `zcode`, or `windsurf`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `zcode`, `windsurf`, or `cline`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -219,6 +219,12 @@ With a temporary home and private profile store, run
 Check refusal before registration and before writes in both mixed-client
 orders. Keep detection, a successful tool call, and a correctly completed
 fresh task separate in the evaluation.
+
+[Cline for VS Code](CLIENTS.md#cline-for-vs-code) targets 4.1.25 on macOS
+and Linux. Keep this experimental adapter user-only. The wizard accepts
+explicit selection and saved choices. Validate Cline paths before network
+access. Preserve disabled servers and skills independently. See the
+[configuration and live checks](https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/camp-bootstrap.md#cline-vs-code-extension-4125-2026-12-30).
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block

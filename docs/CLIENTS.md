@@ -21,6 +21,7 @@ camp connect codex claude-code --profile work
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
 | ZCode (Z.ai) | `zcode` | Experimental, Desktop 4.2.1, user only |
 | Windsurf editor | `windsurf` | Experimental, editor v1.9577.24 with Cascade, user only |
+| Cline | `cline` | Experimental, VS Code extension 4.1.25, user only |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -156,6 +157,65 @@ not verify a live connection.
 To uninstall, remove only the confirmed Camp server entry, the block between
 the two Camp markers (including the markers) and the Camp-owned skill file.
 Keep other servers, instructions and skills.
+
+## Cline for VS Code
+
+The experimental `cline` adapter targets the **4.1.25 VS Code extension**
+on macOS and Linux, at user scope. Select Cline explicitly in setup or
+connect a saved profile. A `cline` executable alone does not select the
+extension. Setup remembers previously confirmed choices.
+
+```sh
+camp connect cline --profile work --print
+camp connect cline --profile work
+```
+
+Camp installs three files in your [Cline home](https://docs.cline.bot/getting-started/config).
+
+| Default file | What Camp manages |
+| --- | --- |
+| `~/.cline/data/settings/cline_mcp_settings.json` | One entry under `mcpServers`, named `agent-camp` unless you choose `--name`. |
+| `~/.cline/rules/agent-camp.md` | The block between the Camp markers. |
+| `~/.cline/skills/using-agent-camp/SKILL.md` | The Camp workflow skill. |
+
+`CLINE_DIR` replaces the home directory and `CLINE_DATA_DIR` replaces
+its `data` directory. Use clean absolute paths without outer whitespace.
+Leave `CLINE_MCP_SETTINGS_PATH` unset or set it to the exact settings
+file under that data directory. A conflicting override stops the whole
+client batch before registration. Camp rejects `--project`, dollar signs
+in the launcher path or profile name, ambiguous JSON and conflicting
+files. Rename an unrelated entry or use a different server name.
+
+Reload the VS Code window. Check the selected server in **MCP Servers**,
+confirm the rule and skill are enabled, and start a fresh task. Camp leaves
+[approval settings](https://docs.cline.bot/features/auto-approve) under
+your control. Generated files alone do not verify a live connection.
+
+Reconnecting keeps an owned server with `"disabled": true` disabled.
+To enable it, remove that key from the selected entry and reconnect.
+A skill with `disabled: true` or `enabled: false` keeps its existing
+contents. Enable it before reconnecting to update the skill. Resolve
+duplicate or ambiguous switches before retrying.
+
+Check both `~/.cline/skills` and `~/.agents/skills` even if you set
+`CLINE_DIR`. The Cline extension can prefer the copy in `~/.agents`,
+where Codex installs the same skill. When connecting Cline, Camp stops
+before registration if a client would replace or mask a disabled skill.
+Use separate directories or enable the skill before retrying. Check both copies
+when configuring clients separately. Use separate skill directories for Cline
+and Windsurf. If `CLINE_DIR` points to `~/.codeium/windsurf`, running
+`camp connect windsurf` alone can replace a disabled Cline skill with the
+standard version.
+
+[Global rule guidance](https://docs.cline.bot/features/cline-rules)
+also lists `~/Documents/Cline/Rules`. Camp writes only under the Cline
+home. Check rule and skill discovery in the extension, especially with
+a relocated home. The extension and SDK may search different skill roots.
+Live usage remains unverified. CLI, SDK and Desktop are outside this scope.
+
+To disconnect, remove only the Camp server entry for the selected name,
+the managed block in the rule and the Camp-owned skill. Preserve other
+servers and any text surrounding the block.
 
 ## Generic MCP
 

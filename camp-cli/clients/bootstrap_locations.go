@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
 )
@@ -24,7 +25,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor {
+	if client != ClaudeCode && client != Codex && client != Cursor && client != Cline {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -82,6 +83,32 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
+	case Cline:
+		if scope.Project {
+			return locations, fmt.Errorf("Cline documents no project MCP configuration; --project is unsupported")
+		}
+		for _, key := range []string{"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH"} {
+			path := os.Getenv(key)
+			// JavaScript trim also removes the byte order mark.
+			if path != "" && (!utf8.ValidString(path) || strings.TrimSpace(path) != path ||
+				strings.HasSuffix(path, "\uFEFF") || filepath.Clean(path) != path) {
+				return locations, fmt.Errorf("%s must be a clean UTF-8 path without outer whitespace", key)
+			}
+		}
+		clineHome, err := profileRoot("CLINE_DIR", filepath.Join(root, ".cline"))
+		if err != nil {
+			return locations, err
+		}
+		clineData, err := profileRoot("CLINE_DATA_DIR", filepath.Join(clineHome, "data"))
+		if err != nil {
+			return locations, err
+		}
+		locations.config = installTarget{clineData, filepath.Join("settings", "cline_mcp_settings.json")}
+		if path := os.Getenv("CLINE_MCP_SETTINGS_PATH"); path != "" && path != filepath.Join(clineData, locations.config.rel) {
+			return locations, fmt.Errorf("CLINE_MCP_SETTINGS_PATH must match the settings file under the Cline data directory")
+		}
+		locations.skill = installTarget{clineHome, filepath.Join("skills", guide.Name, "SKILL.md")}
+		locations.bootstrap = installTarget{clineHome, filepath.Join("rules", "agent-camp.md")}
 	}
 	return locations, nil
 }

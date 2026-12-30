@@ -80,7 +80,8 @@ npx agent-camp setup --clients codex,claude-code
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
 Use `cursor` for Cursor. Select the experimental desktop adapters explicitly
-with `zcode` for ZCode or [`windsurf` for Windsurf editor](docs/CLIENTS.md#windsurf-editor).
+with `zcode` for ZCode, [`cline` for Cline in VS Code](docs/CLIENTS.md#cline-for-vs-code),
+or [`windsurf` for Windsurf editor](docs/CLIENTS.md#windsurf-editor).
 Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
@@ -200,6 +201,7 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
 | ZCode Desktop (Z.ai) | `zcode` | Experimental, targets 4.2.1 on Linux x64 and macOS Apple Silicon. Live verification pending. | [User only](docs/CLIENTS.md#zcode-zai). Default data directory, built-in agent, local projects. |
 | Windsurf editor | `windsurf` | Experimental, targets v1.9577.24 on Linux x86-64. Live verification pending. | [User only](docs/CLIENTS.md#windsurf-editor). Cascade, global rules and skill. |
+| Cline for VS Code | `cline` | Experimental, targets 4.1.25 on macOS and Linux. Live verification pending. | [User only](docs/CLIENTS.md#cline-for-vs-code). Select explicitly. |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
 

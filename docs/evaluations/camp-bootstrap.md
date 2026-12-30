@@ -32,6 +32,7 @@ lock or a guarantee of model compliance.
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
 | ZCode Desktop | User only. `mcp.servers` in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill under `~/.zcode/skills/` | Configuration tests only. Reads the current project's settings to warn about name conflicts. Refuses project installs. |
 | Windsurf editor | User scope, Cascade, global rules and skill. | Experimental. Live verification pending. |
+| Cline | `mcpServers` entry in `~/.cline/data/settings/cline_mcp_settings.json`, managed block in `~/.cline/rules/agent-camp.md`, skill in `~/.cline/skills/` | Configuration tests only. User scope only (`--project` refused); no `alwaysAllow`; unowned rule file and `$` refused; invalid JSON refused untouched. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -419,3 +420,38 @@ Still open on a clean editor profile with an isolated Camp server:
   of the written result and application of B without hints.
 - Check reconnect, full restart, supported upgrade, disabling, collision
   refusal and recovery. Server visibility alone cannot establish task success.
+
+## Cline VS Code extension 4.1.25 (2026-12-30)
+
+Experimental, user scope. [Client guide](../CLIENTS.md#cline-for-vs-code).
+Sources reviewed for [4.1.25](https://github.com/cline/cline/releases/tag/v4.1.25)
+on 2026-12-30. The [extension schema](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/services/mcp/schemas.ts#L91-L137)
+selects stdio for a command without a type. The SSE default in the
+[general guidance](https://docs.cline.bot/mcp/mcp-overview) applies to URL
+entries. Camp writes only command and bridge arguments on creation.
+
+| Platform | Source review | Configuration | Extension transport | Live task |
+| --- | --- | --- | --- | --- |
+| Linux x64 | 4.1.25 | Synthetic profiles | Unverified | Unverified |
+| macOS | 4.1.25 | Pending platform run | Unverified | Unverified |
+
+The [rule search](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/sdk/packages/shared/src/storage/paths.ts#L567-L583)
+includes both the Cline home and Documents. Compare the
+[extension skill scan](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/core/storage/skill-directories.ts#L16-L40)
+with the [SDK paths](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/sdk/packages/shared/src/storage/paths.ts#L511-L522)
+when testing relocated roots. The [skill toggle](https://github.com/cline/cline/blob/01b8a9724da905423e636396d7fb4acdf47796bb/apps/vscode/src/core/controller/file/toggleSkill.ts#L36-L49)
+can change the skill header independently of server settings.
+
+Run `go test -count=1 -run 'Cline|OwnershipMatrix|DisabledRecovery' ./camp-cli/...`.
+Check both client orders, preview privacy, mismatched paths, server and
+skill ownership, disabled recovery and wizard selection. Confirm the
+intended tests actually ran.
+
+For each platform and root layout, start with an isolated profile. Record
+version, model, approval settings, elapsed time, assistance and tool calls.
+Give a fresh task without naming Camp. Require discovery, use of rule A,
+an authorized write and its path and revision. Verify denied reads and
+writes separately without disclosure or mutation. Change only the rule
+to B and start a fresh task. Require the exact prior result and rule B.
+Repeat after reconnect, full restart and upgrade. Test recovery from a
+disabled entry and a foreign collision. Record failures and interventions.
