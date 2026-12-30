@@ -71,7 +71,7 @@ camp connect windsurf --profile work
 
 Replace `work` with your profile name. Add `--name team` to both commands to
 use `team` instead of `agent-camp`. Installation applies across workspaces.
-Camp rejects `--project` and ignores `--root` for this user installation.
+Camp uses your home directory and rejects `--project`.
 
 The following paths come from the editor documentation checked on 2026-12-29.
 The pages are unversioned. Live verification on this build is pending.
@@ -91,7 +91,7 @@ server is unverified. Keep your tool choices and team policy in place.
 If preflight fails, check for an empty or malformed config, duplicate keys,
 a symlink, conflicting markers or a skill you created at the same path.
 Back up your files before resolving conflicts. Choose a different server
-name for a foreign entry. Avoid `$` in the launcher path or profile name.
+name for a foreign entry. Camp rejects `$` in new and existing launcher paths and profile names.
 If the rules exceed the limit, shorten your own text before retrying.
 
 At `pending-reload`, select **Refresh MCP**, check the chosen server and

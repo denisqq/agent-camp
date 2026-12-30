@@ -17,6 +17,12 @@ func windsurfOwnership(name string, existing any, profile profiles.Profile, laun
 	if !ok {
 		return ownership{}, -1, foreignServerError(name)
 	}
+	// A registered literal path does not prove which program Windsurf
+	// will launch after expanding a dollar expression.
+	command, _ := obj["command"].(string)
+	if strings.Contains(command, "$") {
+		return ownership{}, -1, foreignServerError(name)
+	}
 	count := -1
 	if raw, present := obj["disabledTools"]; present {
 		tools, ok := raw.([]any)
@@ -34,6 +40,9 @@ func windsurfOwnership(name string, existing any, profile profiles.Profile, laun
 	}
 	// The common check rejects every remaining key outside command and args.
 	info, err := campOwnedEntry(name, obj, nativeEntryShape(Windsurf), profile, launchers)
+	if err == nil && strings.Contains(info.Profile, "$") {
+		return ownership{}, -1, foreignServerError(name)
+	}
 	return info, count, err
 }
 
@@ -52,15 +61,14 @@ func reconnectWindsurf(value hujson.Value, old []byte, name string, existing any
 	// Replace only changed fields. Rebuilding the entry would rewrite the
 	// user's disabledTools list and comments even on a profile-only change.
 	var edits []map[string]any
-	server := windsurfServerEntry(profile)
-	replace := func(key string) {
-		edits = append(edits, map[string]any{"op": "replace", "path": "/mcpServers/" + name + "/" + key, "value": server[key]})
+	replace := func(key, replacement string) {
+		edits = append(edits, map[string]any{"op": "replace", "path": "/mcpServers/" + name + "/" + key, "value": replacement})
 	}
 	if existing.(map[string]any)["command"] != profile.Launcher {
-		replace("command")
+		replace("command", profile.Launcher)
 	}
 	if info.Profile != profile.Name {
-		replace("args")
+		replace("args/2", profile.Name)
 	}
 	if len(edits) == 0 {
 		return old, nil

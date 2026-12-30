@@ -378,3 +378,40 @@ func TestWindsurfPreservesUnrelatedBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestWindsurfRefusesExistingInterpolation(t *testing.T) {
+	for _, field := range []string{"command", "profile"} {
+		t.Run(field, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			clearNativeEnv(t)
+			t.Chdir(t.TempDir())
+			root := filepath.Join(home, ".codeium", "windsurf")
+			path := filepath.Join(root, "mcp_config.json")
+			profile := testProfile(home)
+			command, previous := profile.Launcher, "old"
+			if field == "command" {
+				command = filepath.Join(home, "${env:TEAM}", "camp")
+				registerLauncher(t, command)
+			} else {
+				previous = "${env:TEAM}"
+			}
+			body := fmt.Sprintf(`{"mcpServers":{"team":{"command":%q,"args":["bridge","--profile",%q],"disabledTools":[]}}}`, command, previous)
+			writeFile(t, path, body)
+			if _, err := Install(Windsurf, Scope{}, profile, "team"); err == nil {
+				t.Fatal("existing interpolation accepted")
+			}
+			assertUntouched(t, path, body)
+			assertNoWrites(t, filepath.Join(root, "skills"))
+			assertNoWrites(t, filepath.Join(root, "memories"))
+		})
+	}
+}
+
+func TestWindsurfProfilePatchKeepsComments(t *testing.T) {
+	profile := testProfile(isolatedClientHome(t))
+	body := fmt.Sprintf(`{"mcpServers":{"team":{"command":%q,"args":["bridge", /*keep*/ "--profile", "old"]}}}`, profile.Launcher)
+	got, err := mergeNativeServer([]byte(body), Windsurf, "team", profile)
+	if err != nil || string(got) != strings.Replace(body, `"old"`, `"local"`, 1) {
+		t.Fatalf("profile edit changed other bytes: %s (%v)", got, err)
+	}
+}
