@@ -105,14 +105,15 @@ func sessionView(st SessionState) SessionView {
 	help["primary_space"] = st.Primary
 	help["doctor_probe_v1"] = true
 	help["examples"] = map[string]string{
-		"map":     "from camp_sdk import camp\ncamp.map('/')",
-		"catalog": "from camp_sdk import camp\ncamp.ls('/', limit=10)",
-		"rules":   "from camp_sdk import camp\ncamp.find(kind='constitution', limit=5)",
-		"outline": "from camp_sdk import camp\ncamp.outline('/path/from/map')",
-		"read":    "from camp_sdk import camp\ncamp.read('/path/from/map', start_line=1, limit=40)",
-		"help":    "from camp_sdk import camp\ncamp.help('navigation')",
+		"map":      "from camp_sdk import camp\ncamp.map('/')",
+		"guidance": "from camp_sdk import camp\ncamp.map('/branch/from/map')",
+		"catalog":  "from camp_sdk import camp\ncamp.ls('/', limit=10)",
+		"rules":    "from camp_sdk import camp\ncamp.find(kind='constitution', limit=5)",
+		"outline":  "from camp_sdk import camp\ncamp.outline('/path/from/map')",
+		"read":     "from camp_sdk import camp\ncamp.read('/path/from/map', start_line=1, limit=40)",
+		"help":     "from camp_sdk import camp\ncamp.help('navigation')",
 	}
-	help["workflow"] = "Use run(session_id, operation_id, code) with these examples. Inspect map cards, choose a document path, inspect its outline, then read the needed line range; replace /path/from/map with that path. Discover rules in this space and any relevant shared space returned by map(); read returned rule paths before applied methods. Check truncated/coverage and follow cursors. Use a new operation_id for new code; identical retries reuse it."
+	help["workflow"] = "Use run(session_id, operation_id, code). For guidance, replace /branch/from/map with the target's parent branch. Guidance covers the requested branch and its ancestors. camp.map('/') returns guidance for the root only. If only sections are readable, camp.find(kind='section') can list visible sections. Check all pages before choosing a section. Return one map page per run. Keep other map arguments fixed and pass the cursor until empty, even on pages with no nodes. Collect guidance.items and check guidance.complete and coverage. Read applicable instructions and required sources in read-only runs before acting, including relevant shared spaces. Explain gaps or ambiguity and pause dependent work. The rules example only filters by kind across the space. Inspect the outline before bounded reads. Replace /path/from/map with a document path. Continue truncated reads with next_line, next_offset and next_separator. Use a new operation_id for new code and reuse it only for identical retries."
 	help["snapshot_handoff"] = "For a new session, pass the primary space map's snapshot as start(primary_space=id, expected_snapshot=page.snapshot). A conflict saves no session: map the primary space again, reconsider the cards, then retry start with the new snapshot. Omission selects the current snapshot. expected_snapshot is invalid with session_id; resume preserves the existing session snapshot. The precondition covers only the primary space."
 	return SessionView{st.ID, st.Snapshots[st.Primary].Commit, st.SDKVersion, help}
 }
