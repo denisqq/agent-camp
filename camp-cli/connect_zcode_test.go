@@ -261,9 +261,10 @@ func TestConnectRefusesUnsafeInstructionsBeforeWrites(t *testing.T) {
 		for _, target := range order {
 			for _, mode := range []string{"preview", "install"} {
 				for name, example := range map[string]string{
-					"inline": "Example: <!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->",
-					"fenced": "~~~markdown\n<!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->\n~~~",
-					"append": "~~~markdown\nkeep",
+					"inline":     "Example: <!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->",
+					"fenced":     "~~~markdown\n<!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->\n~~~",
+					"append":     "~~~markdown\nkeep",
+					"after-code": "    code\n2. next\n   ~~~md\n<!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->",
 				} {
 					t.Run(strings.Join(order, "-")+"/"+target+"/"+mode+"/"+name, func(t *testing.T) {
 						checkUnsafeInstructions(t, order, target, mode, example)
