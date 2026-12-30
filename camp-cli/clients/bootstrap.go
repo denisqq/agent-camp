@@ -57,14 +57,6 @@ func defaultServerName(name string) string {
 	return name
 }
 
-// freehandBootstrap adds how Freehand reaches Camp. Freehand gives the model one
-// tool, bash, and tells a new session its MCP server names; without this the
-// `map()` of the workflow could be taken for a tool that is not loaded.
-func freehandBootstrap(server string) []byte {
-	return []byte(guide.Bootstrap + "\nIn Freehand, Camp is reached from bash: `freehand mcp tools " + server +
-		"` lists its tools and `freehand mcp call " + server + " map '{}'` calls one with JSON arguments.\n")
-}
-
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
 	if err := profile.Validate(); err != nil {
@@ -99,19 +91,12 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if err != nil {
 			return nil, err
 		}
-		key := "mcpServers"
-		if client == Freehand {
-			key = "mcp_servers"
-		}
-		servers, err := objectField(doc, key)
+		servers, err := objectField(doc, "mcpServers")
 		if err != nil {
 			return nil, err
 		}
 		servers[name] = bridgeServer(profile)
-		if client == Freehand {
-			servers[name] = freehandServerEntry(profile)
-		}
-		doc[key] = servers
+		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
 		return installation{}, err
@@ -121,7 +106,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Freehand:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -129,12 +114,8 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 				return installation{}, err
 			}
 		}
-		boot := []byte(guide.Bootstrap)
-		if client == Freehand {
-			boot = freehandBootstrap(name)
-		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			return mergeManagedBlock(old, boot)
+			return mergeManagedBlock(old, []byte(guide.Bootstrap))
 		}); err != nil {
 			return installation{}, err
 		}
@@ -173,9 +154,6 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		}
 	}
 	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
-	if client == Freehand {
-		detail = "Start a new Freehand session to load Camp, its MCP server list and its startup instructions; check the server with `freehand mcp` and `freehand mcp tools " + name + "`. Generated files do not verify a live connection."
-	}
 	if scope.Project {
 		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
 	}
