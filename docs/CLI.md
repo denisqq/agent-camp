@@ -68,7 +68,7 @@ and document review.
 | `camp connect` | Connect one or more agents or reuse a saved connection. |
 | `camp invite create` / `camp invite revoke` | Manage one-time device invitations. |
 | `camp register` | Register and store a credential through the lower-level flow. |
-| `camp doctor` | Check connection and profile health. Add `--write` for a test document write and read. |
+| `camp doctor` | Check connection and profile health. See [diagnostic writes and exit status](CONNECT.md#checking-a-connection) before using `--write`. |
 | `camp status` / `camp up` / `camp down` | Inspect, start, or stop the local service. |
 | `camp config` | Print resolved configuration with secrets omitted. |
 | `camp bootstrap` / `camp bridge` | Print agent instructions or run the stdio MCP bridge. |

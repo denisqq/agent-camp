@@ -137,7 +137,7 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 	if err == nil && !o.JSON {
 		fmt.Fprintf(out, "Camp profile %q connected to %s; server access verified.\n", p.Name, p.ServerURL)
 		fmt.Fprintln(out, "Client integration is pending reload: start a new session in each configured client to load Camp.")
-		fmt.Fprintf(out, "Verify write access and the loaded tools: camp doctor --profile %q --write\n", p.Name)
+		fmt.Fprintf(out, "Check connectivity with camp doctor --profile %q. In the new client session, call map() to verify Camp tools.\n", p.Name)
 	}
 	return err
 }

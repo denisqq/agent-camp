@@ -426,11 +426,14 @@ func TestConnectReportsVerifiedAccessAndNextSteps(t *testing.T) {
 		"pending reload",
 		"Start a new Codex session",
 		"camp doctor --profile ",
-		"--write",
+		"map()",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("connect output missing %q:\n%s", want, out.String())
 		}
+	}
+	if strings.Contains(out.String(), "--write") {
+		t.Fatal("connect recommends a write")
 	}
 }
 
