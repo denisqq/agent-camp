@@ -16,7 +16,7 @@ import (
 func TestClineBatchPreflight(t *testing.T) {
 	for _, order := range []string{"codex,cline", "cline,codex"} {
 		for _, op := range []string{"connect", "setup", "preview"} {
-			for _, kind := range []string{"missing", "existing", "project"} {
+			for _, kind := range []string{"missing", "existing", "project", "same", "shared", "shadow", "alias"} {
 				if op == "setup" && kind == "project" {
 					continue
 				}
@@ -40,9 +40,14 @@ func TestClineBatchPreflight(t *testing.T) {
 						t.Fatal(err)
 					}
 					n.Store(0)
-					args := append([]string{"connect"}, strings.Split(order, ",")...)
+					clients := order
+					if kind == "alias" {
+						t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".agents"))
+						clients = strings.ReplaceAll(order, "codex", "claude-code")
+					}
+					args := append([]string{"connect"}, strings.Split(clients, ",")...)
 					if op == "setup" {
-						args = []string{"setup", "--non-interactive", "--service=false", "--clients", order}
+						args = []string{"setup", "--non-interactive", "--service=false", "--clients", clients}
 					}
 					if op == "preview" {
 						args = append(args, "--print")
@@ -51,6 +56,29 @@ func TestClineBatchPreflight(t *testing.T) {
 					if kind == "project" {
 						args = append(args, "--project")
 						want = "--project"
+					} else if kind == "same" || kind == "shared" || kind == "shadow" || kind == "alias" {
+						want = "disabled Cline skill"
+						if kind == "same" {
+							t.Setenv("CLINE_DIR", filepath.Join(home, ".agents"))
+						}
+						path := filepath.Join(home, ".agents", "skills", "using-agent-camp", "SKILL.md")
+						skill, err := os.ReadFile(path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if kind == "shadow" {
+							if err := os.Remove(path); err != nil {
+								t.Fatal(err)
+							}
+							path = filepath.Join(home, ".cline", "skills", "using-agent-camp", "SKILL.md")
+							if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+								t.Fatal(err)
+							}
+						}
+						skill = bytes.Replace(skill, []byte("---\n"), []byte("---\ndisabled: true\n"), 1)
+						if err := os.WriteFile(path, skill, 0600); err != nil {
+							t.Fatal(err)
+						}
 					} else {
 						path := filepath.Join(home, "other.json")
 						if kind == "existing" {

@@ -248,14 +248,14 @@ func TestClineServerEntryFollowsDocumentedShape(t *testing.T) {
 
 func TestClineLocations(t *testing.T) {
 	for _, variable := range []string{"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH"} {
-		for _, input := range []string{"relative", "leading", "trailing"} {
+		for _, input := range []string{"relative", "leading", "trailing", "bom", "invalid"} {
 			t.Run(variable+"/"+input, func(t *testing.T) {
 				home := isolatedClientHome(t)
 				path := filepath.Join(home, "root")
 				if variable == "CLINE_MCP_SETTINGS_PATH" {
 					path = clineConfigPath(home)
 				}
-				t.Setenv(variable, map[string]string{"relative": "relative", "leading": " " + path, "trailing": path + " "}[input])
+				t.Setenv(variable, map[string]string{"relative": "relative", "leading": " " + path, "trailing": path + " ", "bom": path + "\uFEFF", "invalid": path + "\xff"}[input])
 				if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil || !strings.Contains(err.Error(), variable) {
 					t.Fatalf("invalid override: %v", err)
 				}

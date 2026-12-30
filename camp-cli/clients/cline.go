@@ -2,6 +2,9 @@ package clients
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
@@ -40,4 +43,70 @@ func clineSkillContent(old []byte) ([]byte, bool, error) {
 		return old, true, nil
 	}
 	return []byte(guide.Markdown), false, nil
+}
+
+// CheckClineBatch runs after individual previews and before registration or
+// writes. Another adapter can overwrite the same skill, or create a copy
+// under ~/.agents that takes precedence over Cline's disabled global skill.
+func CheckClineBatch(keys []string, scope Scope) error {
+	if len(keys) < 2 || !slices.Contains(keys, Cline.Key) {
+		return nil
+	}
+	cline, err := installLocations(Cline, scope)
+	if err != nil {
+		return err
+	}
+	root, err := canonicalInstallRoot(cline.skill.root)
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	home, err = canonicalInstallRoot(home)
+	if err != nil {
+		return err
+	}
+	// Include both global scan roots even if CLINE_DIR is relocated.
+	visible := []string{root, filepath.Join(home, ".agents"), filepath.Join(home, ".cline")}
+	for _, key := range keys {
+		if key == Cline.Key || key == "generic" || key == ClaudeDesktop.Key {
+			continue
+		}
+		other, err := installLocations(Client{Key: key}, scope)
+		if err != nil {
+			return err
+		}
+		root, err := canonicalInstallRoot(other.skill.root)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(root, other.skill.rel)
+		if !slices.ContainsFunc(visible, func(dir string) bool {
+			return strings.EqualFold(path, filepath.Join(dir, cline.skill.rel))
+		}) {
+			continue
+		}
+		for _, target := range []installTarget{cline.skill, other.skill} {
+			old, err := readInstallTarget(target)
+			if err != nil {
+				return err
+			}
+			if old == nil {
+				continue
+			}
+			if !campOwnedSkill(old) {
+				return fmt.Errorf("unowned skill in Cline batch")
+			}
+			_, disabled, err := clineSkillContent(old)
+			if err != nil {
+				return err
+			}
+			if disabled {
+				return fmt.Errorf("%s would overwrite or shadow a disabled Cline skill; omit %s or enable the skill before reconnecting", key, key)
+			}
+		}
+	}
+	return nil
 }

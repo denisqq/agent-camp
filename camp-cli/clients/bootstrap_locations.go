@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
 )
@@ -84,8 +85,11 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			return locations, fmt.Errorf("Cline documents no project MCP configuration; --project is unsupported")
 		}
 		for _, key := range []string{"CLINE_DIR", "CLINE_DATA_DIR", "CLINE_MCP_SETTINGS_PATH"} {
-			if path := os.Getenv(key); path != "" && (strings.TrimSpace(path) != path || filepath.Clean(path) != path) {
-				return locations, fmt.Errorf("%s must be a clean path without outer whitespace", key)
+			path := os.Getenv(key)
+			// JavaScript trim also removes the byte order mark.
+			if path != "" && (!utf8.ValidString(path) || strings.TrimSpace(path) != path ||
+				strings.HasSuffix(path, "\uFEFF") || filepath.Clean(path) != path) {
+				return locations, fmt.Errorf("%s must be a clean UTF-8 path without outer whitespace", key)
 			}
 		}
 		clineHome, err := profileRoot("CLINE_DIR", filepath.Join(root, ".cline"))

@@ -149,6 +149,12 @@ A skill with `disabled: true` or `enabled: false` keeps its existing
 contents. Enable it before reconnecting to update the skill. Resolve
 duplicate or ambiguous switches before retrying.
 
+Cline also scans `~/.agents/skills`, where Codex installs the same skill.
+When connecting multiple clients including Cline, Camp stops before
+registration if another client would replace or mask a disabled skill.
+Omit that client or enable the skill before retrying. Check both copies
+when configuring clients separately.
+
 [Global rule guidance](https://docs.cline.bot/features/cline-rules)
 also lists `~/Documents/Cline/Rules`. Camp writes only under the Cline
 home. Check rule and skill discovery in the extension, especially with

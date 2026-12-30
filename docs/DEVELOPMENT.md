@@ -213,7 +213,7 @@ fresh task separate in the evaluation.
 and Linux. Keep this experimental adapter user-only. The wizard accepts
 explicit selection and saved choices. Validate Cline paths before network
 access. Preserve disabled servers and skills independently. See the
-[configuration and live checks](evaluations/camp-bootstrap.md#cline-vs-code-extension-4125-2026-12-30).
+[configuration and live checks](https://github.com/denisqq/agent-camp/blob/main/docs/evaluations/camp-bootstrap.md#cline-vs-code-extension-4125-2026-12-30).
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block
