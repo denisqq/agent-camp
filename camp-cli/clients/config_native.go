@@ -65,6 +65,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	if client.Key == "hermes" {
 		return mergeHermesServerInfo(old, name, profile, launchers, note)
 	}
+	if client == ZCode && old != nil && !json.Valid(old) {
+		return nil, fmt.Errorf("ZCode requires strict JSON")
+	}
 	value, err := nativeJSON(old)
 	if err != nil {
 		return nil, err
@@ -78,6 +81,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	var keys []string
 	var server any = map[string]any{"command": profile.Launcher, "args": []string{"bridge", "--profile", profile.Name}}
 	switch client.Key {
+	case "zcode":
+		keys = []string{"mcp", "servers"}
+		server = zcodeServerEntry(profile)
 	case "gemini":
 		if strings.Contains(profile.Launcher, "$") {
 			return nil, fmt.Errorf("Gemini expands dollar expressions in launcher paths; use a launcher path without dollar signs")
@@ -138,6 +144,15 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	patch, _ := json.Marshal([]any{map[string]any{"op": "add", "path": pointer + "/" + name, "value": server}})
 	if err = value.Patch(patch); err != nil {
 		return nil, err
+	}
+	// ZCode accepts strict JSON. Preserve the spelling and whitespace of
+	// unrelated settings, including numbers outside float64 precision.
+	if client == ZCode {
+		out := value.Pack()
+		if !json.Valid(out) {
+			return nil, fmt.Errorf("cannot write a strict JSON configuration for ZCode")
+		}
+		return out, nil
 	}
 	value.Format()
 	return value.Pack(), nil

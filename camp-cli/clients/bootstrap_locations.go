@@ -21,7 +21,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor && client != ZCode {
+	if client != ClaudeCode && client != Codex && client != Cursor {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -79,10 +79,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
-	case ZCode:
-		locations.config = target(".zcode/cli/config.json")
-		locations.skill = target(".zcode/skills/" + guide.Name + "/SKILL.md")
-		locations.bootstrap = target(".zcode/AGENTS.md")
+
 	}
 	return locations, nil
 }

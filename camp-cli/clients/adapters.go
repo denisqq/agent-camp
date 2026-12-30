@@ -138,5 +138,5 @@ func KnownClient(key string) bool {
 	return false
 }
 func nativeClient(client Client) bool {
-	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2
+	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2 || client == ZCode
 }

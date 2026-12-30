@@ -57,27 +57,6 @@ func defaultServerName(name string) string {
 	return name
 }
 
-// mergeZCodeServer adds the Camp entry under the nested "mcp.servers" key of a
-// ZCode configuration, keeping every other setting of the file.
-func mergeZCodeServer(old []byte, name string, profile profiles.Profile) ([]byte, error) {
-	doc, err := jsonObject(old)
-	if err != nil {
-		return nil, err
-	}
-	mcp, err := objectField(doc, "mcp")
-	if err != nil {
-		return nil, err
-	}
-	servers, err := objectField(mcp, "servers")
-	if err != nil {
-		return nil, err
-	}
-	servers[name] = zcodeServerEntry(profile)
-	mcp["servers"] = servers
-	doc["mcp"] = mcp
-	return marshalConfig(doc)
-}
-
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
 	if err := profile.Validate(); err != nil {
@@ -130,9 +109,6 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		}
 		if client == Codex {
 			return mergeCodexServerInfo(old, name, profile, launchers, &note)
-		}
-		if client == ZCode {
-			return mergeZCodeServer(old, name, profile)
 		}
 		doc, err := jsonObject(old)
 		if err != nil {

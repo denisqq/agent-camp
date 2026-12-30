@@ -1,8 +1,10 @@
 package clients
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -86,17 +88,72 @@ func TestZCodeUserInstallMergesNestedServersAndRepeats(t *testing.T) {
 	}
 }
 
-func TestZCodeConnectReenablesDisabledCampServer(t *testing.T) {
+func TestZCodeDisabledReconnect(t *testing.T) {
 	home := isolatedClientHome(t)
+	clearNativeEnv(t)
 	t.Chdir(t.TempDir())
-	config := filepath.Join(home, ".zcode", "cli", "config.json")
-	writeFile(t, config, `{"mcp":{"servers":{"agent-camp":{"command":"old","args":[],"enabled":false}}}}`)
-	if _, err := Install(ZCode, Scope{}, testProfile(home), ""); err != nil {
+	p := testProfile(home)
+	launcherFile(t, home)
+	if _, err := Install(ZCode, Scope{}, p, ""); err != nil {
 		t.Fatal(err)
 	}
-	_, entry := zcodeServers(t, config)
-	if _, ok := entry["enabled"]; ok || entry["command"] == "old" {
-		t.Fatalf("connect must write the current entry without the disabled flag: %v", entry)
+	file := filepath.Join(home, ".zcode", "cli", "config.json")
+	doc, entry := zcodeServers(t, file)
+	entry["enabled"] = false
+	body, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, file, string(body))
+	p.Name = "work"
+	result, err := Install(ZCode, Scope{}, p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, entry = zcodeServers(t, file)
+	if entry["enabled"] != false || !reflect.DeepEqual(entry["args"], []any{"bridge", "--profile", "work"}) || !strings.Contains(result.Detail, "Kept the Camp server disabled") || !strings.Contains(result.Detail, `profile "local"`) {
+		t.Fatalf("disabled choice or notice lost: %v %s", entry, result.Detail)
+	}
+}
+
+func TestZCodeStrictJSON(t *testing.T) {
+	for name, body := range map[string]string{
+		"escaped duplicate": `{"mcp":{"servers":{},"\u0073ervers":{}}}`,
+		"duplicate":         `{"a":1,"a":2}`, "comment": `{/*hello*/}`,
+		"trailing": `{} null`, "comma": `{"a":1,}`, "empty": "", "null": `{"mcp":null}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			t.Chdir(t.TempDir())
+			path := filepath.Join(home, ".zcode", "cli", "config.json")
+			writeFile(t, path, body)
+			if _, err := Install(ZCode, Scope{}, testProfile(home), ""); err == nil {
+				t.Fatal("accepted invalid JSON")
+			}
+			assertUntouched(t, path, body)
+			assertNoWrites(t, path+".camp-backup")
+			assertNoWrites(t, filepath.Join(home, ".zcode", "skills"))
+			assertNoWrites(t, filepath.Join(home, ".zcode", "AGENTS.md"))
+		})
+	}
+}
+
+func TestZCodePreservesSiblingBytes(t *testing.T) {
+	home := isolatedClientHome(t)
+	t.Chdir(t.TempDir())
+	path := filepath.Join(home, ".zcode", "cli", "config.json")
+	const sibling = `"other":{ "id":9007199254740993, "env":{"KEEP":"synthetic"} }`
+	writeFile(t, path, `{"mcp":{"servers":{`+sibling+`}}}`)
+	var first string
+	for i := 0; i < 2; i++ {
+		if _, err := Install(ZCode, Scope{}, testProfile(home), ""); err != nil {
+			t.Fatal(err)
+		}
+		got := readRaw(t, path)
+		if !json.Valid([]byte(got)) || !strings.Contains(got, sibling) || (i == 1 && got != first) {
+			t.Fatalf("sibling bytes or stable configuration lost: %s", got)
+		}
+		first = got
 	}
 }
 

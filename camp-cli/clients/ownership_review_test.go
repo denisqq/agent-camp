@@ -49,6 +49,7 @@ func TestPathProofRefusesNonRegularAndUnresolved(t *testing.T) {
 // connect, because Camp never writes that value.
 func TestEnableHintRecommendsOnlyRemoval(t *testing.T) {
 	for key, forbidden := range map[string][]string{
+		"zcode":       {"set enabled to true", "true"},
 		"opencode":    {"set enabled to true", "true"},
 		"opencode-v2": {"set disabled to false", "false"},
 	} {
@@ -75,6 +76,7 @@ func TestDisabledRecoveryAfterRemovingTheKey(t *testing.T) {
 		key  string
 		flag map[string]any
 	}{
+		{"zcode", map[string]any{"enabled": false}},
 		{"opencode", map[string]any{"enabled": false}},
 		{"opencode-v2", map[string]any{"disabled": true}},
 	}
