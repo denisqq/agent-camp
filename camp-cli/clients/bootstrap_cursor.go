@@ -16,7 +16,21 @@ func cursorProjectRule(old []byte) ([]byte, error) {
 	if len(old) == 0 {
 		old = []byte("---\ndescription: Camp workflow\nalwaysApply: true\n---\n\n")
 	}
-	return mergeManagedBlock(old, []byte(guide.Bootstrap))
+	// A YAML block scalar can contain literal fence lines. Only scan the
+	// Markdown body, leaving the client's metadata byte-for-byte intact.
+	text := string(old)
+	first, rest, _ := strings.Cut(text, "\n")
+	if strings.TrimRight(strings.TrimPrefix(first, "\ufeff"), " \t\r") != "---" {
+		return mergeInstructionText(text, []byte(guide.Bootstrap), 0)
+	}
+	for len(rest) > 0 {
+		var line string
+		line, rest, _ = strings.Cut(rest, "\n")
+		if strings.TrimRight(line, " \t\r") == "---" {
+			return mergeInstructionText(text, []byte(guide.Bootstrap), len(text)-len(rest))
+		}
+	}
+	return nil, fmt.Errorf("unclosed Cursor frontmatter. Close the YAML header before connecting")
 }
 
 func cursorScriptMarker() string {

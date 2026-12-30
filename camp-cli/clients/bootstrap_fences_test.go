@@ -1,0 +1,103 @@
+package clients
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestManagedBlockFenceBoundaries(t *testing.T) {
+	const pair = blockStart + "\nold\n" + blockEnd
+	for _, tc := range []struct {
+		name, before string
+		inside       bool
+	}{
+		{"unclosed", "```markdown\nsample", true},
+		{"tilde info", "~~~info `code`\n", true},
+		{"invalid backtick info", "```info `code`\n", false},
+		{"short close", "````md\n```\n", true},
+		{"different close", "~~~\n```\n", true},
+		{"text on close", "~~~\n~~~ x\n", true},
+		{"longer close", "   ~~~\n ~~~~~ \t\n", false},
+		{"indented code", "    ~~~\n", false},
+		{"tab", "\t~~~\n", false},
+		{"BOM", "\ufeff```md\r\ntext\r\n", true},
+		{"closed CRLF", "\ufeff```md\r\n```\r\n", false},
+		{"quote", "> ~~~\n> text\n", false},
+		{"after quote", "> quote\n  ~~~\n", true},
+		{"list", "- ~~~\n  example\n", false},
+		{"list continuation", "- text\n\n  ~~~\n  code\n", false},
+		{"closed list", "- text\n\n  ~~~\n  code\n  ~~~\n", false},
+		{"after list", "- text\n\n~~~\n", true},
+		{"after numbered list", "1. text\n\n  ~~~\n", true},
+		{"horizontal rule", "---\n~~~\n---\n", true},
+		{"spaced thematic break", "- - -\n\n  ~~~\n", true},
+		{"setext heading", "title\n-\n\n  ~~~\n", true},
+		{"tab after list marker", "-\titem\n\n  ~~~\n", true},
+		{"bare CR line break", "before\r~~~\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, replace := range []bool{false, true} {
+				old := tc.before
+				if replace {
+					old = strings.TrimSuffix(old, "\n") + "\n" + pair + "\n# After"
+				}
+				got, err := mergeManagedBlock([]byte(old), []byte("new"))
+				if tc.inside {
+					if err == nil {
+						t.Errorf("replace=%t: accepted a fenced instruction block", replace)
+					}
+					continue
+				}
+				if err != nil {
+					t.Errorf("replace=%t: %v", replace, err)
+					continue
+				}
+				want := strings.TrimSuffix(old, "\n") + "\n\n" + blockStart + "\nnew\n" + blockEnd + "\n"
+				if replace {
+					want = strings.Replace(old, pair, blockStart+"\nnew\n"+blockEnd, 1)
+				}
+				if string(got) != want {
+					t.Errorf("replace=%t: unexpected update %q", replace, got)
+				}
+			}
+		})
+	}
+}
+
+func TestManagedBlockChecksOriginalPositions(t *testing.T) {
+	for name, old := range map[string]string{
+		"start inside": "~~~\n" + blockStart + "\nkeep\n~~~\n" + blockEnd,
+		"end inside":   blockStart + "\nkeep\n~~~\n" + blockEnd + "\n~~~",
+		"both inside":  "~~~\n" + blockStart + "\nkeep\n" + blockEnd + "\n~~~",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := mergeManagedBlock([]byte(old), []byte("new")); err == nil {
+				t.Fatal("overwrote a marker inside an example")
+			}
+		})
+	}
+}
+
+func TestCursorProjectRuleSeparatesFrontmatter(t *testing.T) {
+	const header = "\ufeff---\r\nalwaysApply: false\r\ndescription: |\r\n  ~~~text\r\n---\r\n"
+	const pair = blockStart + "\nold\n" + blockEnd
+	for _, prefix := range []string{header, header + "~~~\nexample\n~~~\n"} {
+		got, err := cursorProjectRule([]byte(prefix + pair + "\nafter"))
+		if err != nil || !strings.HasPrefix(string(got), prefix+blockStart) || !strings.HasSuffix(string(got), blockEnd+"\nafter") || strings.Contains(string(got), "\nold\n") {
+			t.Fatalf("unexpected Cursor update: %v %q", err, got)
+		}
+	}
+	for name, old := range map[string]string{
+		"body BOM before start": header + "\ufeff" + pair,
+		"within header":         "---\n" + pair + "\n---\n",
+		"crosses header":        "---\n" + blockStart + "\n---\n" + blockEnd,
+		"unclosed header":       "---\nalwaysApply: true\n" + pair,
+		"fenced body":           header + "~~~\n" + pair + "\n~~~",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := cursorProjectRule([]byte(old)); err == nil {
+				t.Fatal("unsafe Cursor update")
+			}
+		})
+	}
+}
