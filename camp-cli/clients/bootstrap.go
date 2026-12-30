@@ -192,6 +192,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		detail += " " + note
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
+	if client == Codex {
+		plan.result.Hint = CodexApprovalHint
+	}
 	for _, file := range plan.files {
 		plan.result.Files = append(plan.result.Files, file.Path)
 	}

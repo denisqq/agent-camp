@@ -3,6 +3,7 @@ package campcli
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"net/http"
@@ -437,5 +438,65 @@ func TestConnectionClientType(t *testing.T) {
 	}
 	if got := connectionClientType([]string{"codex", "claude-code"}); got != "codex" {
 		t.Fatalf("first client wins: %q", got)
+	}
+}
+
+// The hint is a human line: once in the text output, never in --json stdout,
+// and never in the print-only preview.
+func TestConnectCodexHintOnceOutsideJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/identity" {
+			w.Write([]byte(`{}`))
+			return
+		}
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if req["invitation"] != "invite.code" {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"invitation_required"}`))
+			return
+		}
+		w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+	}))
+	defer server.Close()
+	first := true
+	run := func(extra ...string) (stdout, stderr string) {
+		root := NewRoot()
+		var out, errb bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&errb)
+		args := append([]string{"connect", "codex", "--server", server.URL, "--profile", "hintwork"}, extra...)
+		if first {
+			args = append(args, "--invite-stdin")
+			root.SetIn(strings.NewReader("invite.code\n"))
+			first = false
+		}
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), errb.String()
+	}
+	stdout, stderr := run("--json")
+	if strings.Contains(stdout, clients.CodexApprovalHint) || !json.Valid([]byte(strings.TrimSpace(stdout))) {
+		t.Fatalf("--json stdout must stay machine-readable:\n%s", stdout)
+	}
+	if strings.Count(stderr, clients.CodexApprovalHint) != 1 {
+		t.Fatalf("--json stderr must carry the hint once:\n%s", stderr)
+	}
+	stdout, stderr = run()
+	if strings.Count(stdout+stderr, clients.CodexApprovalHint) != 1 {
+		t.Fatalf("text output must carry the hint exactly once:\n%s\n%s", stdout, stderr)
+	}
+	stdout, stderr = run("--print")
+	if strings.Contains(stdout+stderr, clients.CodexApprovalHint) {
+		t.Fatalf("preview must not print the hint:\n%s\n%s", stdout, stderr)
 	}
 }

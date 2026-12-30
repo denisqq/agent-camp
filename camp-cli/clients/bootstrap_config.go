@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/denisqq/agent-camp/installer/profiles"
@@ -353,4 +354,80 @@ func disabledCommentSuffix(comment string) string {
 		return ""
 	}
 	return " " + comment
+}
+
+// CodexConfigured reports whether a Codex configuration on this machine
+// carries the Camp bridge entry written for this profile: the exact launcher
+// and the exact `bridge --profile <name>` arguments inside one MCP server
+// table. Doctor uses it only to decide whether the approval hint applies; the
+// file never proves a live connection. Ambiguous files (multiline strings,
+// quoted table names) and entries for other profiles count as not configured.
+// Both the user-level and the current project configuration are checked.
+func CodexConfigured(p profiles.Profile) bool {
+	if p.Launcher == "" || p.Name == "" || strings.ContainsAny(p.Launcher+p.Name, "\"\r\n") {
+		return false
+	}
+	cwd, _ := os.Getwd()
+	for _, scope := range []Scope{{}, {Project: true, Root: cwd}} {
+		if scope.Project && scope.Root == "" {
+			continue
+		}
+		locations, err := installLocations(Codex, scope)
+		if err != nil {
+			continue
+		}
+		raw, err := readInstallTarget(locations.config)
+		if err != nil || strings.Contains(string(raw), `"""`) || strings.Contains(string(raw), "'''") {
+			continue
+		}
+		if codexConfigHasBridge(string(raw), p) {
+			return true
+		}
+	}
+	return false
+}
+
+// codexConfigHasBridge scans server tables one section at a time; a server
+// table is a header exactly one dot below mcp_servers. Only active
+// assignments count: a line must be exactly the `command = "…"` or
+// `args = […]` line Camp writes, never a comment or a value that merely
+// contains the text.
+func codexConfigHasBridge(text string, p profiles.Profile) bool {
+	command := fmt.Sprintf("command = %q", p.Launcher)
+	args := fmt.Sprintf("args = [%q, %q, %q]", "bridge", "--profile", p.Name)
+	server, hasCommand, hasArgs := "", false, false
+	check := func() bool {
+		if !strings.HasPrefix(server, "mcp_servers.") || strings.ContainsAny(server, "\"'") {
+			return false
+		}
+		if strings.Contains(strings.TrimPrefix(server, "mcp_servers."), ".") {
+			return false
+		}
+		return hasCommand && hasArgs
+	}
+	for _, line := range strings.Split(text, "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "[") {
+			if check() {
+				return true
+			}
+			end := strings.Index(trim, "]")
+			server = ""
+			if end > 0 {
+				server = strings.TrimSpace(trim[1:end])
+			}
+			hasCommand, hasArgs = false, false
+			continue
+		}
+		if strings.HasPrefix(trim, "#") {
+			continue
+		}
+		if trim == command {
+			hasCommand = true
+		}
+		if trim == args {
+			hasArgs = true
+		}
+	}
+	return check()
 }

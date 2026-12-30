@@ -51,7 +51,21 @@ type InstallResult struct {
 	Files         []string `json:"files"`
 	Detail        string   `json:"detail,omitempty"`
 	BootstrapMode string   `json:"bootstrap_mode"`
+	// Hint is a human-only line printed after Detail by `camp connect` and
+	// `camp setup`; it is never part of a machine-readable result.
+	Hint string `json:"-"`
 }
+
+// CodexApprovalHint is printed once after Camp installs the Codex client. It
+// names both tools that non-interactive `codex exec` refuses to confirm and the
+// one-time "Allow" to choose in the interactive client. It never recommends
+// pre-approving `run`, which may change documents (approved text, r2).
+const CodexApprovalHint = "Если `codex exec` сообщает, что не может запросить подтверждение для `start` или `run`, откройте интерактивный Codex. Проверьте сервер, инструмент и аргументы. Для ожидаемого действия выберите разовое «Allow». Запросы могут повторяться."
+
+// CodexDoctorHint is the conditional doctor line: it explains the request
+// without predicting a refusal from the configuration file alone, because
+// launch settings may differ from the file.
+const CodexDoctorHint = "Если Codex просит подтвердить действие Camp, проверьте запрос в интерактивном режиме. В `codex exec` интерактивное подтверждение недоступно."
 
 // Supported clients.
 var (
