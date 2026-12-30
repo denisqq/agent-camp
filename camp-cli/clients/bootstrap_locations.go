@@ -79,7 +79,6 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
-
 	}
 	return locations, nil
 }

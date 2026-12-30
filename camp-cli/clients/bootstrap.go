@@ -204,8 +204,8 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
 	}
 	if client == ZCode {
-		detail = "Start a new ZCode task, or send /reload in an open task, to load Camp and its startup instructions; Settings → MCP Servers lists agent-camp. Generated files do not verify a live connection."
-		detail += " Project servers with the same name take precedence. Only the current directory was checked."
+		detail = fmt.Sprintf("In ZCode, refresh Settings → MCP Servers and check the server %q. In Settings → Skills, refresh the list and check whether using-agent-camp is enabled. Start a new task. In an open task, /reload interrupts work and keeps the history. Generated files do not verify a live connection.", name)
+		detail += " Same-name project servers take precedence. Only the current directory was checked."
 		if warning != "" {
 			detail += " " + warning
 		}

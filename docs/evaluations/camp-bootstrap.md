@@ -342,50 +342,48 @@ conflicts are recorded as files and hunks, not resolved here.
 Not claimed: any live client behavior. These are deterministic configuration
 tests only; transport and live agent verification remain NOT TESTED (H00 8.5).
 
-## ZCode adapter (2026-12-28)
+## ZCode Desktop 4.2.1 (2026-12-30)
 
-Scope: the agreed client backlog, one harness per change. The `zcode` adapter
-targets ZCode, the agent harness of Z.ai (not the GLM model and not a GLM
-compatibility mode). It follows the existing adapter contract: private bridge
-profile, managed MCP entry, managed instruction block, skill, offline preview,
-repeat connect without duplicates, and refusal before writes.
+Experimental, built-in ZCode Agent, local project, default user data directory.
+The [release history](https://zcode.z.ai/en/changelog) identifies the design
+target. The rolling references for [MCP configuration](https://zcode.z.ai/en/docs/mcp-services),
+[startup instructions](https://zcode.z.ai/en/docs/agents),
+[skills](https://zcode.z.ai/en/docs/skill) and
+[reload](https://zcode.z.ai/en/docs/commands) were checked on 2026-12-30.
+These references do not establish runtime behavior on either platform.
 
-Sources checked on 2026-12-28 (`zcode.z.ai/en/docs`): `mcp-services` (user
-`~/.zcode/cli/config.json` and workspace `<project>/.zcode/config.json`, both
-under `mcp.servers`; the stdio example `command`/`args`/`env`; `"enabled":
-false`; workspace servers must be trusted; `.zcode` takes precedence over
-`.agents/mcp.json` within a scope, which is then ignored entirely; new sessions
-pick up changes, `/reload` in an open task), `agents` (global
-`~/.zcode/AGENTS.md` and workspace root `AGENTS.md`, concatenated, no
-`@import`, subdirectories not scanned, `CLAUDE.md` not read), `skill`
-(`~/.zcode/skills/<name>/SKILL.md`, `<project>/.zcode/skills/<name>/SKILL.md`;
-`name` and `description` frontmatter required), `safety-confirm` (permission
-modes are the user's choice; Camp changes none).
+| Platform | Docs reviewed | Configuration generated | Transport | Live agent |
+|---|---|---|---|---|
+| Linux x64 | Yes | Passed locally, synthetic homes | Untested | Untested |
+| macOS Apple Silicon | Yes | Pending independent run | Untested | Untested |
 
-Deterministic regression tests (`camp-cli/clients/zcode_test.go`) cover the
-nested `mcp.servers` merge with other servers (including `env` and `"enabled":
-false`) and other settings preserved, the exact entry shape, repeat connect, a
-reconnect replacing a disabled Camp entry, the workspace install (`.zcode`
-files and the root `AGENTS.md`), the `.agents/mcp.json` precedence refusal in
-both scopes (and no refusal once the ZCode configuration already holds a
-server, or when the shared file is empty), malformed configurations refused
-untouched, `$` refusal, the skill in ZCode's documented location, and a preview
-that neither writes nor exposes unrelated credentials.
+### Deterministic checks
 
-Not verified: no ZCode installation or model session was available in the
-sandbox. Configuration tests are not live evidence. Not documented by ZCode
-and therefore not covered: a custom home directory, Windows paths, and
-`${...}` handling in MCP values (refused as a precaution). Manual check-list
-for a machine with ZCode:
+On Linux with Go 1.27.3, the CLI was exercised with separate temporary homes,
+private stores, project directories and a local HTTP fixture. The old branch
+at `d8263df` accepted project installs, replaced foreign entries and removed
+a user's disabled flag. After integrating the ownership layer from `eba0bd7`,
+the corrected adapter passed 28 pairs of preview and install checks. All
+18 expected refusals left the file tree intact and made zero HTTP requests.
+The other cases covered initial setup, stable reconnect, private preview,
+disabled state across profile changes, same-name project warnings, existing
+shared servers and exact preservation of large integers. These are fixture
+outcomes. They do not measure user success.
 
-1. `camp connect zcode --print`, then `camp connect zcode --profile NAME`.
-2. Settings → MCP Servers (User) lists `agent-camp` with a connected status.
-3. Start a new ZCode task (or send `/reload`): the task sees the Camp tools and
-   the `AGENTS.md` block. Ask for the Camp rules of a space the device may read
-   and confirm a Camp tool call appears.
-4. Ask for a space the device may not access and confirm the tool returns an
-   access denial instead of content.
-5. For `--project`: trust `agent-camp` under Settings → MCP Servers for the
-   workspace, then repeat steps 3–4 in a task in that folder.
-6. `camp connect zcode --profile NAME` again: still one `agent-camp` entry and
-   one managed block.
+Reproduce with `go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint|UnprovenCamp' ./camp-cli/...`.
+Include both client orders with `--project` and duplicate fallback keys, an
+unrelated launcher with bridge arguments, unsafe backup paths and an
+unowned skill. Check recovery after removing the cause of refusal.
+
+### Pending live verification
+
+Use a synthetic Camp and a clean Desktop profile on each OS. Record version,
+model, permissions and one-time trust steps. Verify an actual tool call. Give
+the agent an ordinary task without naming Camp. Require unprompted discovery,
+use of rule A and an authorized result with a recorded path and revision.
+Confirm that an unauthorized read and write both fail without disclosure or
+mutation. Change A to B in a separate session. A fresh task must reuse the
+prior record and apply B without coaching. Repeat after reconnect, full
+restart and a supported upgrade. Exercise disabled and foreign-entry recovery.
+Report correct results per attempt, time to the first correct result, manual
+interventions, approvals and failures. Repeated help fails the autonomy check.

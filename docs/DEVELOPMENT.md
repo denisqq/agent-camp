@@ -193,18 +193,21 @@ wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
 
-ZCode keeps MCP servers under the nested `mcp.servers` key: in
-`~/.zcode/cli/config.json` for the user and in `<project>/.zcode/config.json`
-for a workspace (ZCode connects those only after the user trusts the server in
-Settings). Instructions go to `~/.zcode/AGENTS.md` or the project root
-`AGENTS.md` as a managed block, skills to `.zcode/skills/` of the same scope.
-ZCode ignores the `.agents/mcp.json` of a scope entirely once the `.zcode`
-configuration of that scope holds any MCP server, so `connect` refuses before
-writes when adding Camp would hide a non-empty shared file; merge it into the
-ZCode configuration first. Launcher paths and profile names containing `$` are
-rejected because ZCode does not document `${...}` handling in MCP values. A
-reconnect writes the Camp entry without `"enabled": false`, which re-enables a
-server disabled in ZCode Settings.
+ZCode Desktop 4.2.1 is experimental. Select `zcode` explicitly. The adapter
+supports only user settings for the built-in agent and local projects with
+the default data directory. It patches strict JSON at `mcp.servers` in
+`~/.zcode/cli/config.json`, manages a block in `~/.zcode/AGENTS.md` and installs
+`~/.zcode/skills/using-agent-camp/SKILL.md`. It preserves a disabled owned
+server and checks skill ownership independently. A first native user server
+must not hide shared servers in `~/.agents/mcp.json`. Check the current
+directory for same-name project overrides, without changing project files.
+See [ZCode setup and recovery](CLIENTS.md#zcode-zai).
+
+With a temporary home and private profile store, run
+`go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint' ./camp-cli/...`.
+Check refusal before registration and before writes in both mixed-client
+orders. Keep detection, a successful tool call, and a correctly completed
+fresh task separate in the evaluation.
 
 To remove these integrations, remove the named MCP entry, the
 `using-agent-camp` skill directory, and only the managed instruction block
