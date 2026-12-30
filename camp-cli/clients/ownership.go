@@ -48,7 +48,7 @@ func nativeEntryShape(client Client) entryShape {
 	switch client.Key {
 	case "zcode":
 		return entryShape{allowed: []string{"command", "args", "enabled"}, disabledKey: "enabled", disabledValue: false, enableHint: "remove the enabled key from the Camp entry in ~/.zcode/cli/config.json, then reconnect"}
-	case "gemini":
+	case "gemini", "windsurf":
 		return entryShape{allowed: []string{"command", "args"}}
 	case "opencode":
 		// Upstream v1 docs (anomalyco/opencode, tag v1, mcp-servers.mdx):

@@ -65,6 +65,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	if client.Key == "hermes" {
 		return mergeHermesServerInfo(old, name, profile, launchers, note)
 	}
+	if client == Windsurf && old != nil && len(bytes.TrimSpace(old)) == 0 {
+		return nil, fmt.Errorf("empty Windsurf configuration, expected a JSON object")
+	}
 	if client == ZCode && old != nil && !json.Valid(old) {
 		return nil, fmt.Errorf("ZCode requires strict JSON")
 	}
@@ -81,6 +84,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	var keys []string
 	var server any = map[string]any{"command": profile.Launcher, "args": []string{"bridge", "--profile", profile.Name}}
 	switch client.Key {
+	case "windsurf":
+		keys = []string{"mcpServers"}
+		server = windsurfServerEntry(profile)
 	case "zcode":
 		keys = []string{"mcp", "servers"}
 		server = zcodeServerEntry(profile)
@@ -130,6 +136,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	}
 	shape := nativeEntryShape(client)
 	if existing, exists := current[name]; exists {
+		if client == Windsurf {
+			return reconnectWindsurf(value, old, name, existing, profile, launchers, note)
+		}
 		info, err := campOwnedEntry(name, existing, shape, profile, launchers)
 		if err != nil {
 			return nil, err
@@ -144,6 +153,9 @@ func mergeNativeServerInfo(old []byte, client Client, name string, profile profi
 	patch, _ := json.Marshal([]any{map[string]any{"op": "add", "path": pointer + "/" + name, "value": server}})
 	if err = value.Patch(patch); err != nil {
 		return nil, err
+	}
+	if client == Windsurf {
+		return value.Pack(), nil
 	}
 	// ZCode accepts strict JSON. Preserve the spelling and whitespace of
 	// unrelated settings, including numbers outside float64 precision.

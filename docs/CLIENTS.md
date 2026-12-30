@@ -20,6 +20,7 @@ camp connect codex claude-code --profile work
 | Gemini CLI | `gemini` | User or trusted project |
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
 | ZCode (Z.ai) | `zcode` | Experimental, Desktop 4.2.1, user only |
+| Windsurf editor | `windsurf` | Experimental, editor v1.9577.24 with Cascade, user only |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -56,6 +57,53 @@ Camp checks the skill file separately. To update an earlier `SKILL.md`, it
 looks for `name: using-agent-camp` in the YAML frontmatter and the original
 Camp heading at the start of the body. If you have your own skill at that
 path, move it to a different directory before reconnecting.
+
+## Windsurf editor
+
+The experimental adapter targets **Windsurf stable v1.9577.24** with Cascade
+on Linux x86-64. Next, JetBrains plugins and Devin Desktop are outside this
+target. Select `windsurf` explicitly in setup or use a saved Camp profile.
+
+```bash
+camp connect windsurf --profile work --print
+camp connect windsurf --profile work
+```
+
+Replace `work` with your profile name. Add `--name team` to both commands to
+use `team` instead of `agent-camp`. Installation applies across workspaces.
+Camp uses your home directory and rejects `--project`.
+
+The following paths come from the editor documentation checked on 2026-12-29.
+The pages are unversioned. Live verification on this build is pending.
+
+| File under `~/.codeium/windsurf/` | What Camp manages |
+|---|---|
+| [`mcp_config.json`](https://docs.windsurf.com/de/windsurf/cascade/mcp) | One entry under `mcpServers` with the absolute launcher in `command` and `["bridge","--profile","work"]` in `args`. Credentials stay in private storage. |
+| [`memories/global_rules.md`](https://docs.windsurf.com/de/windsurf/cascade/memories) | One marked block of startup instructions. The entire merged file must fit within 6,000 characters, including line breaks. |
+| [`skills/using-agent-camp/SKILL.md`](https://docs.windsurf.com/de/windsurf/cascade/skills) | The Camp workflow skill referenced by the block. |
+
+Reconnect [checks ownership](#reconnect-and-ownership) of the server and skill
+separately. It preserves an existing `disabledTools` array of strings and
+reports its size. An unknown field, including a possible whole-server flag
+such as `disabled`, stops installation. The format for disabling the whole
+server is unverified. Keep your tool choices and team policy in place.
+
+If preflight fails, check for an empty or malformed config, duplicate keys,
+a symlink, conflicting markers or a skill you created at the same path.
+Back up your files before resolving conflicts. Choose a different server
+name for a foreign entry. Camp rejects `$` in new and existing launcher paths and profile names.
+If the rules exceed the limit, shorten your own text before retrying.
+
+At `pending-reload`, select **Refresh MCP**, check the chosen server and
+start a fresh Cascade conversation. Verify a tool call and check a full
+restart separately. Generated files alone cannot confirm that Cascade
+loaded the instructions or used Camp.
+
+To remove Camp, first verify ownership. Remove only the selected Camp entry,
+the block between `<!-- camp:bootstrap:start -->` and
+`<!-- camp:bootstrap:end -->` (including both markers), and the unchanged
+Camp skill. Keep unrelated entries, rules and any custom skill edits.
+Refresh MCP and start another conversation.
 
 ## ZCode (Z.ai)
 

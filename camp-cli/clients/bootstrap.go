@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
 	"github.com/denisqq/agent-camp/installer/profiles"
@@ -57,6 +58,8 @@ func defaultServerName(name string) string {
 	return name
 }
 
+const windsurfGlobalRulesLimit = 6000
+
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
 	if err := profile.Validate(); err != nil {
@@ -68,6 +71,14 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
+	}
+	if client == Windsurf {
+		if !filepath.IsAbs(profile.Launcher) {
+			return plan, fmt.Errorf("Windsurf requires an absolute launcher path")
+		}
+		if strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$") {
+			return plan, fmt.Errorf("Windsurf expands $... expressions in MCP configuration values. Use a launcher path and profile name without dollar signs")
+		}
 	}
 	if client == ZCode && !filepath.IsAbs(profile.Launcher) {
 		return plan, fmt.Errorf("ZCode requires an absolute launcher path")
@@ -147,7 +158,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -156,7 +167,14 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			}
 		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			return mergeManagedBlock(old, []byte(guide.Bootstrap))
+			merged, err := mergeManagedBlock(old, []byte(guide.Bootstrap))
+			if err != nil {
+				return nil, err
+			}
+			if client == Windsurf && utf8.RuneCount(merged) > windsurfGlobalRulesLimit {
+				return nil, fmt.Errorf("Windsurf limits global_rules.md to %d characters. Shorten the file before connecting", windsurfGlobalRulesLimit)
+			}
+			return merged, nil
 		}); err != nil {
 			return installation{}, err
 		}
@@ -211,6 +229,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if warning != "" {
 			detail += " " + warning
 		}
+	}
+	if client == Windsurf {
+		detail = fmt.Sprintf("In Windsurf, select Refresh MCP and check server %q. Start a fresh Cascade conversation. Verify a full restart separately. Generated files do not verify a live connection.", name)
 	}
 	if note != "" {
 		detail += " " + note
