@@ -469,3 +469,36 @@ test("do not display private transport details", async () => {
   assert.ok(ui.shown("Could not load comments. Could not reach Camp."));
   assert.ok(!ui.labels.join(" ").includes("private diagnostic"));
 });
+
+test("cancel dismisses only the draft warning", async () => {
+  const ui = await fixture();
+  ui.intercept = c => c.cmd === "list" && failure("denied");
+  await ui.click("node-one/a");
+  await ui.click("comment-document");
+  await ui.click("retry-review");
+  const guard = "Finish or cancel the open comment first.";
+  assert.ok(ui.shown(guard));
+  await ui.click("comment-cancel");
+  assert.ok(!ui.shown(guard));
+  assert.ok(ui.shown("Could not load comments. Access denied."));
+  await ui.click("camp-back");
+  assert.ok(!ui.roles.includes("alert"));
+});
+
+test("post failures never expose transport or file details", async () => {
+  for (const phase of ["comment", "file", "activity"]) {
+    const ui = await posting();
+    const respond = ui.intercept;
+    const secret = "private diagnostic";
+    ui.intercept = (call, args) => {
+      if (call.cmd === phase) throw new Error(secret + call.session);
+      return respond(call, args);
+    };
+    if (phase === "file") ui.files.get = () => { throw new Error(secret); };
+    await ui.click("comment-post");
+    assert.ok(!ui.labels.join(" ").includes(secret));
+    assert.ok(ui.shown(phase === "activity" ? "Could not load Camp activity." : "Could not complete the action."));
+    assert.equal(ui.shown("Retry post"), phase === "comment");
+    assert.equal(ui.shown("Comment posted."), phase === "activity");
+  }
+});

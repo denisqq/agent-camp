@@ -3,6 +3,7 @@ import { h_flex, v_flex, Popover, TextView, Textarea, TextareaState } from "gpui
 import { appHome, checking, exec, props, readTextFile, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import config from "./connection.js";
 
+const openDraftWarning = "Finish or cancel the open comment first.";
 const reviewPath = "/discussions/review-v1";
 
 function branchChildren(nodes, parent, previous = []) {
@@ -83,7 +84,7 @@ export default class Workspace extends View {
       try {
         await work();
       } catch (error) {
-        this.error = error instanceof Error ? error.message : "Could not reach Camp.";
+        this.error = error instanceof CampError ? error.message : "Could not complete the action.";
       } finally {
         this.busy = false;
         cx.notify();
@@ -171,7 +172,7 @@ export default class Workspace extends View {
     try {
       this.activity = await this.camp("activity", ["--space", this.space]);
     } catch (error) {
-      this.activityError = error instanceof Error ? error.message : "Could not load Camp activity.";
+      this.activityError = error instanceof CampError ? error.message : "Could not load Camp activity.";
     }
   }
 
@@ -193,7 +194,7 @@ export default class Workspace extends View {
 
   retryReview(cx) {
     if (this.draft) {
-      this.error = "Finish or cancel the open comment first.";
+      this.error = openDraftWarning;
       cx.notify();
       return;
     }
@@ -231,7 +232,7 @@ export default class Workspace extends View {
 
   startDraft(cx, anchor) {
     if (this.draft) {
-      this.error = "Finish or cancel the open comment first.";
+      this.error = openDraftWarning;
       cx.notify();
       return;
     }
@@ -243,6 +244,7 @@ export default class Workspace extends View {
   closeDraft() {
     this.draft.input.release();
     this.draft = null;
+    if (this.error === openDraftWarning) this.error = "";
   }
 
   sendDraft(cx) {
@@ -250,17 +252,17 @@ export default class Workspace extends View {
       this.reviewPost = null;
       const draft = this.draft;
       const text = draft.input.value();
-      if (!text.trim()) throw new Error("Write a comment before posting.");
+      if (!text.trim()) throw new CampError("Write a comment before posting.");
       if (draft.pending && text !== draft.pending.text) {
-        throw new Error("The first send is unconfirmed. Restore the original text to retry.");
+        throw new CampError("The first send is unconfirmed. Restore the original text to retry.");
       }
       const session = draft.pending?.session ??
         (await this.camp("review start", this.reviewArgs())).session_id;
-      if (!/^[a-f0-9-]{36}$/.test(session)) throw new Error("Camp returned an invalid review session.");
+      if (!/^[a-f0-9-]{36}$/.test(session)) throw new CampError("Camp returned an invalid review session.");
       const path = appHome() + "/data/camp-review-drafts/" + session + ".txt";
       const stored = await readTextFile(path);
       if (stored === null) await writeTextFile(path, text, null);
-      else if (stored !== text) throw new Error("The private draft changed.");
+      else if (stored !== text) throw new CampError("The private draft changed.");
       const args = [...this.reviewArgs(), "--session", session, "--operation-id", "post-review", "--herdr-draft"];
       const { thread, revision, start, end } = draft.anchor;
       if (thread) args.push("--thread-root", thread);
@@ -270,7 +272,7 @@ export default class Workspace extends View {
       try {
         receipt = await this.camp(thread ? "review reply" : "review comment", args);
         if (receipt?.status !== "committed" || !receipt.id) {
-          throw new Error("Camp did not confirm the post.");
+          throw new CampError("Camp did not confirm the post.");
         }
       } catch (error) {
         if (error instanceof ReviewRejected) {
@@ -354,7 +356,7 @@ export default class Workspace extends View {
             .accessibility_label((open ? "Collapse " : "Expand ") + node.path));
           const select = cx => {
             if (!node.id) { this.toggleBranch(cx, space, node.path); return; }
-            if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+            if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
             this.openDocument(cx, { id: node.id, path: node.path, title: node.title }, false, space);
           };
           row.child(button("node-" + space + node.path, named(folder ? "folder" : "file-text", name), select, selected ? "primary" : "quiet").min_w(0).flex_1()
@@ -427,7 +429,7 @@ export default class Workspace extends View {
           .child(meta(actorLabel(item.actor) + " " + (activityLabels[item.action] ?? "changed") + " · " +
             stamp.slice(0, 10) + " " + stamp.slice(11, 16) + " UTC")));
       activity.child(item.document_id ? button("event-" + item.revision, entry, cx => {
-        if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+        if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
         this.openDocument(cx, { id: item.document_id, path: item.path }, false, this.space);
       }, "quiet") : div().px(10).py(6).child(entry));
     }
@@ -445,12 +447,12 @@ export default class Workspace extends View {
       const location = [this.document.space, ...segments.slice(0, -1)].join("  /  ");
       reader.child(h_flex().flex_none().px(14).py(7).gap(6).items_center().border_b(1).border_color(t.border).child(meta(location).flex_1().min_w(0).text_ellipsis())
         .child(button("camp-refresh", svg("frame/settings/refresh.svg").size(14), cx => {
-          if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+          if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
           this.openDocument(cx, { ...this.document.node, revision: "" });
         }, "quiet").tooltip("Load latest revision and comments").accessibility_label("Load latest revision and comments"))
         .when(!compact, row => row.child(button("expand-reader", this.fullscreen ? "Restore" : "Expand", cx => { this.fullscreen = !this.fullscreen; cx.notify(); }, "quiet")))
         .child(button("camp-back", "Close", cx => {
-        if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+        if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
         this.fullscreen = false;
         this.document = null;
         this.clearReview();
@@ -505,7 +507,7 @@ export default class Workspace extends View {
           .child(h_flex().gap(6).flex_wrap()
             .child(button("reply-" + id, "Reply", cx => this.startDraft(cx, { thread: id }), "quiet"))
             .when(historical, row => row.child(button("revision-" + id, "Open reviewed revision", cx => {
-              if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+              if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
               this.openDocument(cx, { ...node, revision: root.revision });
             }))));
         return v_flex().gap(8).child(card)
