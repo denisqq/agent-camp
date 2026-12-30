@@ -247,8 +247,26 @@ a line, even in an example, installation stops before writing files.
 Save the current file and any existing `.camp-backup` separately before
 editing. Compare them for missing instructions, then remove literal markers
 from examples or correct the boundaries of the intended block. A later update
-can replace the backup. Camp checks lines only, so a pair of standalone
-markers inside a fenced code example also counts as a managed block.
+can replace the backup.
+
+Camp checks both markers in the original text for Markdown code fences
+made of backticks or tildes. It also checks where a new block would start.
+If an example contains a marker, replace the literal marker in the example
+with a description. Close any unfinished example before the Camp block.
+If an earlier install already replaced your example, recover its text from
+the saved backup or file history and keep any later edits.
+
+For Cursor project rules, keep the markers below the closing `---` of the
+YAML header. Move a personal rule to a separate file before installing Camp
+if it occupies `.cursor/rules/agent-camp.mdc`.
+
+The check targets top-level Markdown fences. It can misinterpret HTML or
+complex nested lists and quotes. Markdown readers can also disagree about
+an indented fence after an indented code block and a numbered list. In
+those cases Camp may replace example text or refuse a valid update.
+For a standalone example, leave a blank line before it and use unindented
+opening and closing fences. Remove literal Camp markers from examples
+before connecting.
 
 To remove startup delivery, remove only the managed block between
 `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in the effective

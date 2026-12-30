@@ -11,14 +11,21 @@ import (
 )
 
 func mergeManagedBlock(old, body []byte) ([]byte, error) {
-	text := string(old)
+	return mergeInstructionText(string(old), body, 0)
+}
+
+func mergeInstructionText(text string, body []byte, markdownStart int) ([]byte, error) {
 	starts, ends := strings.Count(text, blockStart), strings.Count(text, blockEnd)
 	block := blockStart + "\n" + strings.TrimSpace(string(body)) + "\n" + blockEnd
 	if starts == 0 && ends == 0 {
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
-		return []byte(text + "\n" + block + "\n"), nil
+		prefix := text + "\n"
+		if inCodeFence(prefix[markdownStart:]) {
+			return nil, fmt.Errorf("cannot append Camp instructions inside a code block. Close the Markdown fence before connecting")
+		}
+		return []byte(prefix + block + "\n"), nil
 	}
 	if starts != 1 || ends != 1 {
 		return nil, fmt.Errorf("malformed or duplicate Camp instruction markers")
@@ -27,8 +34,15 @@ func mergeManagedBlock(old, body []byte) ([]byte, error) {
 	if end < start {
 		return nil, fmt.Errorf("reversed Camp instruction markers")
 	}
+	if start < markdownStart {
+		return nil, fmt.Errorf("Camp instruction marker in Cursor frontmatter. Save this file and any .camp-backup separately and check the YAML header")
+	}
 	if !standaloneMarker(text, start, blockStart) || !standaloneMarker(text, end, blockEnd) {
 		return nil, fmt.Errorf("Camp instruction markers must be on separate lines without surrounding spaces. Save this file and any .camp-backup separately, then remove example markers or correct the block boundaries")
+	}
+	// Replacing the block can itself remove a fence between the two markers.
+	if inCodeFence(text[markdownStart:start]) || inCodeFence(text[markdownStart:end]) {
+		return nil, fmt.Errorf("Camp instruction marker inside a Markdown code block. Save this file and any .camp-backup separately, then check the fences and remove example markers")
 	}
 	return []byte(text[:start] + block + text[end+len(blockEnd):]), nil
 }
