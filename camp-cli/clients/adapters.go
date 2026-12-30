@@ -24,6 +24,23 @@ type Scope struct {
 	// Root is the project directory for Project scope (required) and
 	// ignored otherwise.
 	Root string
+	// previousLauncher is valid only for this reconnect. Saving the new
+	// profile can replace the last registration of the previous path.
+	previousLauncher string
+}
+
+// RememberLauncher keeps the old launcher's registration through the
+// profile update between preflight and installation.
+func (s *Scope) RememberLauncher(profile string) error {
+	p, err := (profiles.Store{Dir: profiles.DefaultDir()}).Load(profile)
+	if err != nil {
+		return err
+	}
+	if p.Name != profile {
+		return fmt.Errorf("saved profile name does not match its file")
+	}
+	s.previousLauncher = p.Launcher
+	return nil
 }
 
 // InstallResult reports what happened. State is "configured" (client files

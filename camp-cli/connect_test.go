@@ -139,6 +139,61 @@ func TestConnectMultipleInstallsAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestConnectUpgradesOnlyRegisteredLauncher(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	private := filepath.Join(home, "private")
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", private)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) }))
+	defer server.Close()
+	if err := (credstore.Store{Dir: filepath.Join(private, "credentials")}).Save("remote-token", "credential"); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(home, "camp-v1")
+	if err := os.WriteFile(old, []byte("old version"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store := profiles.Store{Dir: filepath.Join(private, "profiles")}
+	if err := store.Save(profiles.Profile{Name: "remote", ServerURL: server.URL, CredentialRef: "remote-token", Launcher: old}); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(home, ".claude.json")
+	quoted, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := `{"mcpServers":{"agent-camp":{"command":` + string(quoted) + `,"args":["bridge","--profile","remote"]}}}`
+	if err := os.WriteFile(config, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "claude-code", "--profile", "remote"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Load("remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		MCPServers map[string]struct{ Command string }
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Launcher == "" || saved.Launcher == old || doc.MCPServers["agent-camp"].Command != saved.Launcher || !strings.Contains(out.String(), "Updated the launcher path") {
+		t.Fatal("profile and client did not both move to the new launcher")
+	}
+}
+
 func TestConnectMultiplePreflightsBeforeWrites(t *testing.T) {
 	for _, last := range []string{"unknown-client", "claude-code"} {
 		t.Run(last, func(t *testing.T) {
@@ -329,6 +384,46 @@ func TestConnectPreviewRejectsInvitationBeforeReading(t *testing.T) {
 	root.SetArgs([]string{"connect", "codex", "--print", "--invite-stdin"})
 	if err := root.Execute(); err == nil {
 		t.Fatal("preview accepted invitation")
+	}
+}
+
+func TestConnectReportsVerifiedAccessAndNextSteps(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("HERMES_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/identity":
+			w.Write([]byte(`{}`))
+		case "/v1/connections":
+			w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer server.Close()
+
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"connect", "codex", "--server", server.URL})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"server access verified",
+		"pending reload",
+		"Start a new Codex session",
+		"camp doctor --profile ",
+		"--write",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("connect output missing %q:\n%s", want, out.String())
+		}
 	}
 }
 

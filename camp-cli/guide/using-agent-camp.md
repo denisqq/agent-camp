@@ -72,7 +72,9 @@ root to the target's parent, even when the target path is already known. For
 `/runbooks/db/backup`, check the root, `/runbooks`, and `/runbooks/db`.
 A partial map or a collapsed branch does not establish that instructions are
 absent: navigate the relevant ancestors and follow their continuation pages as
-needed. Keep discovery scoped to that path, rather than scanning the whole space.
+needed: repeat the same map arguments with `cursor=page['cursor']` until the
+cursor is empty. Keep discovery scoped to that path, rather than scanning the
+whole space.
 
 Read applicable instructions from general to local, including any referenced
 template or glossary needed for the task. Respect each instruction's stated

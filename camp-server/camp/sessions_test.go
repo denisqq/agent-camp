@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -98,6 +99,46 @@ func (x *testExecutor) Execute(ctx context.Context, code string, callback Callba
 		return RunOutput{}, errors.New("intentional failure")
 	}
 	return RunOutput{Value: map[string]any{"ok": true}}, nil
+}
+
+type errorExecutor struct{ err error }
+
+func (x *errorExecutor) Execute(context.Context, string, Callback) (RunOutput, error) {
+	return RunOutput{}, x.err
+}
+
+func TestRunReportsSDKErrorAndConflictRecovery(t *testing.T) {
+	ctx, b, p, _ := setupBroker(t)
+	svc := NewSessions(b, &errorExecutor{err: &SDKError{Message: "access denied"}})
+	session, err := svc.Start(ctx, p, StartRequest{Space: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := svc.Run(ctx, p, RunRequest{SessionID: session.ID, OperationID: "denied", Code: "read"})
+	if err != nil || receipt.Status != "failed" || receipt.Error != "access denied" {
+		t.Fatalf("SDK error detail: %+v %v", receipt, err)
+	}
+
+	svc = NewSessions(b, &testExecutor{})
+	first, err := svc.Start(ctx, p, StartRequest{Space: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Start(ctx, p, StartRequest{Space: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.Run(ctx, p, RunRequest{SessionID: first.ID, OperationID: "first", Code: "write"}); err != nil {
+		t.Fatal(err)
+	}
+	conflict, err := svc.Run(ctx, p, RunRequest{SessionID: second.ID, OperationID: "second", Code: "write"})
+	if err != nil || conflict.Status != "conflict" || !strings.Contains(conflict.Error, "camp.refresh()") || !strings.Contains(conflict.Error, "new operation id") {
+		t.Fatalf("conflict recovery: %+v %v", conflict, err)
+	}
+	_, err = svc.Run(ctx, p, RunRequest{SessionID: first.ID, OperationID: "first", Code: "changed"})
+	if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "new operation_id") {
+		t.Fatalf("changed code under a used operation id: %v", err)
+	}
 }
 func TestSessionAtomicityIdempotencyAndReopen(t *testing.T) {
 	ctx, b, p, _ := setupBroker(t)

@@ -188,3 +188,155 @@ Final verification: `go build ./...`, full `go test -count=1 ./...` and
 `git diff --check` passed. The final shared URL-helper delegation was also
 verified with build/vet and installer/CLI race suites. Cross-platform install
 matrix checks remain the CI gate when this branch is published for review.
+
+## Ownership, reconnect and disabled state (2026-12-28)
+
+Scope: the shared layer of PR #18 (`codex/product-polish`, base `0443593`), per the
+approved H00 design (sections 7.1–7.4). Client-specific coverage (ZCode's nested
+merge, the Kiro, Cline and Kilo flags) stays in its own PRs.
+
+**Reconnect (7.1).** `nativeJSON` parsed the installer's "before" buffer with
+hujson, and hujson rewrote that buffer in place when the value was patched or
+formatted, so `applyInstall` no longer recognized the file it had read: a
+reconnect that should have replaced Camp's own entry failed with `changed
+during installation; rerun`, and rerunning failed the same way (Gemini CLI,
+OpenCode v1 and v2; the Hermes YAML path was not affected). The merge now
+parses a private copy. Tests: `TestNativeMergeLeavesCallerBufferUntouched`,
+`TestNativeReconnectReplacesExistingEntry` (both watched RED, then GREEN).
+
+**Ownership (7.2).** An entry under Camp's name is replaced only when it has
+Camp's key shape, Camp's bridge arguments, and a command proven to be a Camp
+launcher — always evaluated on the **existing** entry's command: the launcher
+of the profile being installed (P1), the launcher recorded in any saved Camp
+profile (P2, read from `profiles.Store` metadata only — `CredentialRef` is a
+reference id and no credential is read), or a regular file with the same
+contents as the current launcher (P3). A path proof (P1/P2) accepts a regular
+file or a path that does not exist yet — an old launcher that is gone still
+proves its recorded path — and refuses an existing directory, symlink or device
+and any path that cannot be resolved. P3 hashes only opened regular
+descriptors with SHA-256: `Lstat` must report a regular file, the descriptor is
+opened non-blocking and must be the checked file (`os.SameFile`), at most
+64 MiB are streamed from each side, and nothing is executed; distinct paths
+with equal bytes are accepted, a different program, a symlink, a directory, a
+file past the cap or a file swapped between check and open prove nothing
+(`TestPathProofRefusesNonRegularAndUnresolved`, `TestContentProofIsBoundedAndRegular`,
+`TestContentProofFailsClosedOnSwappedFile`). An older Camp key shape widens only the
+shape check (P4), never the proof. A foreign program with bridge-like
+arguments, an unregistered old path, a symlink or a directory as the command,
+a Camp launcher with other arguments, and the plugin's HTTP entry are refused
+before any write. The check covers the generic JSON path (Claude Code,
+Cursor), Codex TOML (whose `command` was previously unchecked; its existing
+guards stay), the native JSON-Patch path (Gemini, OpenCode v1/v2) and Hermes
+YAML. The reconnect result reports what changed: `Replaced the Camp entry that
+pointed at profile "…"`, `Updated the launcher path`. An entry that carries Camp's shape and bridge arguments but an unproven
+command — typically Camp's own earlier launcher after the npm-installed CLI
+moved to a new version directory — is refused with a message that names it as
+Camp's earlier entry and its command (`TestUnprovenCampShapedEntryNamesTheCommand`).
+That is the "moved and upgraded launcher with an unknown old path" case of spec
+7.2: a verified safe refusal — nothing is written, nothing is guessed, the
+profile schema is not extended here, and no live behavior is claimed for it
+(the live upgrade check P-h of H00 remains NOT TESTED). A Codex table without
+`command` or without `args` is refused as foreign. Tests: `TestOwnershipMatrix`
+(7 paths × 10 cases), `TestForeignServerEntryIsLeftUntouched`,
+`TestForeignCodexTableIsLeftUntouched`, `TestForeignSkillFileIsLeftUntouched`,
+`TestOwnedEntryDoesNotOwnTheSkillFile`, `TestRegisteredLaunchersDoNotReadCredentials`.
+Skill-file ownership stays a separate predicate (`campOwnedSkill`).
+
+**Regression checks after review (2026-12-30).** With a single saved profile,
+`TestConnectUpgradesOnlyRegisteredLauncher` verifies that updating the profile
+during a reconnect preserves the previous launcher's registration until the
+client configuration is updated. The test uses a local test server.
+`TestInstallPreservesUserSkillMentioningCamp` covers an empty file, a quoted
+example, a different heading and ambiguous YAML names. Refusal leaves the
+skill untouched and creates no backup, MCP configuration or hook. Codex
+tests cover fractions, exponents, digit separators and refusal of malformed
+numbers before installation.
+
+**Disabled state (7.3).** A documented disabled flag on Camp's own entry is kept
+across a reconnect and reported with an enable hint. Documented, per path,
+from sources opened on 2026-12-28: OpenCode v1 `enabled: false` (upstream tag
+`v1`, `packages/web/src/content/docs/mcp-servers.mdx`: "You can also disable a
+server by setting `enabled` to `false`"); OpenCode v2 `disabled: true`
+(opencode.ai/docs/mcp-servers: "Use `disabled`, not an `enabled` field");
+Codex `enabled = false` (developers.openai.com/codex/config-reference:
+`mcp_servers.<id>.enabled`, "Disable an MCP server without removing its
+configuration"). No flag is documented in the sources read for Claude Code,
+Cursor, Gemini CLI (the `gemini mcp disable` command exists; the stored key
+was not shown) or Hermes, so nothing is preserved there and such a key is
+foreign. Any other value of a flag (`disabled: false`, `enabled = true`,
+`enabled = "false"`, a v2-only flag on a v1 entry) is foreign: refused with the
+file untouched. The enable hint recommends only what a reconnect accepts —
+removing the flag key, never flipping the boolean (a flipped value would be
+refused as foreign); following it enables the server on the next connect while
+foreign servers and settings in the same file survive both steps
+(`TestEnableHintRecommendsOnlyRemoval`, `TestDisabledRecoveryAfterRemovingTheKey`).
+Tests: `TestReconnectKeepsDocumentedDisabledFlag`,
+`TestSurplusDisabledFieldsAreForeign`.
+
+**Defensive invariants after the third independent review (R8/R9/R13).**
+*One interpreted path.* A path proof (P1/P2) canonicalizes both paths before
+it compares them: every existing component is resolved, the final component is
+left unresolved so a symlink there is still seen, and the stat check runs on
+the canonical form — the comparison and the stat always refer to the same
+file. A `.` or `..` component is refused for every proof (Camp writes plain
+absolute paths; Clean would collapse such components differently from the OS:
+`link/../camp` through a symlinked directory is not the launcher Clean says it
+is). The absent registered launcher keeps its recorded path; an unresolvable
+component proves nothing (`TestPathProofUsesOneInterpretedPath`). *Codex TOML
+is parsed, not trimmed.* Values are read as TOML strings — basic strings with
+escapes and literal strings — after an inline comment outside quotes is
+removed; a `#` inside a string stays part of the value; a preserved
+`enabled = false` line keeps the user's comment; a same-name table that is
+empty at EOF, holds only a comment, or carries an unterminated string is
+refused, never reported as replaced (`TestCodexTomlSyntaxIsParsedNotTrimmed`).
+*Generic JSON.* Duplicate keys anywhere in the file are refused before the
+ownership check, because a collapsed duplicate could let Camp and the client
+read different entries (`TestGenericJSONRefusesDuplicateKeys`). *Hermes YAML.*
+Field values must be strings where the shape requires them: an integer,
+boolean, timestamp or custom-tagged scalar, a custom-tagged mapping or a
+non-string key is not Camp's entry (`TestHermesYAMLRejectsNonStringFields`).
+
+**Fourth review: trailing separators, strict Codex tables, typed Hermes
+fixtures.** A path that ends in a separator (`/`, and both separators on
+Windows) names a directory and is never canonicalized into a launcher; empty
+path components are refused the same way; the absent registered launcher keeps
+its recorded path (`TestPathProofRejectsTrailingSeparatorAndEmptyComponents`).
+A Codex table is touched only when Camp can parse all of it: a present but
+unproven `command` — an empty value included — is not ownership, a duplicate
+key in the table or trailing text after a header is refused, a comment on the
+Camp table's header travels with the rewritten header, and a string left open
+at the end of any line in `config.toml` is refused before any write
+(`TestCodexTomlStrictValidation`). No TOML parser is declared in `go.mod` and
+none was added. After the fifth review, every line outside Camp's table must
+be *confirmed* single-line TOML before Camp writes at all
+(`toml_lines.go`): blank lines, comments, table and array headers, and
+`key = value` lines whose value is a string, number, boolean, date-time,
+array or inline table that closes on the same line. A key without a value, a
+bare word, an unclosed array or inline table, or a multi-line value is not
+confirmed and the file is left untouched — including valid TOML that spans
+lines, which Camp cannot parse without a dependency. A sibling table after
+Camp's table is no longer mistaken for Camp's extra settings; only a real
+child table (`mcp_servers.agent-camp.env`) is refused as such
+(`TestCodexForeignTOMLGate`). **Decision needed:** either accept the
+fail-closed refusal of valid multi-line values in `config.toml`, or approve a
+strict TOML parser as a validation-only dependency.
+The Hermes type tests name the proven synthetic launcher, so a refusal can come
+only from the field type, tag or key type, never from an unprovable command
+(`TestHermesYAMLRejectsNonStringFields`).
+
+**Verification (export of `0443593` plus these changes).** `go build ./...` 0;
+`go vet ./...` 0; `go test -count=1 ./...` with the real Monty runner 0 (21
+packages ok); `go test -race -count=1 ./camp-cli/...` 0; `git diff --check` 0.
+
+**Compatibility with the client PRs (spec 10.2, no merge).** In a clean export
+of `0443593` per adapter head: this change applies cleanly; the Copilot delta
+(#19) applies textually but its tests do not compile beside this change
+(`assertNoWrites`, `writeFile` and `campEntry` are declared twice — #19 carries
+copies of helpers #18 already has); the Windsurf (#20), Freehand (#21), ZCode
+(#22), Cline (#23) and Kiro (#24) deltas conflict textually in
+`camp-cli/clients/bootstrap.go`. Each client PR is therefore **BLOCKED on #18**
+until it applies the shared predicate and drops its duplicate helpers; the
+conflicts are recorded as files and hunks, not resolved here.
+
+Not claimed: any live client behavior. These are deterministic configuration
+tests only; transport and live agent verification remain NOT TESTED (H00 8.5).

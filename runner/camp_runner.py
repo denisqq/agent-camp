@@ -29,15 +29,26 @@ def send(value):
     sys.stdout.flush()
 
 
+class CampSDKError(RuntimeError):
+    """Raised for a failed SDK callback. Only this host process records it."""
+
+
+# Text of the most recent failed callback raised in the current run. A new call
+# clears it: reaching another call means the sandbox handled the earlier error.
+_sdk_error = {"raised": None}
+
+
 class Camp:
     def __init__(self):
         self.files = ClassInstance(Files(self), allowed_methods={"attach", "read_chunk"})
 
     def _call(self, method, args):
+        _sdk_error["raised"] = None
         send({"type": "call", "method": method, "args": args})
         reply = receive()
         if reply.get("error"):
-            raise RuntimeError(reply["error"])
+            _sdk_error["raised"] = str(reply["error"])
+            raise CampSDKError(_sdk_error["raised"])
         return reply.get("result")
 
     def help(self, topic=""):
@@ -143,6 +154,22 @@ class Files:
 METHODS = {name for name in Camp.__dict__ if not name.startswith("_")}
 
 
+def uncaught_sdk_error(exc):
+    """True only when the uncaught exception is a RuntimeError carrying exactly
+    the text this host last raised for a failed callback. Sandbox strings are
+    never trusted on their own: the comparison is against the host's own record,
+    which a later SDK call or a finished run clears.
+    """
+    text = _sdk_error["raised"]
+    if text is None:
+        return False
+    try:
+        original = exc.exception()
+    except Exception:
+        return False
+    return isinstance(original, RuntimeError) and original.args == (text,)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--monty", required=True)
@@ -168,9 +195,16 @@ def main():
                 if len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode()) > 16384:
                     raise ValueError("result limit")
                 send(result)
-            except Exception:
-                # Program exceptions may embed private values. The coordinator tracks read dependencies.
-                send({"type": "error", "error": "Python execution failed or exceeded its limits"})
+            except Exception as exc:
+                # Program exceptions may embed private values. Go owns the
+                # public class; this host only says whether the uncaught
+                # exception is the SDK error it raised itself.
+                error = "execution failed"
+                if uncaught_sdk_error(exc):
+                    error = "camp_sdk"
+                send({"type": "error", "error": error})
+            finally:
+                _sdk_error["raised"] = None
 
 
 if __name__ == "__main__":

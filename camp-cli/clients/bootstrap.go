@@ -80,12 +80,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err != nil {
 		return plan, err
 	}
+	launchers, err := registeredLaunchers()
+	if err != nil {
+		return installation{}, err
+	}
+	if scope.previousLauncher != "" {
+		launchers = append(launchers, scope.previousLauncher)
+	}
+	note := ""
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
-			return mergeNativeServer(old, client, name, profile)
+			return mergeNativeServerInfo(old, client, name, profile, launchers, &note)
 		}
 		if client == Codex {
-			return mergeCodexServer(old, name, profile)
+			return mergeCodexServerInfo(old, name, profile, launchers, &note)
 		}
 		doc, err := jsonObject(old)
 		if err != nil {
@@ -95,13 +103,29 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if err != nil {
 			return nil, err
 		}
-		servers[name] = bridgeServer(profile)
+		entry := bridgeServer(profile)
+		if existing, exists := servers[name]; exists {
+			info, err := campOwnedEntry(name, existing, genericEntryShape(), profile, launchers)
+			if err != nil {
+				return nil, err
+			}
+			entry = carryDisabled(entry, genericEntryShape(), info)
+			note = ownershipNote(info, genericEntryShape(), profile)
+		}
+		servers[name] = entry
 		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
 		return installation{}, err
 	}
-	if err = plan.addFile(locations.skill, 0644, func([]byte) ([]byte, error) { return []byte(guide.Markdown), nil }); err != nil {
+	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
+		// Only replace a file Camp itself owns (its current or earlier skill).
+		// A foreign file with the same path is left untouched.
+		if old != nil && string(old) != guide.Markdown && !campOwnedSkill(old) {
+			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
+		}
+		return []byte(guide.Markdown), nil
+	}); err != nil {
 		return installation{}, err
 	}
 	mode := "hook"
@@ -153,9 +177,19 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			}
 		}
 	}
-	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
+	action := "Reload the client"
+	switch client {
+	case Codex:
+		action = "Start a new Codex session"
+	case Hermes:
+		action = "Start a new Hermes session"
+	}
+	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if scope.Project {
-		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
+		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
+	}
+	if note != "" {
+		detail += " " + note
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
 	for _, file := range plan.files {
