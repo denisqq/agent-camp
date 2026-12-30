@@ -40,6 +40,9 @@ _sdk_error = {"raised": None}
 
 class Camp:
     def __init__(self):
+        self._attempts = 0
+        self._probe_attempted = False
+        self._probe_returned = False
         self.files = ClassInstance(Files(self), allowed_methods={"attach", "read_chunk"})
 
     def _call(self, method, args):
@@ -157,6 +160,28 @@ class Files:
 METHODS = {name for name in Camp.__dict__ if not name.startswith("_")}
 
 
+def track_attempt(method):
+    # Binding and JSON encoding can fail before the broker sees a callback.
+    # Record the attempt on this run's host object even if Monty catches it.
+    def invoke(receiver, /, *args, **kwargs):
+        camp = receiver if isinstance(receiver, Camp) else receiver._camp
+        camp._attempts += 1
+        probe = method.__name__ == "doctor_probe"
+        if probe:
+            camp._probe_attempted = True
+        result = method(receiver, *args, **kwargs)
+        if probe:
+            camp._probe_returned = True
+        return result
+
+    return invoke
+
+
+for cls, methods in ((Camp, METHODS), (Files, {"attach", "read_chunk"})):
+    for name in methods:
+        setattr(cls, name, track_attempt(getattr(cls, name)))
+
+
 def uncaught_sdk_error(exc):
     """True only when the uncaught exception is a RuntimeError carrying exactly
     the text this host last raised for a failed callback. Sandbox strings are
@@ -191,9 +216,12 @@ def main():
                 if not isinstance(code, str) or len(code.encode()) > 65536:
                     raise ValueError("code limit")
                 output = CollectString(max_bytes=16384)
-                module = ExternalModule({"camp": ClassInstance(Camp(), allowed_methods=METHODS, eager_attrs={"files"})})
+                camp = Camp()
+                module = ExternalModule({"camp": ClassInstance(camp, allowed_methods=METHODS, eager_attrs={"files"})})
                 with pool.checkout(external_modules={"camp_sdk": module}, limits={"max_feed_duration_secs": 30, "max_memory": 64 * 1024 * 1024, "max_suspensions": 1000, "max_recursion_depth": 128}) as checkout:
                     value = checkout.feed_run(code, print_callback=output)
+                if camp._probe_attempted and (camp._attempts != 1 or not camp._probe_returned):
+                    raise ValueError("invalid diagnostic run")
                 result = {"type": "result", "result": value, "stdout": output.output}
                 if len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode()) > 16384:
                     raise ValueError("result limit")

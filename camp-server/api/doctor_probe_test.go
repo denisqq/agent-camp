@@ -96,6 +96,17 @@ func checkMontyDoctorProbe(t *testing.T, python, script string, current bool) {
 	const probe = "camp.doctor_probe('" + id + "')"
 	const write = "camp.write('/ordinary', 'unexpected')"
 	if current {
+		for _, malformed := range []string{"camp.doctor_probe('bad', space='wrong')", "camp.doctor_probe(b'bad')", "camp.write('/ordinary', b'bad')", "camp.write('/missing')", "camp.files.attach('/missing')"} {
+			t.Run(malformed, func(t *testing.T) {
+				caught := "try:\n    " + malformed + "\nexcept Exception:\n    pass\n"
+				for _, program := range []string{caught + probe, "v = " + probe + "\n" + caught + "v"} {
+					r := run(program)
+					if r.Status != "failed" || r.ChangeID != "" || r.Result != nil {
+						t.Errorf("caught invalid call accepted: %+v", r)
+					}
+				}
+			})
+		}
 		for _, code := range []string{
 			"try:\n    camp.doctor_probe('bad')\nexcept Exception:\n    pass\nTrue",
 			probe + "\ntry:\n    " + write + "\nexcept Exception:\n    pass\nTrue",

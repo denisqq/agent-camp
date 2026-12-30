@@ -45,7 +45,7 @@ func TestDoctorProbeOutcome(t *testing.T) {
 		cases[fmt.Sprintf(`{"status":"failed","error":%q}`, reason)] = "failed"
 	}
 	for _, change := range [][2]string{
-		{"completed", "no_changes"}, {"completed", "conflict"}, {"true", "false"}, {"true", `"true"`}, {"true", "null"}, {"team", "other"}, {"installation-check", "wrong"}, {"commit", ""}, {"commit", " "}, {testDoctorID, "other"},
+		{"completed", "no_changes"}, {"completed", "conflict"}, {"true", "false"}, {"true", `"true"`}, {"true", "null"}, {"team", "other"}, {"installation-check", "wrong"}, {"commit", ""}, {"commit", " "}, {"commit", `private-marker\\nmore`}, {"commit", "a/b"}, {testDoctorID, "other"},
 		{"{", `{"stdout":"unexpected",`}, {"{", `{"error":null,`}, {"{", `{"error":"unknown",`}, {"{", `{"STATUS":"failed",`},
 		{`"checked"`, `"extra":1,"checked"`}, {`"checked"`, `"CHECKED":false,"checked"`}, {`"checked"`, `"\u0063hecked":false,"checked"`},
 	} {

@@ -72,7 +72,7 @@ func classifyProbe(raw []byte, id, space string) (string, string) {
 	if status == "completed" {
 		change := doctorString(obj["change_id"])
 		result, err := doctorObject(obj["result"], "probe_id", "space", "path", "checked")
-		if err == nil && len(result) == 4 && strings.TrimSpace(change) != "" && doctorEmpty(message) &&
+		if err == nil && len(result) == 4 && doctorSafeID.MatchString(change) && doctorEmpty(message) &&
 			doctorString(result["probe_id"]) == id && doctorString(result["space"]) == space &&
 			doctorString(result["path"]) == doctorProbePath(id) && string(result["checked"]) == "true" {
 			return "passed", change
