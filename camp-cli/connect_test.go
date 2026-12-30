@@ -66,6 +66,12 @@ func TestAdditionalHarnessConnectPreview(t *testing.T) {
 			t.Setenv("OPENCODE_CONFIG_DIR", "")
 			t.Setenv("OPENCODE_CONFIG", "")
 			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+			// Policies inherited from the environment must not reach the preview
+			// either; mirror clients.isolatedClientHome for the ad-hoc cases here.
+			t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE", "")
+			t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "")
+			t.Setenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", filepath.Join(home, "absent-policy", "system-defaults.json"))
+			t.Setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", filepath.Join(home, "absent-policy", "settings.json"))
 			if client == "hermes" {
 				if err := os.MkdirAll(filepath.Join(home, ".hermes"), 0700); err != nil {
 					t.Fatal(err)
