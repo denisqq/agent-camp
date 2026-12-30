@@ -11,6 +11,7 @@ import (
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
 	"github.com/denisqq/agent-camp/installer/profiles"
+	"go.yaml.in/yaml/v3"
 )
 
 // maxLauncherBytes bounds the bytes read from a launcher for the content
@@ -383,6 +384,21 @@ func bridgeArgsList(value any) bool {
 }
 
 func campOwnedSkill(body []byte) bool {
-	text := string(body)
-	return strings.Contains(text, "name: "+guide.Name+"\n") && strings.Contains(text, "(agent-camp)")
+	// Older Camp skills use the same frontmatter name and opening heading.
+	// A user's skill can quote both in an example later in the file.
+	text := strings.ReplaceAll(string(body), "\r\n", "\n")
+	rest, ok := strings.CutPrefix(text, "---\n")
+	if !ok {
+		return false
+	}
+	header, content, ok := strings.Cut(rest, "\n---\n")
+	if !ok {
+		return false
+	}
+	var meta struct{ Name string }
+	if err := yaml.Unmarshal([]byte(header), &meta); err != nil || meta.Name != guide.Name {
+		return false
+	}
+	heading, _, _ := strings.Cut(strings.TrimLeft(content, "\n"), "\n")
+	return heading == "# Working with the shared workspace (agent-camp)"
 }

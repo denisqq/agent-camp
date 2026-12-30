@@ -90,6 +90,31 @@ func TestForeignServerEntryIsLeftUntouched(t *testing.T) {
 	}
 }
 
+func TestInstallPreservesUserSkillMentioningCamp(t *testing.T) {
+	const heading = "# Working with the shared workspace (agent-camp)\n"
+	for _, tc := range []struct {
+		name, body string
+	}{
+		{"example in body", "---\nname: local-guide\n---\n\nExample\n\n---\nname: using-agent-camp\n---\n\n" + heading},
+		{"other heading", "---\nname: using-agent-camp\n---\n\n# My workflow (agent-camp)\n"},
+		{"ambiguous name", "---\nname: local-guide\nname: using-agent-camp\n---\n\n" + heading},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			home := isolatedClientHome(t)
+			skill := filepath.Join(".claude", "skills", guide.Name, "SKILL.md")
+			writeFile(t, skill, tc.body)
+			_, err := Install(ClaudeCode, Scope{Project: true, Root: "."}, testProfile(home), "")
+			if err == nil || !strings.Contains(err.Error(), "unowned skill file") {
+				t.Errorf("expected refusal for user skill, got %v", err)
+			}
+			assertUntouched(t, skill, tc.body)
+			assertNoWrites(t, ".mcp.json")
+			assertNoWrites(t, filepath.Join(".claude", "settings.json"))
+		})
+	}
+}
+
 func TestForeignSkillFileIsLeftUntouched(t *testing.T) {
 	chdirTemp(t)
 	home := isolatedClientHome(t)
