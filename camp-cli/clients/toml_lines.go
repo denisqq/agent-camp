@@ -281,69 +281,46 @@ func (p *tomlScan) numberOrDateTime() bool {
 	if len(prefix) >= 8 && isDigit(rest[0]) && rest[2] == ':' {
 		return p.localTime()
 	}
-	if rest[0] == '+' || rest[0] == '-' {
-		p.i++
+	// Only decimal values may have a sign.
+	switch {
+	case p.word("0x"):
+		return p.digits(isHex)
+	case p.word("0o"):
+		return p.digits(func(c byte) bool { return '0' <= c && c <= '7' })
+	case p.word("0b"):
+		return p.digits(func(c byte) bool { return c == '0' || c == '1' })
 	}
-	p.ws()
-	rest = p.rest()
-	// inf and nan may carry a sign.
-	if strings.HasPrefix(rest, "inf") || strings.HasPrefix(rest, "nan") {
-		p.i += 3
+	if !p.byte('+') {
+		p.byte('-')
+	}
+	if p.word("inf") || p.word("nan") {
 		return true
 	}
-	switch {
-	case strings.HasPrefix(rest, "0x"), strings.HasPrefix(rest, "0o"), strings.HasPrefix(rest, "0b"):
-		p.i += 2
-		valid := map[byte]func(byte) bool{'x': isHex, 'o': func(c byte) bool { return c >= '0' && c <= '7' }, 'b': func(c byte) bool { return c == '0' || c == '1' }}[rest[1]]
-		n := 0
-		for p.i < len(p.s) && (valid(p.s[p.i]) || p.s[p.i] == '_') {
-			if p.s[p.i] != '_' {
-				n++
-			}
-			p.i++
-		}
-		return n > 0
-	}
-	if !p.digits() {
+	// Only the integer part of a decimal forbids a leading zero.
+	if !p.byte('0') && !p.digits(isDigit) {
 		return false
 	}
-	if p.byte('.') {
-		if !p.digits() {
-			return false
-		}
+	if p.byte('.') && !p.digits(isDigit) {
+		return false
 	}
-	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {
-		p.i++
-		if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
-			p.i++
+	if p.byte('e') || p.byte('E') {
+		if !p.byte('+') {
+			p.byte('-')
 		}
-		if !p.digits() {
-			return false
-		}
+		return p.digits(isDigit)
 	}
 	return true
 }
 
-// digits parses a decimal integer part: 0, or a non-zero digit followed by
-// digits that single underscores may separate (TOML forbids leading zeros).
-func (p *tomlScan) digits() bool {
-	if p.done() || !isDigit(p.s[p.i]) {
+// digits accepts a non-empty run with single underscores between digits.
+func (p *tomlScan) digits(valid func(byte) bool) bool {
+	if p.done() || !valid(p.s[p.i]) {
 		return false
 	}
-	if p.s[p.i] == '0' {
+	for !p.done() && valid(p.s[p.i]) {
 		p.i++
-		if p.i < len(p.s) && isDigit(p.s[p.i]) {
+		if p.byte('_') && (p.done() || !valid(p.s[p.i])) {
 			return false
-		}
-		return true
-	}
-	for p.i < len(p.s) && isDigit(p.s[p.i]) {
-		p.i++
-		if p.i < len(p.s) && p.s[p.i] == '_' {
-			p.i++
-			if p.i >= len(p.s) || !isDigit(p.s[p.i]) {
-				return false
-			}
 		}
 	}
 	return true

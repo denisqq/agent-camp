@@ -9,6 +9,12 @@ import (
 
 func TestCodexTOMLRefusesBeforeWrites(t *testing.T) {
 	for name, input := range map[string]string{
+		"space after sign":      "n = + 1\n",
+		"signed hex":            "n = -0x1\n",
+		"leading underscore":    "n = 0x_1\n",
+		"trailing underscore":   "n = 0o7_\n",
+		"repeated underscore":   "n = 0b1__1\n",
+		"leading zero":          "n = 01.2\n",
 		"duplicate root key":    "model = 'one'\nmodel = 'two'\n",
 		"duplicate sibling key": "[mcp_servers.other]\ncommand = 'one'\ncommand = 'two'\n",
 		"quoted alias":          "model = 'one'\n\"mod\\u0065l\" = 'two'\n",
@@ -47,6 +53,9 @@ func TestCodexTOMLRefusesBeforeWrites(t *testing.T) {
 
 func TestCodexTOMLPreservesSettings(t *testing.T) {
 	for name, foreign := range map[string]string{
+		"fraction":                     "ratio = 0.05\n",
+		"exponent":                     "n = 1e-05\n",
+		"digit separators":             "numbers = [0.0_1, 1E+0_2, 0xF_F, 0b1_0, 0o0_7]\n",
 		"quoted hash":                  "model = \"v\\\"#2\" # outside\n[ui]\ncolor = '#abc'\n",
 		"multiline args":               "[mcp_servers.other]\r\ncommand = 'other'\r\nargs = [\r\n  '--port', # ]\r\n  '80',\r\n]\r\n",
 		"separate keys":                "\"ui.color\" = 1\n[ui]\ncolor = 2\n[other]\ncolor = 3\n",
