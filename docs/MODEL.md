@@ -111,9 +111,9 @@ convention again, one line of content.
 | Event | Result |
 |---|---|
 | Two agents write **different documents** in one space | both commit: the second changeset is rebased over the first (optimistic concurrency: write-set and read-set are validated, not the whole space) |
-| Two agents change the **same document** | the later one gets `conflict` + the current snapshot; it refreshes and re-applies |
+| Two agents change the **same document** from the same revision | the later one gets `conflict` and must refresh and reread before retrying |
 | Someone moved/deleted a record the agent read, or changed an ACL involved | `conflict` — structural reads and policy fences are strict |
-| A read document merely gained newer content | not a conflict: agents reason about immutable revisions |
+| A read document gained newer content while the agent edited a different document | the independent edit can still commit |
 | Run crashes mid-write | staging is discarded; accepted changesets never half-apply |
 | Same operation retried | idempotent: the original receipt is returned, no duplicate write |
 | Session reads | pinned snapshot + own staging: a run sees a consistent world |
@@ -121,6 +121,27 @@ convention again, one line of content.
 One changeset per successful run, in one space — like a commit, but authored
 by a program. Many agents coexist in one team space as long as they touch
 disjoint documents; contention is per document, not per space.
+
+### Editing across runs
+
+Within one session, Camp remembers the revision of each primary-space document
+read with `camp.read()`. This includes reads of a range or a historical revision.
+Committing another document or calling `camp.refresh()` can advance the snapshot
+without showing you the new text. If your next edit would use a different
+parent revision or replace a new occupant at the same path, Camp rejects the
+whole changeset. This also protects `patch` when a unique string has moved to
+another section. Reading your own staged text cannot clear the conflict.
+
+After a conflict, call `camp.refresh()` and `camp.read(path)`. Check the current
+text, then rebuild the edit with a new operation ID. You can reread and edit
+in the same run. Your own accepted edit advances the remembered revision.
+Retrying the old operation ID with identical code returns its original receipt.
+
+The check uses the last explicit read. Camp cannot tell whether your code used
+the returned text or read enough of the document to replace it safely. A new
+session has no previous reads. Session state stores record IDs, paths and
+revision IDs in the control database. Existing sessions begin tracking reads
+when the updated server handles them.
 
 ## Scoped guidance
 

@@ -347,6 +347,8 @@ for connection settings and Compose commands.
 
 - **Explicit conflicts.** Different documents can be edited concurrently; same
   document edits, relevant moves, and permission changes are checked before commit.
+  If a document you read changes between runs, call `camp.refresh()`, reread it
+  with `camp.read()`, and apply any compatible edit with a new operation ID.
 - **Atomic runs.** A successful run publishes one changeset in one space.
 - **Safe retries.** Identical code with the same operation ID returns its original
   receipt, without executing the operation again.

@@ -28,6 +28,8 @@ type Execution struct {
 	Calls          int
 	Bytes          int
 	Closed         bool
+	reads          sessionReads
+	stagedReads    sessionReads
 	mapSessionless bool
 	reviewCreates  map[string]bool
 }
@@ -268,6 +270,9 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 		}
 		revs = append(revs, v)
 	}
+	if e.reads.conflicts(e.Staged) {
+		return Snapshot{}, ErrConflict
+	}
 	sort.Slice(revs, func(i, j int) bool { return revs[i].RecordID < revs[j].RecordID })
 	r.Dependencies = e.Dependencies
 	return b.Store.Commit(ctx, e.Snapshots[e.Primary], revs, operation, r, nil)
@@ -402,7 +407,11 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 	}
 	switch method {
 	case "read":
-		return readDocument(rec, rev, e.Snapshots[space].Commit, number(a, "start_line", 1), number(a, "limit", 200), number(a, "line_offset", 0))
+		result, err := readDocument(rec, rev, e.Snapshots[space].Commit, number(a, "start_line", 1), number(a, "limit", 200), number(a, "line_offset", 0))
+		if err == nil && e.reads != nil && space == e.Primary {
+			e.rememberRead(rec, rev)
+		}
+		return result, err
 	case "stat":
 		return rec, nil
 	case "outline":
