@@ -230,6 +230,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			detail += " " + warning
 		}
 	}
+	if client == Windsurf {
+		detail = fmt.Sprintf("In Windsurf, select Refresh MCP and check server %q. Start a fresh Cascade conversation. Verify a full restart separately. Generated files do not verify a live connection.", name)
+	}
 	if note != "" {
 		detail += " " + note
 	}
