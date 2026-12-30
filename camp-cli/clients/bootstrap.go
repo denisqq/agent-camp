@@ -69,6 +69,14 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
+	if client == ZCode && !filepath.IsAbs(profile.Launcher) {
+		return plan, fmt.Errorf("ZCode requires an absolute launcher path")
+	}
+	// ZCode's documentation does not say whether ${...} in MCP values is
+	// expanded. Refuse rather than write a launcher that could change silently.
+	if client == ZCode && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("ZCode does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -118,6 +126,15 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}); err != nil {
 		return installation{}, err
 	}
+	// The first edit holds the exact config bytes used to render the server.
+	// Reopening the file here can select a different fallback during an edit.
+	var warning string
+	if client == ZCode {
+		warning, err = zcodePrecedence(plan.files[0], name)
+		if err != nil {
+			return plan, err
+		}
+	}
 	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
 		// Only replace a file Camp itself owns (its current or earlier skill).
 		// A foreign file with the same path is left untouched.
@@ -130,7 +147,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -187,6 +204,13 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if scope.Project {
 		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
+	}
+	if client == ZCode {
+		detail = fmt.Sprintf("In ZCode, refresh Settings → MCP Servers and check the server %q. In Settings → Skills, refresh the list and check whether using-agent-camp is enabled. Start a new task. In an open task, /reload interrupts work and keeps the history. Generated files do not verify a live connection.", name)
+		detail += " Same-name project servers take precedence. Only the current directory was checked."
+		if warning != "" {
+			detail += " " + warning
+		}
 	}
 	if note != "" {
 		detail += " " + note

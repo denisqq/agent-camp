@@ -77,7 +77,8 @@ var (
 	Gemini           = Client{"gemini"}
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2}
+	ZCode            = Client{"zcode"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -97,6 +98,15 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 		"args":    []string{"bridge", "--profile", profile.Name},
 	}
 	return entry
+}
+
+// zcodeServerEntry follows ZCode's documented stdio example under
+// mcp.servers: command and args, without a transport type.
+func zcodeServerEntry(profile profiles.Profile) map[string]any {
+	return map[string]any{
+		"command": profile.Launcher,
+		"args":    []string{"bridge", "--profile", profile.Name},
+	}
 }
 
 // installClaudeDesktop prints the merge snippet: the desktop config is a
@@ -128,5 +138,5 @@ func KnownClient(key string) bool {
 	return false
 }
 func nativeClient(client Client) bool {
-	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2
+	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2 || client == ZCode
 }

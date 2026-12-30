@@ -30,6 +30,7 @@ lock or a guarantee of model compliance.
 | Codex, default setup/connect | Effective nonempty user AGENTS.override.md or AGENTS.md in `~/.codex`; MCP in `~/.codex/config.toml`; skill in `~/.agents/skills` | Global guidance; project overrides retain their precedence. Absolute `CODEX_HOME` relocates config and instructions, not user skills. |
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
+| ZCode Desktop | User only. `mcp.servers` in `~/.zcode/cli/config.json`, managed block in `~/.zcode/AGENTS.md`, skill under `~/.zcode/skills/` | Configuration tests only. Reads the current project's settings to warn about name conflicts. Refuses project installs. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -340,3 +341,50 @@ conflicts are recorded as files and hunks, not resolved here.
 
 Not claimed: any live client behavior. These are deterministic configuration
 tests only; transport and live agent verification remain NOT TESTED (H00 8.5).
+
+## ZCode Desktop 4.2.1 (2026-12-30)
+
+Experimental, built-in ZCode Agent, local project, default user data directory.
+The [release history](https://zcode.z.ai/en/changelog) identifies the design
+target. The rolling references for [MCP configuration](https://zcode.z.ai/en/docs/mcp-services),
+[startup instructions](https://zcode.z.ai/en/docs/agents),
+[skills](https://zcode.z.ai/en/docs/skill) and
+[reload](https://zcode.z.ai/en/docs/commands) were checked on 2026-12-30.
+These references do not establish runtime behavior on either platform.
+
+| Platform | Docs reviewed | Configuration generated | Transport | Live agent |
+|---|---|---|---|---|
+| Linux x64 | Yes | Passed locally, synthetic homes | Untested | Untested |
+| macOS Apple Silicon | Yes | Pending independent run | Untested | Untested |
+
+### Deterministic checks
+
+On Linux with Go 1.27.3, the CLI was exercised with separate temporary homes,
+private stores, project directories and a local HTTP fixture. The old branch
+at `d8263df` accepted project installs, replaced foreign entries and removed
+a user's disabled flag. After integrating the ownership layer from `eba0bd7`,
+the corrected adapter passed 28 pairs of preview and install checks. All
+18 expected refusals left the file tree intact and made zero HTTP requests.
+The other cases covered initial setup, stable reconnect, private preview,
+disabled state across profile changes, same-name project warnings, existing
+shared servers and exact preservation of large integers. These are fixture
+outcomes. They do not measure user success.
+
+The 28 pairs above were a separate CLI exercise. For the committed Go regressions run
+`go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint|UnprovenCamp' ./camp-cli/...`.
+Include both client orders with `--project` and duplicate fallback keys, an
+unrelated launcher with bridge arguments, unsafe backup paths and an
+unowned skill. Check recovery after removing the cause of refusal.
+
+### Pending live verification
+
+Use a synthetic Camp and a clean Desktop profile on each OS. Record version,
+model, permissions and one-time trust steps. Verify an actual tool call. Give
+the agent an ordinary task without naming Camp. Require unprompted discovery,
+use of rule A and an authorized result with a recorded path and revision.
+Confirm that an unauthorized read and write both fail without disclosure or
+mutation. Change A to B in a separate session. A fresh task must reuse the
+prior record and apply B without coaching. Repeat after reconnect, full
+restart and a supported upgrade. Exercise disabled and foreign-entry recovery.
+Report correct results per attempt, time to the first correct result, manual
+interventions, approvals and failures. Repeated help fails the autonomy check.
