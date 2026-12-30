@@ -256,49 +256,52 @@ func TestZCodeSetupPreflight(t *testing.T) {
 }
 
 func TestConnectRefusesInlineMarkersBeforeWrites(t *testing.T) {
+	t.Setenv("CAMP_MCP_URL", "")
 	for _, order := range [][]string{{"codex", "zcode"}, {"zcode", "codex"}} {
-		for _, mode := range []string{"preview", "install"} {
-			t.Run(strings.Join(order, "-")+"/"+mode, func(t *testing.T) {
-				home := zcodeHome(t)
-				path := filepath.Join(home, ".zcode", "AGENTS.md")
-				if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
-					t.Fatal(err)
-				}
-				const example = "Example: <!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->"
-				if err := os.WriteFile(path, []byte(example), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path+".camp-backup", []byte("previous instructions"), 0600); err != nil {
-					t.Fatal(err)
-				}
-				var calls atomic.Int32
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					calls.Add(1)
-					io.WriteString(w, `{"user_id":"owner","agent_id":"device","workspace":"workspace"}`)
-				}))
-				defer server.Close()
-				private := filepath.Join(home, "private")
-				if err := (credstore.Store{Dir: filepath.Join(private, "credentials")}).Save("work", "credential"); err != nil {
-					t.Fatal(err)
-				}
-				if err := (profiles.Store{Dir: filepath.Join(private, "profiles")}).Save(profiles.Profile{Name: "work", ServerURL: server.URL, CredentialRef: "work"}); err != nil {
-					t.Fatal(err)
-				}
-				args := []string{"connect", order[0], order[1], "--profile", "work"}
-				if mode == "preview" {
-					args = append(args, "--print")
-				}
-				cmd := NewRoot()
-				cmd.SetOut(io.Discard)
-				cmd.SetErr(io.Discard)
-				cmd.SetArgs(args)
-				before := zcodeSnapshot(t, home)
-				err := cmd.Execute()
-				after := zcodeSnapshot(t, home)
-				if err == nil || !strings.Contains(err.Error(), "AGENTS.md") || calls.Load() != 0 || !reflect.DeepEqual(before, after) {
-					t.Fatalf("expected refusal before HTTP and writes, got err=%v requests=%d changed=%v backup changed=%v", err, calls.Load(), !reflect.DeepEqual(before, after), before[path+".camp-backup"] != after[path+".camp-backup"])
-				}
-			})
+		for _, target := range order {
+			for _, mode := range []string{"preview", "install"} {
+				t.Run(strings.Join(order, "-")+"/"+target+"/"+mode, func(t *testing.T) {
+					home := zcodeHome(t)
+					path := filepath.Join(home, "."+target, "AGENTS.md")
+					if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+						t.Fatal(err)
+					}
+					const example = "Example: <!-- camp:bootstrap:start -->\nkeep\n<!-- camp:bootstrap:end -->"
+					if err := os.WriteFile(path, []byte(example), 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path+".camp-backup", []byte("previous instructions"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					var calls atomic.Int32
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						calls.Add(1)
+						io.WriteString(w, `{"user_id":"owner","agent_id":"device","workspace":"workspace"}`)
+					}))
+					defer server.Close()
+					private := filepath.Join(home, "private")
+					if err := (credstore.Store{Dir: filepath.Join(private, "credentials")}).Save("work", "credential"); err != nil {
+						t.Fatal(err)
+					}
+					if err := (profiles.Store{Dir: filepath.Join(private, "profiles")}).Save(profiles.Profile{Name: "work", ServerURL: server.URL, CredentialRef: "work"}); err != nil {
+						t.Fatal(err)
+					}
+					args := []string{"connect", order[0], order[1], "--profile", "work"}
+					if mode == "preview" {
+						args = append(args, "--print")
+					}
+					cmd := NewRoot()
+					cmd.SetOut(io.Discard)
+					cmd.SetErr(io.Discard)
+					cmd.SetArgs(args)
+					before := zcodeSnapshot(t, home)
+					err := cmd.Execute()
+					after := zcodeSnapshot(t, home)
+					if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "."+target+"/AGENTS.md") || calls.Load() != 0 || !reflect.DeepEqual(before, after) {
+						t.Fatalf("expected refusal before HTTP and writes, got err=%v requests=%d changed=%v backup changed=%v", err, calls.Load(), !reflect.DeepEqual(before, after), before[path+".camp-backup"] != after[path+".camp-backup"])
+					}
+				})
+			}
 		}
 	}
 }
