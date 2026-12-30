@@ -1,11 +1,14 @@
 package clients
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/denisqq/agent-camp/camp-cli/guide"
@@ -245,5 +248,133 @@ func TestWindsurfServerEntryFollowsDocumentedShape(t *testing.T) {
 	}
 	if !KnownClient("windsurf") {
 		t.Fatal("windsurf is not a known client")
+	}
+}
+
+func TestWindsurfReconnectKeepsDisabledTools(t *testing.T) {
+	for _, proof := range []string{"same", "registered", "moved"} {
+		for _, tools := range []string{`[]`, `[ "map", "run" ]`} {
+			t.Run(proof+"/"+tools, func(t *testing.T) {
+				home := isolatedClientHome(t)
+				clearNativeEnv(t)
+				t.Chdir(t.TempDir())
+				profile := testProfile(home)
+				old := launcherFile(t, home)
+				if proof != "same" {
+					old = filepath.Join(home, "old", "camp")
+					if proof == "registered" {
+						writeFile(t, old, "old binary")
+						registerLauncher(t, old)
+					} else {
+						writeFile(t, old, readRaw(t, profile.Launcher))
+					}
+				}
+				path := filepath.Join(home, ".codeium", "windsurf", "mcp_config.json")
+				const neighbor = `"agent-camp" : {"command":"other", "n":9007199254740993}`
+				body := fmt.Sprintf(`{"mcpServers":{%s,"team":{"command":%q, "disabledTools" : %s, "args":["bridge","--profile","old"]}}}`, neighbor, old, tools)
+				writeFile(t, path, body)
+				files, preview, err := Preview(Windsurf, Scope{}, profile, "team")
+				if err != nil {
+					t.Fatal(err)
+				}
+				count := 0
+				if tools != "[]" {
+					count = 2
+				}
+				want := fmt.Sprintf(`Kept disabledTools on "team" (%d).`, count)
+				if !strings.Contains(preview.Detail, want) || !strings.Contains(preview.Detail, `profile "old"`) || (proof != "same" && !strings.Contains(preview.Detail, "launcher path")) {
+					t.Fatal(preview.Detail)
+				}
+				for _, file := range files {
+					if file.Path == path && (strings.Contains(file.Content, "disabledTools") || strings.Contains(file.Content, "other")) {
+						t.Fatal("preview exposed private settings")
+					}
+				}
+				assertUntouched(t, path, body)
+				result, err := Install(Windsurf, Scope{}, profile, "team")
+				if err != nil || result.Detail != preview.Detail {
+					t.Fatalf("%v %v", result, err)
+				}
+				got := readRaw(t, path)
+				if !strings.Contains(got, neighbor) || !strings.Contains(got, `"disabledTools" : `+tools) {
+					t.Fatal(got)
+				}
+				entry := readJSON(t, path)["mcpServers"].(map[string]any)["team"].(map[string]any)
+				if entry["command"] != profile.Launcher || !reflectEqual(anyStrings(entry["args"].([]any)), bridgeList(profile.Name)) {
+					t.Fatal(entry)
+				}
+				if readRaw(t, path+".camp-backup") != body {
+					t.Fatal("wrong backup")
+				}
+				if err := os.Remove(path + ".camp-backup"); err != nil {
+					t.Fatal(err)
+				}
+				past := time.Unix(1600000000, 0)
+				if err := os.Chtimes(path, past, past); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := Install(Windsurf, Scope{}, profile, "team"); err != nil {
+					t.Fatal(err)
+				}
+				assertUntouched(t, path, got)
+				if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(past) {
+					t.Fatal("unchanged reconnect rewrote config")
+				}
+			})
+		}
+	}
+}
+
+func TestWindsurfRefusesForeignEntryBeforeWrites(t *testing.T) {
+	for _, bad := range []string{"", "  ", "// only\n", "{", "[]", `{"mcpServers":null}`, `{"mcpServers":[]}`, `{"mcpServers":{"team":null}}`, "foreign", "wrong args", `"type":"stdio"`, `"env":{}`, `"url":"other"`, `"disabled":true`, `"enabled":false`, `"disabledTools":null`, `"disabledTools":{}`, `"disabledTools":["run",1]`, `"disabledTools":[],"disabledTools":[]`, `"args":[]`, `"\u0061rgs":[]`} {
+		t.Run(bad, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			clearNativeEnv(t)
+			t.Chdir(t.TempDir())
+			root := filepath.Join(home, ".codeium", "windsurf")
+			path := filepath.Join(root, "mcp_config.json")
+			profile := testProfile(home)
+			body := bad
+			if strings.HasPrefix(bad, `"`) || bad == "foreign" || bad == "wrong args" {
+				cmd, args, extra := profile.Launcher, `["bridge","--profile","local"]`, `"disabledTools":[]`
+				switch bad {
+				case "foreign":
+					cmd = filepath.Join(home, "wrapper")
+				case "wrong args":
+					args = `["serve"]`
+				default:
+					if strings.HasPrefix(bad, `"disabledTools"`) {
+						extra = bad
+					} else {
+						extra += "," + bad
+					}
+				}
+				body = fmt.Sprintf(`{"mcpServers":{"team":{"command":%q,"args":%s,%s}}}`, cmd, args, extra)
+			}
+			writeFile(t, path, body)
+			if _, err := Install(Windsurf, Scope{}, profile, "team"); err == nil {
+				t.Fatal("unsafe config accepted")
+			}
+			assertUntouched(t, path, body)
+			assertNoWrites(t, filepath.Join(root, "memories"))
+			assertNoWrites(t, filepath.Join(root, "skills"))
+		})
+	}
+}
+
+func TestWindsurfPreservesUnrelatedBytes(t *testing.T) {
+	profile := testProfile(isolatedClientHome(t))
+	const other = "/* user */\n  \"other\" : {\"n\":9007199254740993}"
+	input := `{"mcpServers":{` + other + `}}`
+	old := []byte(input)
+	out, err := mergeNativeServer(old, Windsurf, "team", profile)
+	if err != nil || string(old) != input || !strings.Contains(string(out), other) {
+		t.Fatalf("%s (%v)", out, err)
+	}
+	for _, old := range [][]byte{nil, []byte("{}")} {
+		out, err := mergeNativeServer(old, Windsurf, "team", profile)
+		if err != nil || !json.Valid(out) || strings.Contains(string(out), `"type"`) {
+			t.Fatalf("%s (%v)", out, err)
+		}
 	}
 }
