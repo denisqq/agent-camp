@@ -21,7 +21,9 @@ camp connect codex hermes --server https://camp.example.com
 
 No invitation or existing profile is required. Camp creates a separate user and
 device credential, verifies access, and installs both harness integrations.
-Repeating the command reuses the saved device identity.
+Repeating the command reuses the saved device identity. The first client named
+on the command line is recorded with that identity as its client type; the
+server uses it only to tell installs apart by client and never for access.
 
 Ask the operator for an invitation if the server uses [invitation-only access](SERVER-ACCESS.md).
 
