@@ -92,7 +92,7 @@ func wizardDefaults() (setupChoices, []profiles.Profile, map[string]bool, error)
 		c.Server = saved[0].ServerURL
 	}
 	detected := map[string]bool{}
-	commands := map[string]string{"claude-code": "claude", "codex": "codex", "cursor": "cursor", "hermes": "hermes", "gemini": "gemini", "opencode": "opencode", "freehand": "freehand", "kiro": "kiro"}
+	commands := map[string]string{"claude-code": "claude", "codex": "codex", "cursor": "cursor", "hermes": "hermes", "gemini": "gemini", "opencode": "opencode", "freehand": "freehand"}
 	for key, command := range commands {
 		if _, err := exec.LookPath(command); err == nil {
 			detected[key] = true

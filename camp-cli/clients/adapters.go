@@ -47,8 +47,7 @@ var (
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
 	Freehand         = Client{"freehand"}
-	Kiro             = Client{"kiro"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Freehand, Kiro}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Freehand}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -73,16 +72,6 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 // freehandServerEntry follows what `freehand mcp add` writes for a server
 // Freehand starts per call: command and args, without a transport type.
 func freehandServerEntry(profile profiles.Profile) map[string]any {
-	return map[string]any{
-		"command": profile.Launcher,
-		"args":    []string{"bridge", "--profile", profile.Name},
-	}
-}
-
-// kiroServerEntry follows Kiro's documented local-server shape in
-// settings/mcp.json: command and args, without a transport type and without
-// autoApprove, so Camp tool calls keep asking for approval.
-func kiroServerEntry(profile profiles.Profile) map[string]any {
 	return map[string]any{
 		"command": profile.Launcher,
 		"args":    []string{"bridge", "--profile", profile.Name},
