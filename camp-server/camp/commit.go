@@ -13,7 +13,11 @@ var errHeadAdvanced = errors.New("HEAD advanced during publication")
 // one atomic HEAD. Same-record changes and occupied destinations remain conflicts.
 func (s *Store) Commit(ctx context.Context, base Snapshot, revisions []Revision, operation string, receipt Receipt, space *Space) (Snapshot, error) {
 	revisions = append([]Revision(nil), revisions...)
+	var probe *doctorGuard
 	for n := range revisions {
+		if revisions[n].probe != nil {
+			probe = revisions[n].probe
+		}
 		if revisions[n].Time.IsZero() {
 			revisions[n].Time = time.Now().UTC()
 		}
@@ -57,6 +61,17 @@ func (s *Store) Commit(ctx context.Context, base Snapshot, revisions []Revision,
 					return Snapshot{}, ErrConflict
 				}
 				target.Control = base.Control // Preserve a pending atomic seed marker.
+			}
+		}
+		// A lost HEAD race invalidates both authorization and key absence.
+		if probe != nil {
+			r := revisions[0]
+			if len(revisions) != 1 || space != nil || !r.Deleted || r.Parent != "" ||
+				r.Path != probe.path || r.RecordID != probe.recordID || r.ID != probe.revisionID {
+				return Snapshot{}, ErrInvalid
+			}
+			if err := s.checkDoctorTarget(ctx, target, probe); err != nil {
+				return Snapshot{}, err
 			}
 		}
 		accepted, err := s.commitOnce(ctx, target, revisions, operation, receipt, space)

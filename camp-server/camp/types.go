@@ -66,6 +66,7 @@ type Record struct {
 	Deleted  bool           `json:"deleted,omitempty"`
 }
 type Revision struct {
+	probe    *doctorGuard
 	ID       string         `json:"id"`
 	RecordID string         `json:"record_id"`
 	Path     string         `json:"path"`

@@ -118,8 +118,12 @@ export CAMP_RUNNER_SCRIPT="$PWD/runner/camp_runner.py"
 export CAMP_MONTY_BINARY="$PWD/runner/.venv/bin/monty"
 
 ./bin/camp setup --clients codex,claude-code
-./bin/camp doctor --write
+./bin/camp doctor
 ```
+
+Open a new client session and call `map()` to verify tool loading. For an optional
+[diagnostic write](docs/CONNECT.md#checking-a-connection), update the CLI, server
+and runner first. Older CLIs can delete a document during this check.
 
 The two binaries live together: `camp` connects your agents and manages the local
 service; `camp-server` runs the workspace engine. The absolute runner paths let

@@ -35,6 +35,9 @@ func NewRoot() *cobra.Command {
 // Execute runs the camp command line and exits nonzero on error.
 func Execute() {
 	if err := NewRoot().Execute(); err != nil {
+		if errors.Is(err, errDoctorReported) {
+			os.Exit(1)
+		}
 		var we workspaceExit
 		if errors.As(err, &we) {
 			os.Exit(we.code)

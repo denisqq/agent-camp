@@ -358,7 +358,8 @@ schema:
 4. Persist the new choice with `camp setup database --migrated --driver postgres` (while the
    destination URL remains in the environment), then run `camp-server index` to
    rebuild search from the existing document store.
-5. Start Camp and check `camp doctor --write`. The existing admin and agent
+5. Start Camp and check connectivity with `camp doctor`. Verify `map()` in a
+   fresh client session. The existing admin and agent
    credentials remain valid; do not bootstrap a fresh identity database instead
    of importing an existing one.
 

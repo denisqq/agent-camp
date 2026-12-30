@@ -33,6 +33,38 @@ Codex, check the request and choose a one-time "Allow". `camp doctor` repeats
 the short form after a profile whose Codex configuration carries its Camp
 bridge; the configuration file alone never predicts a refusal.
 
+## Checking a connection
+
+Run `camp doctor --profile work` with your profile name to check connectivity
+without writing. Start a new session in the configured client and call
+`map()` to verify that the client loaded the Camp tools.
+
+**Update the CLI, server and runner before testing writes.** Older versions
+of `camp doctor --write` can overwrite and delete an existing document at
+`/doctor/installation-check` even against a new server. Use the read-only
+check until you have updated the CLI.
+
+To test a real write, run `camp doctor --profile work --write --json`.
+The equivalent `camp client doctor` accepts the same flags. Omitting
+`--profile` tests every saved profile, including profiles on the same server.
+Each check verifies the registered agent, owner and saved workspace. The
+server stages a fresh document, reads it back and commits its deletion.
+This leaves one revision in history. The check requires read and write
+access and does not verify a later read from another session.
+
+The JSON array reports connectivity in `state` and the write in `write_status`.
+
+| Write status | Meaning and next step |
+|---|---|
+| `passed` | Camp confirmed the change. Use `workspace`, `change_id` and `probe_path` to locate the deletion. |
+| `not_attempted` | No run was sent. Check registration, credentials, the saved workspace and server support. |
+| `failed` | The server refused the write or confirmed no changes. Check permissions and workspace history. |
+| `unconfirmed` | The write might have committed. Inspect history at the path in `detail` before attempting another write. Check runner compatibility. |
+
+With `--write`, the command exits with 0 only when at least one profile was
+selected and every check passed. Otherwise it prints the report and exits
+with 1. Read the report for individual results even when the command fails.
+
 ## Invitation to a closed server
 
 Ask the operator for the server URL and a one-time invitation. On your device, run:

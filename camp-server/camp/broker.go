@@ -29,6 +29,8 @@ type Execution struct {
 	Calls          int
 	Bytes          int
 	Closed         bool
+	probeAttempted bool
+	probe          *doctorGuard
 	reads          sessionReads
 	stagedReads    sessionReads
 	mapSessionless bool
@@ -258,6 +260,9 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 		return Snapshot{}, ErrConflict
 	}
 	defer func() { e.Closed = true }()
+	if e.invalidProbe() {
+		return Snapshot{}, ErrInvalid
+	}
 	if _, err := b.Auth.Current(ctx, e.Principal); err != nil {
 		return Snapshot{}, err
 	}
@@ -269,6 +274,7 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 		if err := b.checkWrite(ctx, e, v); err != nil {
 			return Snapshot{}, err
 		}
+		v.probe = e.probe
 		revs = append(revs, v)
 	}
 	if e.conflictsWithReads() {
@@ -371,18 +377,29 @@ func cursor(e *Execution, value string, decode bool) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(gcm.Seal(nonce, nonce, []byte(value), nil)), nil
 }
 func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[string]any) (any, error) {
+	// Count even rejected calls so a caught error cannot turn a mixed run
+	// into a valid standalone diagnostic.
+	e.Calls++
+	if method == "doctor_probe" {
+		e.probeAttempted = true
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if e.Closed {
 		return nil, ErrConflict
 	}
-	e.Calls++
 	if e.Calls > 1000 {
 		return nil, errors.New("callback limit exceeded")
 	}
 	if _, err := b.Auth.Current(ctx, e.Principal); err != nil {
 		return nil, err
+	}
+	if e.probeAttempted {
+		if e.Calls != 1 {
+			return nil, ErrInvalid
+		}
+		return b.doctorProbe(ctx, e, a)
 	}
 	if method == "help" || method == "describe" {
 		return SDKHelp(str(a, "topic")), nil
