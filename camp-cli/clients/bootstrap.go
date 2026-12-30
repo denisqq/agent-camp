@@ -78,37 +78,6 @@ func mergeZCodeServer(old []byte, name string, profile profiles.Profile) ([]byte
 	return marshalConfig(doc)
 }
 
-// zcodeAgentsMCPWouldBeHidden reports whether adding a Camp server would make
-// ZCode stop loading the .agents/mcp.json of the same scope: ZCode ignores that
-// file entirely once the .zcode configuration of the scope holds any server.
-func zcodeAgentsMCPWouldBeHidden(config installTarget) (bool, error) {
-	current, err := readInstallTarget(config)
-	if err != nil {
-		return false, err
-	}
-	if len(current) > 0 {
-		if doc, err := jsonObject(current); err == nil {
-			if mcp, ok := doc["mcp"].(map[string]any); ok {
-				if servers, ok := mcp["servers"].(map[string]any); ok && len(servers) > 0 {
-					return false, nil
-				}
-			}
-		}
-		// An unreadable ZCode configuration fails later in its renderer.
-	}
-	shared, err := readInstallTarget(installTarget{config.root, ".agents/mcp.json"})
-	if err != nil || len(shared) == 0 {
-		return false, err
-	}
-	// A malformed shared file is not Camp's to judge; ZCode cannot load it either way.
-	doc, err := jsonObject(shared)
-	if err != nil {
-		return false, nil
-	}
-	servers, ok := doc["mcpServers"].(map[string]any)
-	return ok && len(servers) > 0, nil
-}
-
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
 	if err := profile.Validate(); err != nil {
@@ -120,6 +89,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
+	}
+	if client == ZCode && !filepath.IsAbs(profile.Launcher) {
+		return plan, fmt.Errorf("ZCode requires an absolute launcher path")
 	}
 	// ZCode's documentation does not say whether ${...} in MCP values is
 	// expanded. Refuse rather than write a launcher that could change silently.
@@ -145,13 +117,11 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		launchers = append(launchers, scope.previousLauncher)
 	}
 	note := ""
+	var warning string
 	if client == ZCode {
-		hidden, err := zcodeAgentsMCPWouldBeHidden(locations.config)
+		warning, err = zcodePrecedence(locations.config, name)
 		if err != nil {
 			return plan, err
-		}
-		if hidden {
-			return plan, fmt.Errorf("ZCode ignores the .agents/mcp.json of this scope once its .zcode configuration holds an MCP server; merge that file into the ZCode configuration first, then reconnect")
 		}
 	}
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
@@ -259,8 +229,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	if client == ZCode {
 		detail = "Start a new ZCode task, or send /reload in an open task, to load Camp and its startup instructions; Settings → MCP Servers lists agent-camp. Generated files do not verify a live connection."
-		if scope.Project {
-			detail = "Start a new ZCode task in this workspace, or send /reload in an open one. ZCode connects workspace MCP servers only after you trust agent-camp under Settings → MCP Servers. Generated files do not verify a live connection."
+		detail += " Project servers with the same name take precedence. Only the current directory was checked."
+		if warning != "" {
+			detail += " " + warning
 		}
 	}
 	if note != "" {

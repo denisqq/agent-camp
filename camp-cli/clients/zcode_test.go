@@ -100,70 +100,126 @@ func TestZCodeConnectReenablesDisabledCampServer(t *testing.T) {
 	}
 }
 
-func TestZCodeProjectInstallWritesWorkspaceFiles(t *testing.T) {
+func TestZCodeRejectsProject(t *testing.T) {
 	home := isolatedClientHome(t)
 	project := t.TempDir()
-	writeFile(t, filepath.Join(project, "AGENTS.md"), "# Repository guide\n\nRun the tests before committing.\n")
-	result, err := Install(ZCode, Scope{Project: true, Root: project}, testProfile(home), "")
-	if err != nil {
-		t.Fatal(err)
+	t.Chdir(project)
+	path := filepath.Join(project, "AGENTS.md")
+	writeFile(t, path, "Keep this\n")
+	_, err := Install(ZCode, Scope{Project: true, Root: project}, testProfile(home), "")
+	if err == nil || !strings.Contains(err.Error(), "--project") {
+		t.Fatalf("want unsupported project scope, got %v", err)
 	}
-	if result.BootstrapMode != "project-rule" || !strings.Contains(result.Detail, "trust agent-camp") {
-		t.Fatalf("workspace result must mention the trust step: %+v", result)
+	if readRaw(t, path) != "Keep this\n" {
+		t.Fatal("project instructions changed")
 	}
-	_, entry := zcodeServers(t, filepath.Join(project, ".zcode", "config.json"))
-	if len(entry) != 2 {
-		t.Fatalf("unexpected entry: %v", entry)
-	}
-	if _, err := os.Stat(filepath.Join(project, ".zcode", "skills", "using-agent-camp", "SKILL.md")); err != nil {
-		t.Fatal("workspace skill missing:", err)
-	}
-	instructions, _ := os.ReadFile(filepath.Join(project, "AGENTS.md"))
-	if !strings.HasPrefix(string(instructions), "# Repository guide") || strings.Count(string(instructions), blockStart) != 1 {
-		t.Fatalf("workspace instructions lost or duplicated: %s", instructions)
+	assertNoWrites(t, path+".camp-backup")
+	assertNoWrites(t, filepath.Join(project, ".zcode"))
+	assertNoWrites(t, filepath.Join(home, ".zcode"))
+}
+
+func TestZCodeRejectsMissingLauncher(t *testing.T) {
+	home := isolatedClientHome(t)
+	t.Chdir(t.TempDir())
+	p := testProfile(home)
+	p.Launcher = ""
+	if _, err := Install(ZCode, Scope{}, p, ""); err == nil {
+		t.Fatal("accepted empty launcher")
 	}
 	assertNoWrites(t, filepath.Join(home, ".zcode"))
 }
 
 func TestZCodeRefusesToHideAgentsMcpServers(t *testing.T) {
-	for name, scope := range map[string]Scope{
-		"user":      {},
-		"workspace": {Project: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			home := isolatedClientHome(t)
-			project := t.TempDir()
-			t.Chdir(project)
-			if scope.Project {
-				scope.Root = project
+	const fallback = `{"mcpServers":{"x":{"command":"other"}}}`
+	for _, populated := range []bool{false, true} {
+		home := isolatedClientHome(t)
+		t.Chdir(t.TempDir())
+		shared := filepath.Join(home, ".agents", "mcp.json")
+		writeFile(t, shared, fallback)
+		config := filepath.Join(home, ".zcode", "cli", "config.json")
+		if populated {
+			writeFile(t, config, `{"mcp":{"servers":{"mine":{"command":"mine"}}}}`)
+		}
+		_, err := Install(ZCode, Scope{}, testProfile(home), "")
+		if populated {
+			if err != nil {
+				t.Fatal(err)
 			}
-			shared := filepath.Join(home, ".agents", "mcp.json")
-			if scope.Project {
-				shared = filepath.Join(project, ".agents", "mcp.json")
+			doc, _ := zcodeServers(t, config)
+			if doc["mcp"].(map[string]any)["servers"].(map[string]any)["mine"] == nil {
+				t.Fatal("lost native server")
 			}
-			writeFile(t, shared, `{"mcpServers":{"trail-code":{"command":"trail","args":["serve"]}}}`)
-			_, err := Install(ZCode, scope, testProfile(home), "")
-			if err == nil || !strings.Contains(err.Error(), "ignores the .agents/mcp.json") {
-				t.Fatalf("install would hide shared servers: %v", err)
+		} else {
+			if err == nil || !strings.Contains(err.Error(), ".agents/mcp.json") || !strings.Contains(err.Error(), "merge") {
+				t.Fatalf("want consolidation advice, got %v", err)
 			}
 			assertNoWrites(t, filepath.Join(home, ".zcode"))
-			if scope.Project {
-				assertNoWrites(t, filepath.Join(project, ".zcode"))
-				assertNoWrites(t, filepath.Join(project, "AGENTS.md"))
-			}
+		}
+		if readRaw(t, shared) != fallback {
+			t.Fatal("fallback changed")
+		}
+	}
+}
 
-			// Once the ZCode configuration already holds a server, ZCode ignores
-			// the shared file anyway, so Camp changes nothing by writing.
-			config := filepath.Join(home, ".zcode", "cli", "config.json")
-			if scope.Project {
-				config = filepath.Join(project, ".zcode", "config.json")
+func TestZCodePrecedence(t *testing.T) {
+	const other = `{"mcp":{"servers":{"other":{"command":"other"}}}}`
+	const empty = `{"mcp":{"servers":{}}}`
+	const native = `{"mcp":{"servers":{"team":{"command":"PRIVATE"}}}}`
+	const shared = `{"mcpServers":{"team":{"command":"PRIVATE"}}}`
+	for _, tc := range []struct {
+		name, user, fallback, project, projectFallback string
+		refuse, shadow                                 bool
+	}{
+		{name: "first user server", user: empty, fallback: shared, refuse: true},
+		{name: "duplicate", fallback: `{"mcpServers":{"x":{}},"mcpServers":{}}`, refuse: true},
+		{name: "array", fallback: `{"mcpServers":[]}`, refuse: true},
+		{name: "null", fallback: `{"mcpServers":null}`, refuse: true},
+		{name: "malformed", fallback: "{", refuse: true},
+		{name: "empty object", fallback: "{}"},
+		{name: "unused fallback", user: other, fallback: "{"},
+		{name: "project malformed", project: "{", refuse: true},
+		{name: "project fallback malformed", project: empty, projectFallback: "{", refuse: true},
+		{name: "project native", project: native, projectFallback: "{", shadow: true},
+		{name: "project fallback", project: empty, projectFallback: shared, shadow: true},
+		{name: "masked fallback", project: other, projectFallback: shared},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			work := t.TempDir()
+			t.Chdir(work)
+			user := filepath.Join(home, ".zcode", "cli", "config.json")
+			files := map[string]string{
+				user: tc.user, filepath.Join(home, ".agents", "mcp.json"): tc.fallback,
+				filepath.Join(work, ".zcode", "config.json"): tc.project,
+				filepath.Join(work, ".agents", "mcp.json"):   tc.projectFallback,
 			}
-			writeFile(t, config, `{"mcp":{"servers":{"mine":{"command":"mine","args":[]}}}}`)
-			if _, err := Install(ZCode, scope, testProfile(home), ""); err != nil {
-				t.Fatalf("install refused although the shared file was already ignored: %v", err)
+			for path, body := range files {
+				if body != "" {
+					writeFile(t, path, body)
+				}
 			}
-			if body, err := os.ReadFile(shared); err != nil || !strings.Contains(string(body), "trail-code") {
-				t.Fatalf("shared file modified: %v %s", err, body)
+			result, err := Install(ZCode, Scope{Root: home}, testProfile(home), "team")
+			if (err != nil) != tc.refuse {
+				t.Fatalf("want refusal %v, got %v", tc.refuse, err)
+			}
+			if tc.refuse {
+				assertNoWrites(t, filepath.Join(home, ".zcode", "AGENTS.md"))
+				assertNoWrites(t, filepath.Join(home, ".zcode", "skills"))
+			} else {
+				if strings.Contains(result.Detail, "PRIVATE") || strings.Contains(result.Detail, "overrides") != tc.shadow || (tc.shadow && !strings.Contains(result.Detail, "team")) {
+					t.Fatalf("incorrect project warning %q", result.Detail)
+				}
+			}
+			for path, body := range files {
+				if path == user && !tc.refuse {
+					continue
+				}
+				assertNoWrites(t, path+".camp-backup")
+				if body == "" {
+					assertNoWrites(t, path)
+				} else if readRaw(t, path) != body {
+					t.Fatalf("changed %q", path)
+				}
 			}
 		})
 	}
@@ -181,10 +237,10 @@ func TestZCodeEmptyAgentsMcpFileDoesNotBlock(t *testing.T) {
 
 func TestZCodeMalformedConfigRefusedUntouched(t *testing.T) {
 	for name, body := range map[string]string{
-		"invalid JSON":          `{"mcp": {`,
-		"not an object":         `["mcp"]`,
-		"mcp not object":        `{"mcp": []}`,
-		"servers not object":    `{"mcp": {"servers": ["agent-camp"]}}`,
+		"invalid JSON":       `{"mcp": {`,
+		"not an object":      `["mcp"]`,
+		"mcp not object":     `{"mcp": []}`,
+		"servers not object": `{"mcp": {"servers": ["agent-camp"]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := isolatedClientHome(t)
