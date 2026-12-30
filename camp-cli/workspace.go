@@ -49,6 +49,16 @@ func workspaceOutput(cmd *cobra.Command, v any, err error) error {
 	}
 	return workspaceExit{code}
 }
+
+// Check for a nil page before converting it to any. A typed nil map would
+// otherwise bypass the error result in workspaceOutput and encode as null.
+func workspacePageOutput(cmd *cobra.Command, page map[string]any, err error) error {
+	if err != nil && page == nil {
+		return workspaceOutput(cmd, nil, err)
+	}
+	return workspaceOutput(cmd, page, err)
+}
+
 func workspaceCmd() *cobra.Command {
 	var repo, profile, space, p, document, revision, cursor, file, rootID, rootPath, serverID, repoID, expectedServer string
 	var line, offset, limit int
@@ -127,13 +137,13 @@ func workspaceCmd() *cobra.Command {
 			switch cmd.Name() {
 			case "map":
 				v, err := client.Map(cmd.Context(), workspace.MapRequest{Space: space, Path: p, Cursor: cursor})
-				return workspaceOutput(cmd, v, err)
+				return workspacePageOutput(cmd, v, err)
 			case "activity":
 				v, err := client.Activity(cmd.Context(), space)
-				return workspaceOutput(cmd, v, err)
+				return workspacePageOutput(cmd, v, err)
 			case "read":
 				v, err := client.Read(cmd.Context(), workspace.ReadRequest{Space: space, DocumentID: document, Path: p, Revision: revision, Line: line, Offset: offset, Limit: limit})
-				return workspaceOutput(cmd, v, err)
+				return workspacePageOutput(cmd, v, err)
 			case "check":
 				b, err := workspace.LoadBinding(repo)
 				if err != nil || !b.Enabled {

@@ -34,6 +34,29 @@ Continue tree pages with `--cursor`. Continue a document read with its revision 
 one workspace, with author, timestamp, and commit ID. A truncated result covers
 only the recent portion of the commit history.
 
+After argument parsing, `workspace map`, `read`, and `activity` with `--json`
+return the page on exit 0. When a request fails without a page, stdout
+contains one JSON object. For example, an access denial returns exit 3 and
+
+```json
+{"schema_version":1,"status":"denied","error_code":"denied","message":"workspace access denied"}
+```
+
+| Exit | `error_code` | `status` |
+|---|---|---|
+| 2 | `invalid` | `failed` |
+| 3 | `denied` | `denied` |
+| 4 | `unavailable` | `unsaved` |
+| 5 | `conflict` | `failed` |
+
+Use the exit code and `error_code` to decide how to recover. Exit 4 keeps the
+existing `unsaved` status even for reads. These commands no longer emit
+`null` for a failed page request. For compatibility with older clients,
+check the exit code first. On error, check that the parsed value is an
+object (`typeof parsed === "object" && parsed !== null`) with
+`schema_version === 1` before reading `error_code`. Treat a legacy `null`
+as an unknown cause.
+
 The review commands share the same comments with the agent SDK. Start a session for the selected space, then include its ID when reading discussions or posting a comment.
 
 ```bash
