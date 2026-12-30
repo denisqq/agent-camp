@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `cline`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `zcode`, or `cline`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -192,6 +192,22 @@ configuration files, `OPENCODE_CONFIG`/`OPENCODE_CONFIG_CONTENT` overrides,
 wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
+
+ZCode Desktop 4.2.1 is experimental. Select `zcode` explicitly. The adapter
+supports only user settings for the built-in agent and local projects with
+the default data directory. It patches strict JSON at `mcp.servers` in
+`~/.zcode/cli/config.json`, manages a block in `~/.zcode/AGENTS.md` and installs
+`~/.zcode/skills/using-agent-camp/SKILL.md`. It preserves a disabled owned
+server and checks skill ownership independently. A first native user server
+must not hide shared servers in `~/.agents/mcp.json`. Check the current
+directory for same-name project overrides, without changing project files.
+See [ZCode setup and recovery](CLIENTS.md#zcode-zai).
+
+With a temporary home and private profile store, run
+`go test -count=1 -run 'ZCode|OwnershipMatrix|Disabled|EnableHint' ./camp-cli/...`.
+Check refusal before registration and before writes in both mixed-client
+orders. Keep detection, a successful tool call, and a correctly completed
+fresh task separate in the evaluation.
 
 Cline keeps MCP servers only in the user-level
 `~/.cline/data/settings/cline_mcp_settings.json` (`CLINE_DIR` and

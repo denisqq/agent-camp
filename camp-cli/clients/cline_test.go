@@ -9,23 +9,6 @@ import (
 	"github.com/denisqq/agent-camp/installer/profiles"
 )
 
-func writeFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func assertNoWrites(t *testing.T, root string) {
-	t.Helper()
-	if _, err := os.Stat(root); !os.IsNotExist(err) {
-		t.Fatalf("unexpected write under %s", root)
-	}
-}
-
 // isolatedClineHome starts without any Cline directory override.
 func isolatedClineHome(t *testing.T) string {
 	t.Helper()

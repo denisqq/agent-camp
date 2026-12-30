@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"github.com/spf13/cobra"
@@ -36,15 +37,22 @@ func doctorCmd() *cobra.Command {
 	return c
 }
 
+// doctorReport is one checked profile: state is reachable+authorized,
+// reachable+unauthorized, unreachable or configured.
+type report struct {
+	Profile string `json:"profile"`
+	Server  string `json:"server"`
+	AgentID string `json:"agent_id,omitempty"`
+	State   string `json:"state"`
+	Detail  string `json:"detail,omitempty"`
+
+	// hint: a Codex configuration carries this profile's bridge, so the
+	// approval hint applies to it.
+	hint bool
+}
+
 func doctorRun(profileName string, write, jsonOut bool) error {
 
-	type report struct {
-		Profile string `json:"profile"`
-		Server  string `json:"server"`
-		AgentID string `json:"agent_id,omitempty"`
-		State   string `json:"state"` // reachable+authorized | reachable+unauthorized | unreachable | configured
-		Detail  string `json:"detail,omitempty"`
-	}
 	var reports []report
 	profileStore := profiles.Store{Dir: profiles.DefaultDir()}
 	credStore := credstore.Store{Dir: credstore.DefaultDir()}
@@ -68,7 +76,7 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 			reports = append(reports, report{Profile: profile, State: "configured", Detail: "profile unreadable: " + err.Error()})
 			continue
 		}
-		r := report{Profile: p.Name, Server: p.ServerURL, AgentID: p.AgentID}
+		r := report{Profile: p.Name, Server: p.ServerURL, AgentID: p.AgentID, hint: clients.CodexConfigured(p)}
 		token, credErr := credStore.Load(p.CredentialRef)
 		switch {
 		case credErr != nil:
@@ -93,13 +101,25 @@ func doctorRun(profileName string, write, jsonOut bool) error {
 	if jsonOut {
 		return json.NewEncoder(os.Stdout).Encode(reports)
 	}
+	writeDoctorReport(os.Stdout, reports)
+	return nil
+}
+
+// writeDoctorReport renders the human-readable report. The approval hint is a
+// separate line printed once, after the first profile whose Codex
+// configuration carries its bridge; it is never part of the JSON output.
+func writeDoctorReport(w io.Writer, reports []report) {
+	shown := false
 	for _, r := range reports {
-		fmt.Printf("profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
+		fmt.Fprintf(w, "profile %s → %s\n  server: %s\n  state: %s\n", r.Profile, r.Server, r.Server, r.State)
 		if r.Detail != "" {
-			fmt.Printf("  detail: %s\n", r.Detail)
+			fmt.Fprintf(w, "  detail: %s\n", r.Detail)
+		}
+		if r.hint && !shown {
+			fmt.Fprintln(w, clients.CodexDoctorHint)
+			shown = true
 		}
 	}
-	return nil
 }
 
 func checkServer(server, token string) (string, string) {

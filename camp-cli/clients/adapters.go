@@ -24,6 +24,23 @@ type Scope struct {
 	// Root is the project directory for Project scope (required) and
 	// ignored otherwise.
 	Root string
+	// previousLauncher is valid only for this reconnect. Saving the new
+	// profile can replace the last registration of the previous path.
+	previousLauncher string
+}
+
+// RememberLauncher keeps the old launcher's registration through the
+// profile update between preflight and installation.
+func (s *Scope) RememberLauncher(profile string) error {
+	p, err := (profiles.Store{Dir: profiles.DefaultDir()}).Load(profile)
+	if err != nil {
+		return err
+	}
+	if p.Name != profile {
+		return fmt.Errorf("saved profile name does not match its file")
+	}
+	s.previousLauncher = p.Launcher
+	return nil
 }
 
 // InstallResult reports what happened. State is "configured" (client files
@@ -34,7 +51,21 @@ type InstallResult struct {
 	Files         []string `json:"files"`
 	Detail        string   `json:"detail,omitempty"`
 	BootstrapMode string   `json:"bootstrap_mode"`
+	// Hint is a human-only line printed after Detail by `camp connect` and
+	// `camp setup`; it is never part of a machine-readable result.
+	Hint string `json:"-"`
 }
+
+// CodexApprovalHint is printed once after Camp installs the Codex client. It
+// names both tools that non-interactive `codex exec` refuses to confirm and the
+// one-time "Allow" to choose in the interactive client. It never recommends
+// pre-approving `run`, which may change documents (approved text, r2).
+const CodexApprovalHint = "Если `codex exec` сообщает, что не может запросить подтверждение для `start` или `run`, откройте интерактивный Codex. Проверьте сервер, инструмент и аргументы. Для ожидаемого действия выберите разовое «Allow». Запросы могут повторяться."
+
+// CodexDoctorHint is the conditional doctor line: it explains the request
+// without predicting a refusal from the configuration file alone, because
+// launch settings may differ from the file.
+const CodexDoctorHint = "Если Codex просит подтвердить действие Camp, проверьте запрос в интерактивном режиме. В `codex exec` интерактивное подтверждение недоступно."
 
 // Supported clients.
 var (
@@ -47,7 +78,8 @@ var (
 	OpenCode         = Client{"opencode"}
 	OpenCodeV2       = Client{"opencode-v2"}
 	Cline            = Client{"cline"}
-	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, Cline}
+	ZCode            = Client{"zcode"}
+	SupportedClients = []Client{ClaudeCode, ClaudeDesktop, Codex, Cursor, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Cline}
 )
 
 // Install merges the Camp MCP entry and workflow skill for one client.
@@ -67,6 +99,15 @@ func bridgeServer(profile profiles.Profile) map[string]any {
 		"args":    []string{"bridge", "--profile", profile.Name},
 	}
 	return entry
+}
+
+// zcodeServerEntry follows ZCode's documented stdio example under
+// mcp.servers: command and args, without a transport type.
+func zcodeServerEntry(profile profiles.Profile) map[string]any {
+	return map[string]any{
+		"command": profile.Launcher,
+		"args":    []string{"bridge", "--profile", profile.Name},
+	}
 }
 
 // clineServerEntry follows Cline's documented stdio example in
@@ -108,5 +149,5 @@ func KnownClient(key string) bool {
 	return false
 }
 func nativeClient(client Client) bool {
-	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2
+	return client == Hermes || client == Gemini || client == OpenCode || client == OpenCodeV2 || client == ZCode
 }

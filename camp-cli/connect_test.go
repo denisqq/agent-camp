@@ -3,6 +3,7 @@ package campcli
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/credstore"
 	"net/http"
@@ -65,6 +66,12 @@ func TestAdditionalHarnessConnectPreview(t *testing.T) {
 			t.Setenv("OPENCODE_CONFIG_DIR", "")
 			t.Setenv("OPENCODE_CONFIG", "")
 			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+			// Policies inherited from the environment must not reach the preview
+			// either; mirror clients.isolatedClientHome for the ad-hoc cases here.
+			t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE", "")
+			t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "")
+			t.Setenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", filepath.Join(home, "absent-policy", "system-defaults.json"))
+			t.Setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", filepath.Join(home, "absent-policy", "settings.json"))
 			if client == "hermes" {
 				if err := os.MkdirAll(filepath.Join(home, ".hermes"), 0700); err != nil {
 					t.Fatal(err)
@@ -136,6 +143,61 @@ func TestConnectMultipleInstallsAndDeduplicates(t *testing.T) {
 	}
 	if bytes.Count(out.Bytes(), []byte("updated "+filepath.Join(home, ".codex/config.toml"))) != 1 {
 		t.Fatal("duplicate installation", out.String())
+	}
+}
+
+func TestConnectUpgradesOnlyRegisteredLauncher(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	private := filepath.Join(home, "private")
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", private)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) }))
+	defer server.Close()
+	if err := (credstore.Store{Dir: filepath.Join(private, "credentials")}).Save("remote-token", "credential"); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(home, "camp-v1")
+	if err := os.WriteFile(old, []byte("old version"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store := profiles.Store{Dir: filepath.Join(private, "profiles")}
+	if err := store.Save(profiles.Profile{Name: "remote", ServerURL: server.URL, CredentialRef: "remote-token", Launcher: old}); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(home, ".claude.json")
+	quoted, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := `{"mcpServers":{"agent-camp":{"command":` + string(quoted) + `,"args":["bridge","--profile","remote"]}}}`
+	if err := os.WriteFile(config, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"connect", "claude-code", "--profile", "remote"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Load("remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		MCPServers map[string]struct{ Command string }
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Launcher == "" || saved.Launcher == old || doc.MCPServers["agent-camp"].Command != saved.Launcher || !strings.Contains(out.String(), "Updated the launcher path") {
+		t.Fatal("profile and client did not both move to the new launcher")
 	}
 }
 
@@ -332,6 +394,115 @@ func TestConnectPreviewRejectsInvitationBeforeReading(t *testing.T) {
 	}
 }
 
+func TestConnectReportsVerifiedAccessAndNextSteps(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("HERMES_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/identity":
+			w.Write([]byte(`{}`))
+		case "/v1/connections":
+			w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer server.Close()
+
+	root := NewRoot()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs([]string{"connect", "codex", "--server", server.URL})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"server access verified",
+		"pending reload",
+		"Start a new Codex session",
+		"camp doctor --profile ",
+		"--write",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("connect output missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
 type panicReader struct{}
 
 func (panicReader) Read([]byte) (int, error) { panic("stdin must not be read") }
+
+func TestConnectionClientType(t *testing.T) {
+	if got := connectionClientType(nil); got != "" {
+		t.Fatalf("no clients: %q", got)
+	}
+	if got := connectionClientType([]string{"codex", "claude-code"}); got != "codex" {
+		t.Fatalf("first client wins: %q", got)
+	}
+}
+
+// The hint is a human line: once in the text output, never in --json stdout,
+// and never in the print-only preview.
+func TestConnectCodexHintOnceOutsideJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/identity" {
+			w.Write([]byte(`{}`))
+			return
+		}
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if req["invitation"] != "invite.code" {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"invitation_required"}`))
+			return
+		}
+		w.Write([]byte(`{"user_id":"owner","agent_id":"device","workspace":"workspace"}`))
+	}))
+	defer server.Close()
+	first := true
+	run := func(extra ...string) (stdout, stderr string) {
+		root := NewRoot()
+		var out, errb bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&errb)
+		args := append([]string{"connect", "codex", "--server", server.URL, "--profile", "hintwork"}, extra...)
+		if first {
+			args = append(args, "--invite-stdin")
+			root.SetIn(strings.NewReader("invite.code\n"))
+			first = false
+		}
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), errb.String()
+	}
+	stdout, stderr := run("--json")
+	if strings.Contains(stdout, clients.CodexApprovalHint) || !json.Valid([]byte(strings.TrimSpace(stdout))) {
+		t.Fatalf("--json stdout must stay machine-readable:\n%s", stdout)
+	}
+	if strings.Count(stderr, clients.CodexApprovalHint) != 1 {
+		t.Fatalf("--json stderr must carry the hint once:\n%s", stderr)
+	}
+	stdout, stderr = run()
+	if strings.Count(stdout+stderr, clients.CodexApprovalHint) != 1 {
+		t.Fatalf("text output must carry the hint exactly once:\n%s\n%s", stdout, stderr)
+	}
+	stdout, stderr = run("--print")
+	if strings.Contains(stdout+stderr, clients.CodexApprovalHint) {
+		t.Fatalf("preview must not print the hint:\n%s\n%s", stdout, stderr)
+	}
+}

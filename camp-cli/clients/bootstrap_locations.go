@@ -15,6 +15,9 @@ type clientLocations struct{ config, skill, bootstrap, script installTarget }
 
 func installLocations(client Client, scope Scope) (clientLocations, error) {
 	var locations clientLocations
+	if client == ZCode && scope.Project {
+		return locations, fmt.Errorf("ZCode Desktop supports user installation only. Omit --project")
+	}
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}

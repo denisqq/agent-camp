@@ -82,6 +82,9 @@ func installConnections(out io.Writer, keys []string, p profiles.Profile, scope 
 				fmt.Fprintf(out, "updated %s\n", file)
 			}
 			fmt.Fprintln(out, result.Detail)
+			if result.Hint != "" {
+				fmt.Fprintln(out, result.Hint)
+			}
 			fmt.Fprintf(out, "Bootstrap: %s. State: %s — verify tools after the client reloads and connects.\n", result.BootstrapMode, result.State)
 			fmt.Fprintf(out, "Credentials remain in private profile storage (%s).\n", p.CredentialRef)
 		}

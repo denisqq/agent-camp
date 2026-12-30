@@ -79,8 +79,8 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` in the client list to connect Cursor and `cline` for Cline
-(configuration-tested only; see the table below). Native packages target Linux
+Use `cursor` for Cursor and `cline` or `zcode` for the experimental Cline and ZCode Desktop integrations.
+Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
 
@@ -197,6 +197,7 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | Gemini CLI | `gemini` | 0.71.1: native configuration and skill discovery verified | Full; user or `--project`; workspace trust applies |
 | OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
+| ZCode Desktop (Z.ai) | `zcode` | Experimental, targets 4.2.1 on Linux x64 and macOS Apple Silicon. Live verification pending. | [User only](docs/CLIENTS.md#zcode-zai). Default data directory, built-in agent, local projects. |
 | Cline | `cline` | Configuration tests against the documented `mcpServers` shape; live version not verified | User only: `~/.cline/data/settings/cline_mcp_settings.json`, `~/.cline/rules/agent-camp.md`, `~/.cline/skills/`; `--project` refused |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
@@ -349,6 +350,8 @@ for connection settings and Compose commands.
 
 - **Explicit conflicts.** Different documents can be edited concurrently; same
   document edits, relevant moves, and permission changes are checked before commit.
+  If a document you read changes between runs, call `camp.refresh()`, reread it
+  with `camp.read()`, and apply any compatible edit with a new operation ID.
 - **Atomic runs.** A successful run publishes one changeset in one space.
 - **Safe retries.** Identical code with the same operation ID returns its original
   receipt, without executing the operation again.
