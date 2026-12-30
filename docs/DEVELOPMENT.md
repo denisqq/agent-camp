@@ -261,9 +261,10 @@ YAML header. Move a personal rule to a separate file before installing Camp
 if it occupies `.cursor/rules/agent-camp.mdc`.
 
 The check targets top-level Markdown fences. It can misinterpret HTML or
-complex nested lists and quotes. Markdown readers can also disagree about
-an indented fence after an indented code block and a numbered list. In
-those cases Camp may replace example text or refuse a valid update.
+complex nested lists and quotes. Markdown readers can disagree about
+whether an empty list item or a list starting at a number other than 1
+follows an indented code block. Camp checks both readings and stops if
+either places a marker or the insertion point inside a fenced example.
 For a standalone example, leave a blank line before it and use unindented
 opening and closing fences. Remove literal Camp markers from examples
 before connecting.

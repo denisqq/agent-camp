@@ -19,6 +19,16 @@ func TestManagedBlockFenceBoundaries(t *testing.T) {
 		{"text on close", "~~~\n~~~ x\n", true},
 		{"longer close", "   ~~~\n ~~~~~ \t\n", false},
 		{"indented code", "    ~~~\n", false},
+		{"ambiguous ordered item", "    code\n2. next\n   ~~~md\n", true},
+		{"ambiguous empty item", "\tcode\n\n-\n  ```md\n", true},
+		{"ambiguous after blank lines", "    code\r\n\r\n\r\n0) next\r\n   ~~~md\r\n", true},
+		{"outer fence after ambiguous item", "    code\n2. next\n   ~~~md\n~~~\n", true},
+		{"closed in both readings", "    code\n2. next\n   ~~~md\n   ~~~\n", false},
+		{"ordinary numbered item after code", "    code\n1. next\n   ~~~md\n", false},
+		{"ordinary bullet after code", "    code\n- next\n  ~~~md\n", false},
+		{"heading separates code and list", "    code\n# Title\n2. next\n   ~~~md\n", false},
+		{"indent inside fence", "~~~\n    code\n~~~\n2. next\n   ~~~md\n", false},
+		{"indent inside list", "- text\n    code\n2. next\n   ~~~md\n", false},
 		{"tab", "\t~~~\n", false},
 		{"BOM", "\ufeff```md\r\ntext\r\n", true},
 		{"closed CRLF", "\ufeff```md\r\n```\r\n", false},
@@ -128,9 +138,10 @@ func TestManagedBlockAfterListFence(t *testing.T) {
 
 func TestManagedBlockChecksOriginalPositions(t *testing.T) {
 	for name, old := range map[string]string{
-		"start inside": "~~~\n" + blockStart + "\nkeep\n~~~\n" + blockEnd,
-		"end inside":   blockStart + "\nkeep\n~~~\n" + blockEnd + "\n~~~",
-		"both inside":  "~~~\n" + blockStart + "\nkeep\n" + blockEnd + "\n~~~",
+		"start inside":  "~~~\n" + blockStart + "\nkeep\n~~~\n" + blockEnd,
+		"end inside":    blockStart + "\nkeep\n~~~\n" + blockEnd + "\n~~~",
+		"both inside":   "~~~\n" + blockStart + "\nkeep\n" + blockEnd + "\n~~~",
+		"ambiguous end": blockStart + "\nkeep\n\n    code\n2. next\n   ~~~md\n" + blockEnd,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := mergeManagedBlock([]byte(old), []byte("new")); err == nil {

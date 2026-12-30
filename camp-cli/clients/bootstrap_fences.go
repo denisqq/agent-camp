@@ -96,11 +96,24 @@ func startListItem(text string, indent int, interrupt bool) (int, markdownBlock,
 // when its list indentation or quote prefix disappears. Only paragraph
 // text can continue without the prefix.
 func inCodeFence(prefix string) bool {
-	var block markdownBlock
-	var listIndent int
-	var emptyItem, quoted bool
 	prefix = strings.TrimPrefix(prefix, "\ufeff")
 	prefix = strings.ReplaceAll(strings.ReplaceAll(prefix, "\r\n", "\n"), "\r", "\n")
+	inside, ambiguous := scanFences(prefix, false)
+	if inside || !ambiguous {
+		return inside
+	}
+	// Some readers apply paragraph interruption rules to a list after
+	// indented code. A local fence can then become a top-level example.
+	// Check the actual marker in both readings: a later line may have
+	// closed the example in both.
+	inside, _ = scanFences(prefix, true)
+	return inside
+}
+
+func scanFences(prefix string, interruptAfterCode bool) (inside, ambiguous bool) {
+	var block markdownBlock
+	var listIndent int
+	var emptyItem, quoted, indentedCode bool
 	for line := range strings.Lines(prefix) {
 		text, indent := skipIndent(strings.TrimRight(line, " \t\n"), 0)
 		if text == "" {
@@ -115,6 +128,9 @@ func inCodeFence(prefix string) bool {
 			continue
 		}
 		emptyItem = false
+		// Blank lines alone do not end an indented code block.
+		afterCode := indentedCode
+		indentedCode = indent > 3 && !quoted && listIndent == 0 && !block.paragraph && block.fence == ""
 		if listIndent > 0 && indent >= listIndent {
 			block.scan(text, indent-listIndent)
 			continue
@@ -134,8 +150,12 @@ func inCodeFence(prefix string) bool {
 			block.scan(body, max(0, column-indent-2))
 			continue
 		}
-		interrupt := !quoted && listIndent == 0 && block.paragraph
+		interrupt := !quoted && listIndent == 0 && (block.paragraph || (afterCode && interruptAfterCode))
 		if width, first, empty := startListItem(text, indent, interrupt); width > 0 {
+			if afterCode && !interruptAfterCode && !ambiguous {
+				other, _, _ := startListItem(text, indent, true)
+				ambiguous = other == 0
+			}
 			quoted = false
 			listIndent, block, emptyItem = width, first, empty
 			continue
@@ -154,5 +174,5 @@ func inCodeFence(prefix string) bool {
 			block.scan(text, indent)
 		}
 	}
-	return !quoted && listIndent == 0 && block.fence != ""
+	return !quoted && listIndent == 0 && block.fence != "", ambiguous
 }
