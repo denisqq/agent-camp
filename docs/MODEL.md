@@ -167,6 +167,29 @@ document does not bring back the omitted output. Deleting it again creates
 a different revision, so Camp denies the old receipt. Dry runs and documents
 created and deleted within a single run keep their usual output rules.
 
+### Diagnostic writes
+
+When `start` includes `help.doctor_probe_v1: true`, the server supports
+`camp.doctor_probe(probe_id)`. The runner must also provide the method.
+Use a fresh ID of 32 lowercase hexadecimal digits and make this the only
+SDK call in the run. A failed or mixed probe prevents the entire run from
+committing, even when the program catches the error.
+
+The caller needs read and write access in the primary space. Camp stages
+a synthetic document at `/doctor/installation-check-<probe_id>`, reads back
+the staged text and deletes that same document in one transaction. Other
+sessions never see a live probe. Camp checks access and requires an unused
+path and record ID at the session snapshot and before each publication
+attempt. A deleted or moved document still reserves its old path for this
+check. Ordinary writes keep their existing path reuse rules.
+
+A successful probe leaves one deletion revision in history. Its result has
+`probe_id`, `path`, `space` and `checked: true`. Check the completed receipt
+and its `change_id` to confirm publication. A dry run returns `no_changes`
+without a probe result. If confirmation is lost, inspect the original
+operation before starting another probe. This check covers the staged read
+and commit. It cannot confirm that a separate client loaded Camp.
+
 ## Scoped guidance
 
 Space maps expose a `guidance` block for the requested path. The exact names

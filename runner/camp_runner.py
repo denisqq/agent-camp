@@ -78,6 +78,9 @@ class Camp:
     def outline(self, path, space=""):
         return self._call("outline", dict(path=path, space=space))
 
+    def doctor_probe(self, probe_id):
+        return self._call("doctor_probe", dict(probe_id=probe_id))
+
     def write(self, path, content, kind="", metadata=None):
         args = dict(path=path, content=content, kind=kind)
         if metadata is not None:

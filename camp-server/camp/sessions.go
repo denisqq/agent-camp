@@ -103,6 +103,7 @@ func (s *Sessions) Start(ctx context.Context, p Principal, r StartRequest) (Sess
 func sessionView(st SessionState) SessionView {
 	help := SDKHelp("")
 	help["primary_space"] = st.Primary
+	help["doctor_probe_v1"] = true
 	help["examples"] = map[string]string{
 		"map":     "from camp_sdk import camp\ncamp.map('/')",
 		"catalog": "from camp_sdk import camp\ncamp.ls('/', limit=10)",
@@ -237,6 +238,9 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	runctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	output, runerr := s.Executor.Execute(runctx, r.Code, func(c context.Context, m string, a map[string]any) (any, error) { return s.Broker.Call(c, e, m, a) })
+	if runerr == nil && e.invalidProbe() {
+		runerr = ErrInvalid
+	}
 	result := Receipt{Status: "completed", Result: output.Value, Stdout: output.Stdout, Fingerprint: fingerprint, Dependencies: e.Dependencies}
 	if runerr == nil {
 		encoded, e := encode(output)
@@ -283,6 +287,10 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	var deletionReceipt bool
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
 		result.Status = "no_changes"
+		if e.probeAttempted {
+			result.Result = nil
+			result.Stdout = ""
+		}
 	} else if runerr == nil {
 		// Either output channel can contain deleted text. Strip both before
 		// storing either receipt so a later restore cannot change the reply.
