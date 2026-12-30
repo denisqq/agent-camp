@@ -1,9 +1,11 @@
 package clients
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -74,6 +76,7 @@ func TestBootstrapMalformedFilesUntouched(t *testing.T) {
 		file, body string
 	}{
 		{"claude-json", ClaudeCode, ".claude/settings.json", "{bad json"},
+		{"claude-trailing-object", ClaudeCode, ".claude/settings.json", "{} {}"},
 		{"claude-hooks-type", ClaudeCode, ".claude/settings.json", `{"hooks":[]}`},
 		{"codex-unclosed", Codex, "AGENTS.md", "text\n<!-- camp:bootstrap:start -->\nold"},
 		{"cursor-unowned", Cursor, ".cursor/rules/agent-camp.mdc", "my custom rule"},
@@ -273,15 +276,17 @@ func TestCodexWhitespaceTableReinstall(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(config), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config, []byte("[mcp_servers . agent-camp]\ncommand = \"old\"\n"), 0600); err != nil {
+	// An earlier Camp wrote the table with spaces in its header. The command
+	// must still be proven to be Camp's launcher (ownership proof P1).
+	if err := os.WriteFile(config, []byte("[mcp_servers . agent-camp]\ncommand = \""+testProfile(dir).Launcher+"\"\nargs = [\"bridge\", \"--profile\", \"local\"]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Install(Codex, Scope{}, testProfile(dir), ""); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(config)
-	if strings.Contains(string(body), "command = \"old\"") {
-		t.Fatalf("duplicate old table retained: %s", body)
+	if strings.Count(string(body), "mcp_servers.agent-camp]") != 1 || strings.Count(string(body), "mcp_servers . agent-camp]") != 0 {
+		t.Fatalf("whitespace table not replaced by exactly one current table: %s", body)
 	}
 }
 
@@ -306,14 +311,135 @@ func TestCodexEmptyOverrideKeepsEffectiveInstructions(t *testing.T) {
 	}
 }
 
+// adapterHomeVariables are every environment override through which a client
+// adapter can move its configuration out of $HOME, plus the feature flags the
+// adapters read from the environment. Tests clear all of them so no adapter
+// test can reach a developer's real profile (the #21 baseline wrote into a
+// live $FREEHAND_HOME; the Gemini test wrote into GEMINI_CLI_HOME) or inherit
+// a policy (OPENCODE_DISABLE_CLAUDE_CODE changed an OpenCode fallback test).
+// TestIsolatedClientHomeCoversAdapterVariables fails when an adapter starts
+// reading a variable that is missing here.
+var adapterHomeVariables = []string{
+	"CODEX_HOME", "CLAUDE_CONFIG_DIR", "FREEHAND_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME",
+	"HERMES_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME",
+	"OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
+}
+
+// adapterPolicyVariables name files that may carry an administrator policy.
+// An empty value means "the system default location", which may exist on a
+// developer's machine, so tests point them at files that do not exist inside
+// the temporary home instead of clearing them.
+var adapterPolicyVariables = []string{
+	"GEMINI_CLI_SYSTEM_DEFAULTS_PATH", "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+}
+
 func isolatedClientHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("CODEX_HOME", "")
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	for _, name := range adapterHomeVariables {
+		t.Setenv(name, "")
+	}
+	for _, name := range adapterPolicyVariables {
+		t.Setenv(name, filepath.Join(home, "absent-policy", strings.ToLower(name)+".json"))
+	}
 	return home
+}
+
+// TestIsolatedClientHomeCoversAdapterVariables keeps the lists in step with the
+// adapters: every variable the package reads through os.Getenv, profileRoot or
+// a {"VARIABLE", "file"} policy spec must be isolated by isolatedClientHome.
+func TestIsolatedClientHomeCoversAdapterVariables(t *testing.T) {
+	cleared := map[string]bool{}
+	for _, name := range adapterHomeVariables {
+		cleared[name] = true
+	}
+	policies := map[string]bool{}
+	for _, name := range adapterPolicyVariables {
+		policies[name] = true
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := regexp.MustCompile(`(?:os\.Getenv|profileRoot|environmentEnabled)\("([A-Z_]+)"`)
+	policy := regexp.MustCompile(`\{"([A-Z_]+)", "[a-z-]+\.json"}`)
+	missing := []string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range direct.FindAllStringSubmatch(string(raw), -1) {
+			if !cleared[m[1]] {
+				missing = append(missing, name+":"+m[1])
+			}
+		}
+		for _, m := range policy.FindAllStringSubmatch(string(raw), -1) {
+			if !cleared[m[1]] && !policies[m[1]] {
+				missing = append(missing, name+":"+m[1])
+			}
+		}
+	}
+	if len(missing) > 0 {
+		t.Fatalf("adapters read variables that isolatedClientHome does not isolate: %v", missing)
+	}
+	// And the helper really isolates them, whatever the environment holds.
+	for _, name := range adapterHomeVariables {
+		t.Setenv(name, "/tmp/should-not-be-used")
+	}
+	for _, name := range adapterPolicyVariables {
+		t.Setenv(name, "/tmp/should-not-be-used/policy.json")
+	}
+	home := isolatedClientHome(t)
+	for _, name := range adapterHomeVariables {
+		if os.Getenv(name) != "" {
+			t.Errorf("%s still set after isolatedClientHome", name)
+		}
+	}
+	for _, name := range adapterPolicyVariables {
+		got := os.Getenv(name)
+		if !strings.HasPrefix(got, home) {
+			t.Errorf("%s not redirected into the temporary home: %q", name, got)
+		}
+		if _, err := os.Stat(got); !os.IsNotExist(err) {
+			t.Errorf("%s points at an existing file: %q", name, got)
+		}
+	}
+}
+
+// TestIsolatedClientHomeIgnoresInheritedPolicies reproduces the four inputs
+// found in review of the first version: a Gemini system policy file and the
+// OpenCode "disable Claude Code" flags changed green tests to red when they
+// were merely present in the environment.
+func TestIsolatedClientHomeIgnoresInheritedPolicies(t *testing.T) {
+	policy := t.TempDir()
+	file := filepath.Join(policy, "settings.json")
+	if err := os.WriteFile(file, []byte(`{"context":{"fileName":"TEST.md"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", file)
+	t.Setenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", file)
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE", "1")
+	t.Setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "1")
+	home := isolatedClientHome(t)
+	profile := testProfile(home)
+	if _, err := Install(Gemini, Scope{}, profile, ""); err != nil {
+		t.Fatalf("inherited Gemini policy leaked into the test: %v", err)
+	}
+	if _, err := Install(Client{"opencode-v2"}, Scope{}, profile, ""); err != nil {
+		t.Fatalf("inherited OpenCode flags leaked into the test: %v", err)
+	}
+	// A policy set explicitly after the helper is still refused before writes.
+	t.Setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", file)
+	if _, err := Install(Gemini, Scope{}, profile, ""); err == nil || !strings.Contains(err.Error(), "system Gemini context policy") {
+		t.Fatalf("explicit system policy accepted: %v", err)
+	}
 }
 
 func TestUserBootstrapWorksWithoutProject(t *testing.T) {
@@ -454,6 +580,33 @@ func TestUserCursorHookRunsOutsideProject(t *testing.T) {
 	}
 }
 
+func TestUserCursorPreservesJSONNumbers(t *testing.T) {
+	home := isolatedClientHome(t)
+	base := filepath.Join(home, ".cursor")
+	const values = `[9007199254740993,-9007199254740995,0.1234567890123456789012]`
+	writeFile(t, filepath.Join(base, "mcp.json"), `{"other":`+values+`}`)
+	writeFile(t, filepath.Join(base, "hooks.json"), `{"version":1.0,"other":`+values+`}`)
+	for i := 0; i < 2; i++ {
+		if _, err := Install(Cursor, Scope{}, testProfile(home), ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{"mcp.json", "hooks.json"} {
+			body, err := os.ReadFile(filepath.Join(base, file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct{ Other []json.RawMessage }
+			if err := json.Unmarshal(body, &doc); err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(doc.Other)
+			if err != nil || string(got) != values {
+				t.Errorf("%s after install %d: unrelated numbers changed to %s (%v)", file, i+1, got, err)
+			}
+		}
+	}
+}
+
 func TestUserCursorPreservesOtherHooksAndRejectsMalformed(t *testing.T) {
 	home := isolatedClientHome(t)
 	base := filepath.Join(home, ".cursor")
@@ -475,7 +628,7 @@ func TestUserCursorPreservesOtherHooksAndRejectsMalformed(t *testing.T) {
 	if doc["custom"] != "keep" || len(hooks["sessionStart"].([]any)) != 2 || hooks["sessionStart"].([]any)[0].(map[string]any)["command"] != "other-start" || hooks["stop"].([]any)[0].(map[string]any)["command"] != "other-stop" {
 		t.Fatalf("unrelated hooks lost: %v", doc)
 	}
-	for _, body := range []string{`{"version":2,"hooks":{}}`, `{"version":1,"hooks":{"sessionStart":{}}}`} {
+	for _, body := range []string{`{"version":2,"hooks":{}}`, `{"version":"1","hooks":{}}`, `{"version":1,"hooks":{"sessionStart":{}}}`} {
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}

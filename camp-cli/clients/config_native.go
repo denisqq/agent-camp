@@ -16,7 +16,11 @@ func nativeJSON(old []byte) (hujson.Value, error) {
 	if len(bytes.TrimSpace(old)) == 0 {
 		old = []byte("{}")
 	}
-	value, err := hujson.Parse(old)
+	// hujson rewrites the parsed buffer in place when the value is later
+	// patched or formatted. The installer keeps that buffer as its "before"
+	// image and compares it with the file on disk before writing, so the merge
+	// must never hand hujson the installer's copy.
+	value, err := hujson.Parse(bytes.Clone(old))
 	if err != nil {
 		return value, fmt.Errorf("invalid JSONC: %w", err)
 	}
@@ -52,8 +56,17 @@ func nativeJSON(old []byte) (hujson.Value, error) {
 }
 
 func mergeNativeServer(old []byte, client Client, name string, profile profiles.Profile) ([]byte, error) {
+	return mergeNativeServerInfo(old, client, name, profile, nil, nil)
+}
+
+// mergeNativeServerInfo also proves the ownership of an existing entry and
+// reports what a reconnect changed through note.
+func mergeNativeServerInfo(old []byte, client Client, name string, profile profiles.Profile, launchers []string, note *string) ([]byte, error) {
 	if client.Key == "hermes" {
-		return mergeHermesServer(old, name, profile)
+		return mergeHermesServerInfo(old, name, profile, launchers, note)
+	}
+	if client == ZCode && old != nil && !json.Valid(old) {
+		return nil, fmt.Errorf("ZCode requires strict JSON")
 	}
 	value, err := nativeJSON(old)
 	if err != nil {
@@ -68,6 +81,12 @@ func mergeNativeServer(old []byte, client Client, name string, profile profiles.
 	var keys []string
 	var server any = map[string]any{"command": profile.Launcher, "args": []string{"bridge", "--profile", profile.Name}}
 	switch client.Key {
+	case "windsurf":
+		keys = []string{"mcpServers"}
+		server = windsurfServerEntry(profile)
+	case "zcode":
+		keys = []string{"mcp", "servers"}
+		server = zcodeServerEntry(profile)
 	case "gemini":
 		if strings.Contains(profile.Launcher, "$") {
 			return nil, fmt.Errorf("Gemini expands dollar expressions in launcher paths; use a launcher path without dollar signs")
@@ -112,15 +131,43 @@ func mergeNativeServer(old []byte, client Client, name string, profile profiles.
 		}
 		current = next
 	}
+	shape := nativeEntryShape(client)
+	if existing, exists := current[name]; exists {
+		info, err := campOwnedEntry(name, existing, shape, profile, launchers)
+		if err != nil {
+			return nil, err
+		}
+		if entry, ok := server.(map[string]any); ok {
+			server = carryDisabled(entry, shape, info)
+		}
+		if note != nil {
+			*note = ownershipNote(info, shape, profile)
+		}
+	}
 	patch, _ := json.Marshal([]any{map[string]any{"op": "add", "path": pointer + "/" + name, "value": server}})
 	if err = value.Patch(patch); err != nil {
 		return nil, err
+	}
+	// ZCode accepts strict JSON. Preserve the spelling and whitespace of
+	// unrelated settings, including numbers outside float64 precision.
+	if client == ZCode {
+		out := value.Pack()
+		if !json.Valid(out) {
+			return nil, fmt.Errorf("cannot write a strict JSON configuration for ZCode")
+		}
+		return out, nil
 	}
 	value.Format()
 	return value.Pack(), nil
 }
 
 func mergeHermesServer(old []byte, name string, profile profiles.Profile) ([]byte, error) {
+	return mergeHermesServerInfo(old, name, profile, nil, nil)
+}
+
+// mergeHermesServerInfo also proves the ownership of an existing entry and
+// reports what a reconnect changed through note.
+func mergeHermesServerInfo(old []byte, name string, profile profiles.Profile, launchers []string, note *string) ([]byte, error) {
 	if len(bytes.TrimSpace(old)) == 0 {
 		old = []byte("{}")
 	}
@@ -182,6 +229,17 @@ func mergeHermesServer(old []byte, name string, profile profiles.Profile) ([]byt
 	found := false
 	for i := 0; i < len(servers.Content); i += 2 {
 		if servers.Content[i].Value == name {
+			existing, ok := yamlMapping(servers.Content[i+1])
+			if !ok {
+				return nil, foreignServerError(name)
+			}
+			info, err := campOwnedEntry(name, existing, hermesEntryShape(), profile, launchers)
+			if err != nil {
+				return nil, err
+			}
+			if note != nil {
+				*note = ownershipNote(info, hermesEntryShape(), profile)
+			}
 			servers.Content[i+1] = &entry
 			found = true
 			break
@@ -200,4 +258,45 @@ func mergeHermesServer(old []byte, name string, profile profiles.Profile) ([]byt
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// yamlMapping converts a YAML mapping of scalars and scalar sequences to the
+// decoded form campOwnedEntry inspects; any other node is not Camp's shape.
+func yamlMapping(node *yaml.Node) (map[string]any, bool) {
+	// Tags matter: the shape holds strings only, so an integer, boolean,
+	// timestamp or custom-tagged node is not Camp's entry, and neither is a
+	// custom-tagged mapping or a non-string key (R9).
+	if node == nil || node.Kind != yaml.MappingNode || len(node.Content)%2 != 0 || (node.Tag != "" && node.Tag != "!!map") {
+		return nil, false
+	}
+	out := map[string]any{}
+	for i := 0; i < len(node.Content); i += 2 {
+		keyNode, value := node.Content[i], node.Content[i+1]
+		if keyNode.Kind != yaml.ScalarNode || keyNode.Tag != "!!str" {
+			return nil, false
+		}
+		key := keyNode.Value
+		switch value.Kind {
+		case yaml.ScalarNode:
+			if value.Tag != "!!str" {
+				return nil, false
+			}
+			out[key] = value.Value
+		case yaml.SequenceNode:
+			if value.Tag != "!!seq" {
+				return nil, false
+			}
+			items := make([]any, 0, len(value.Content))
+			for _, item := range value.Content {
+				if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
+					return nil, false
+				}
+				items = append(items, item.Value)
+			}
+			out[key] = items
+		default:
+			return nil, false
+		}
+	}
+	return out, true
 }

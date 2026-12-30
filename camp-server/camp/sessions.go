@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 )
 
@@ -50,6 +51,7 @@ type SessionState struct {
 	Principal  string              `json:"principal"`
 	Primary    string              `json:"primary"`
 	Snapshots  map[string]Snapshot `json:"snapshots"`
+	Reads      sessionReads        `json:"reads,omitempty"`
 	CursorKey  []byte              `json:"cursor_key"`
 	Created    time.Time           `json:"created"`
 	LastUsed   time.Time           `json:"last_used"`
@@ -167,7 +169,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	}
 	if prior, e := s.Broker.Store.Operation(ctx, current, op); e == nil {
 		if prior.Fingerprint != fingerprint {
-			return Receipt{}, ErrConflict
+			return Receipt{}, fmt.Errorf("%w: operation_id already used with different code; use a new operation_id", ErrConflict)
 		}
 		return s.returnReceipt(ctx, p, prior)
 	} else if !errors.Is(e, ErrNotFound) {
@@ -175,7 +177,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	}
 	if previous, _, e := s.State.Execution(ctx, objectKey); e == nil {
 		if previous.Receipt.Fingerprint != fingerprint {
-			return Receipt{}, ErrConflict
+			return Receipt{}, fmt.Errorf("%w: operation_id already used with different code; use a new operation_id", ErrConflict)
 		}
 		if previous.Receipt.Status == "pending" && s.Now().After(previous.Deadline) {
 			previous.Receipt.Status = "failed"
@@ -206,7 +208,15 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	if err != nil {
 		return Receipt{}, err
 	}
-	e := &Execution{Principal: p, Primary: st.Primary, Snapshots: st.Snapshots, Staged: map[string]Revision{}, CursorKey: st.CursorKey}
+	// MemState can share these maps with callers resuming the session.
+	st.Snapshots = maps.Clone(st.Snapshots)
+	e := &Execution{
+		Principal: p, Primary: st.Primary, Snapshots: st.Snapshots,
+		Staged: map[string]Revision{}, CursorKey: st.CursorKey, reads: st.Reads.clone(),
+	}
+	if !r.DryRun {
+		e.stagedReads = make(sessionReads)
+	}
 	runctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	output, runerr := s.Executor.Execute(runctx, r.Code, func(c context.Context, m string, a map[string]any) (any, error) { return s.Broker.Call(c, e, m, a) })
@@ -228,9 +238,30 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		result.Result = nil
 		result.Stdout = ""
 		result.Error = "execution failed"
+		var sdkErr *SDKError
+		if errors.As(runerr, &sdkErr) {
+			result.Error = sdkErr.Message
+		}
 		if errors.Is(runerr, context.DeadlineExceeded) || errors.Is(runctx.Err(), context.DeadlineExceeded) {
 			result.Status = "timeout"
 		}
+	}
+	// A successful receipt can become replayable before deferred lease
+	// release. Persist new read guards first, retaining existing guards
+	// until the rereading run succeeds.
+	protected := st.Reads
+	if runerr == nil && (len(e.reads) > len(st.Reads) || len(e.stagedReads) > 0) {
+		checkpoint := st
+		checkpoint.Reads = e.reads.clone()
+		maps.Copy(checkpoint.Reads, e.stagedReads)
+		maps.Copy(checkpoint.Reads, st.Reads)
+		checkpoint.Snapshots = maps.Clone(st.Snapshots)
+		tag, saveErr := s.State.SaveSession(runctx, &checkpoint, stag)
+		if saveErr != nil {
+			return Receipt{}, saveErr
+		}
+		stag = tag
+		protected = checkpoint.Reads
 	}
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
 		result.Status = "no_changes"
@@ -256,14 +287,31 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 				result.Error = "commit not accepted"
 				if errors.Is(commitErr, ErrConflict) {
 					result.Status = "conflict"
+					result.Error = "conflict: another change was accepted first; call camp.refresh(), use camp.read() to review the current text, then re-apply with a new operation id"
 				}
 			}
 		}
 	}
 	finalctx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer done()
-	if err = s.State.SaveExecution(finalctx, objectKey, ExecutionState{Receipt: result, Deadline: pending.Deadline}, etag); err != nil {
+	err = s.State.SaveExecution(finalctx, objectKey, ExecutionState{Receipt: result, Deadline: pending.Deadline}, etag)
+	if err != nil && result.Status != "completed" {
 		return Receipt{}, err
 	}
-	return s.returnReceipt(finalctx, p, result)
+	var receipt Receipt
+	if err == nil {
+		receipt, err = s.returnReceipt(finalctx, p, result)
+	}
+	if result.Status == "completed" || result.Status == "no_changes" {
+		st.Reads = e.reads
+		if err != nil {
+			// A replayable receipt need not have reached the caller. Keep
+			// prior guards on rereads, but always reflect committed writes.
+			st.Reads = protected.clone()
+		}
+		if result.Status == "completed" {
+			e.acceptReads(st.Reads)
+		}
+	}
+	return receipt, err
 }

@@ -58,21 +58,7 @@ func defaultServerName(name string) string {
 	return name
 }
 
-// windsurfGlobalRulesLimit is the documented size of the Windsurf editor's
-// single always-on global rules file.
 const windsurfGlobalRulesLimit = 6000
-
-// Windsurf has no confirmed skill location, so its rule must not tell Cascade
-// to load a skill that Camp did not install there. Fail loudly instead of
-// shipping a stale reference if the canonical bootstrap text changes.
-func windsurfBootstrap() ([]byte, error) {
-	const skillSentence = "Load the `using-agent-camp` skill for the full workflow. "
-	boot := strings.Replace(guide.Bootstrap, skillSentence, "", 1)
-	if boot == guide.Bootstrap {
-		return nil, fmt.Errorf("Camp bootstrap no longer contains the skill sentence the Windsurf adapter removes; update windsurfBootstrap")
-	}
-	return []byte(boot), nil
-}
 
 func prepareInstall(client Client, scope Scope, profile profiles.Profile, name string) (installation, error) {
 	var plan installation
@@ -86,10 +72,21 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
-	// Windsurf interpolates ${env:...} and ${file:...} in MCP configuration
-	// values, which would silently change what Camp writes. Refuse before any write.
-	if client == Windsurf && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
-		return plan, fmt.Errorf("Windsurf expands $... expressions in MCP configuration values; use a launcher path and profile name without dollar signs")
+	if client == Windsurf {
+		if !filepath.IsAbs(profile.Launcher) {
+			return plan, fmt.Errorf("Windsurf requires an absolute launcher path")
+		}
+		if strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$") {
+			return plan, fmt.Errorf("Windsurf expands $... expressions in MCP configuration values. Use a launcher path and profile name without dollar signs")
+		}
+	}
+	if client == ZCode && !filepath.IsAbs(profile.Launcher) {
+		return plan, fmt.Errorf("ZCode requires an absolute launcher path")
+	}
+	// ZCode's documentation does not say whether ${...} in MCP values is
+	// expanded. Refuse rather than write a launcher that could change silently.
+	if client == ZCode && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("ZCode does not document $... handling in MCP configuration values; use a launcher path and profile name without dollar signs")
 	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
@@ -102,12 +99,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if err != nil {
 		return plan, err
 	}
+	launchers, err := registeredLaunchers()
+	if err != nil {
+		return installation{}, err
+	}
+	if scope.previousLauncher != "" {
+		launchers = append(launchers, scope.previousLauncher)
+	}
+	note := ""
 	if err = plan.addFile(locations.config, 0600, func(old []byte) ([]byte, error) {
 		if nativeClient(client) {
-			return mergeNativeServer(old, client, name, profile)
+			return mergeNativeServerInfo(old, client, name, profile, launchers, &note)
 		}
 		if client == Codex {
-			return mergeCodexServer(old, name, profile)
+			return mergeCodexServerInfo(old, name, profile, launchers, &note)
 		}
 		doc, err := jsonObject(old)
 		if err != nil {
@@ -117,23 +122,43 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if err != nil {
 			return nil, err
 		}
-		servers[name] = bridgeServer(profile)
-		if client == Windsurf {
-			servers[name] = windsurfServerEntry(profile)
+		entry := bridgeServer(profile)
+		if existing, exists := servers[name]; exists {
+			info, err := campOwnedEntry(name, existing, genericEntryShape(), profile, launchers)
+			if err != nil {
+				return nil, err
+			}
+			entry = carryDisabled(entry, genericEntryShape(), info)
+			note = ownershipNote(info, genericEntryShape(), profile)
 		}
+		servers[name] = entry
 		doc["mcpServers"] = servers
 		return marshalConfig(doc)
 	}); err != nil {
 		return installation{}, err
 	}
-	if locations.skill.rel != "" {
-		if err = plan.addFile(locations.skill, 0644, func([]byte) ([]byte, error) { return []byte(guide.Markdown), nil }); err != nil {
-			return installation{}, err
+	// The first edit holds the exact config bytes used to render the server.
+	// Reopening the file here can select a different fallback during an edit.
+	var warning string
+	if client == ZCode {
+		warning, err = zcodePrecedence(plan.files[0], name)
+		if err != nil {
+			return plan, err
 		}
+	}
+	if err = plan.addFile(locations.skill, 0644, func(old []byte) ([]byte, error) {
+		// Only replace a file Camp itself owns (its current or earlier skill).
+		// A foreign file with the same path is left untouched.
+		if old != nil && string(old) != guide.Markdown && !campOwnedSkill(old) {
+			return nil, fmt.Errorf("an unowned skill file already exists at this path; leaving it untouched")
+		}
+		return []byte(guide.Markdown), nil
+	}); err != nil {
+		return installation{}, err
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Windsurf:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, ZCode, Windsurf:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -141,19 +166,13 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 				return installation{}, err
 			}
 		}
-		boot := []byte(guide.Bootstrap)
-		if client == Windsurf {
-			if boot, err = windsurfBootstrap(); err != nil {
-				return installation{}, err
-			}
-		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			merged, err := mergeManagedBlock(old, boot)
+			merged, err := mergeManagedBlock(old, []byte(guide.Bootstrap))
 			if err != nil {
 				return nil, err
 			}
 			if client == Windsurf && utf8.RuneCount(merged) > windsurfGlobalRulesLimit {
-				return nil, fmt.Errorf("Windsurf limits global_rules.md to %d characters; adding Camp guidance would make it %d. Shorten the file before connecting", windsurfGlobalRulesLimit, utf8.RuneCount(merged))
+				return nil, fmt.Errorf("Windsurf limits global_rules.md to %d characters. Shorten the file before connecting", windsurfGlobalRulesLimit)
 			}
 			return merged, nil
 		}); err != nil {
@@ -193,11 +212,31 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			}
 		}
 	}
-	detail := "Reload the client to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection."
+	action := "Reload the client"
+	switch client {
+	case Codex:
+		action = "Start a new Codex session"
+	case Hermes:
+		action = "Start a new Hermes session"
+	}
+	detail := fmt.Sprintf("%s to load Camp and its startup instructions; no project directory is required. Generated files do not verify a live connection.", action)
 	if scope.Project {
-		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
+		detail = fmt.Sprintf("%s and trust this project to load its Camp integration. Generated files do not verify a live connection.", action)
+	}
+	if client == ZCode {
+		detail = fmt.Sprintf("In ZCode, refresh Settings → MCP Servers and check the server %q. In Settings → Skills, refresh the list and check whether using-agent-camp is enabled. Start a new task. In an open task, /reload interrupts work and keeps the history. Generated files do not verify a live connection.", name)
+		detail += " Same-name project servers take precedence. Only the current directory was checked."
+		if warning != "" {
+			detail += " " + warning
+		}
+	}
+	if note != "" {
+		detail += " " + note
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
+	if client == Codex {
+		plan.result.Hint = CodexApprovalHint
+	}
 	for _, file := range plan.files {
 		plan.result.Files = append(plan.result.Files, file.Path)
 	}

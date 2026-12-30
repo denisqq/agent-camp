@@ -15,10 +15,16 @@ type clientLocations struct{ config, skill, bootstrap, script installTarget }
 
 func installLocations(client Client, scope Scope) (clientLocations, error) {
 	var locations clientLocations
+	if client == Windsurf && scope.Project {
+		return locations, fmt.Errorf("Windsurf MCP configuration is user-level. --project is unsupported")
+	}
+	if client == ZCode && scope.Project {
+		return locations, fmt.Errorf("ZCode Desktop supports user installation only. Omit --project")
+	}
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor && client != Windsurf {
+	if client != ClaudeCode && client != Codex && client != Cursor {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -76,16 +82,6 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
-	case Windsurf:
-		// Windsurf editor (stable): the documented MCP configuration is
-		// user-level only. A project rule without its MCP entry would tell
-		// Cascade to use a server it cannot load, so refuse before any write.
-		if scope.Project {
-			return locations, fmt.Errorf("Windsurf MCP configuration is user-level; --project is unsupported")
-		}
-		root = filepath.Join(root, ".codeium", "windsurf")
-		locations.config = target("mcp_config.json")
-		locations.bootstrap = target("memories/global_rules.md")
 	}
 	return locations, nil
 }

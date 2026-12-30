@@ -19,7 +19,8 @@ camp connect codex claude-code --profile work
 | Hermes Agent | `hermes` | An initialized user profile |
 | Gemini CLI | `gemini` | User or trusted project |
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
-| Windsurf editor (stable) / Cascade | `windsurf` | User only |
+| ZCode (Z.ai) | `zcode` | Experimental, Desktop 4.2.1, user only |
+| Windsurf editor | `windsurf` | Experimental, Cascade v1.9577.24, user only |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -36,38 +37,82 @@ for the difference between tested adapters and verified live client versions.
 Use `camp connect <client> --project --print` to preview project-level changes.
 Camp preserves other MCP entries, including Trail-code.
 
+## Reconnect and ownership
+
+`camp connect` replaces an entry under the Camp server name only when that
+entry is provably Camp's own: Camp's key shape, the arguments
+`bridge --profile <name>`, and a command that is the launcher of the profile
+being connected, the launcher recorded in another saved Camp profile, or a
+regular file with the same contents as the current launcher. Anything else —
+another program with similar arguments, an old launcher path that no saved
+profile uses, a symlink, extra keys such as `env` or `tools` — is refused before
+any file is written, with the existing entry left untouched; rename or remove
+it and connect again. A reconnect never re-enables a server you disabled where
+the client documents a disabled flag (ZCode `enabled`, OpenCode `enabled`/`disabled`, Codex
+`enabled = false`); the result says so and how to enable it again. The result
+text also names the profile a replaced entry pointed at and whether the
+launcher path moved.
+
+Camp checks the skill file separately. To update an earlier `SKILL.md`, it
+looks for `name: using-agent-camp` in the YAML frontmatter and the original
+Camp heading at the start of the body. If you have your own skill at that
+path, move it to a different directory before reconnecting.
+
 ## Windsurf editor
 
-The `windsurf` adapter targets the **Windsurf editor, stable build** (the
-`~/.codeium/windsurf` configuration directory). It is **configuration-tested**:
-`camp connect` writes and merges the documented files, and regression tests
-cover existing entries, repeat connects, malformed configuration, and previews.
-No live Cascade session has been exercised, so a generated configuration is not
-evidence that the agent follows the Camp workflow.
+Experimental. Select Windsurf explicitly for user installation.
+
+## ZCode (Z.ai)
+
+The experimental `zcode` adapter targets **ZCode Desktop 4.2.1** with the
+built-in ZCode Agent, local projects and the default data directory on Linux
+x64 and Apple Silicon macOS. Select it explicitly during setup or use a saved
+profile. The standalone CLI, remote projects and custom data roots are outside
+this scope. Live verification is still pending.
 
 ```sh
-camp connect windsurf --profile work
+camp connect zcode --profile work --print
+camp connect zcode --profile work
 ```
 
-| | Windsurf editor, stable (`windsurf`) |
+Preview validates the inputs and shows Camp's additions offline. Installation
+is user-wide. Camp refuses `--project` before connecting or writing files.
+
+| File | Camp's changes |
 |---|---|
-| Scope | User only: `~/.codeium/windsurf/mcp_config.json`; managed block in `memories/global_rules.md`; no skill (no documented skill location) |
-| `--project` | Refused before writes: Windsurf documents only user-level MCP configuration |
-| Entry shape | `command` and `args` without a transport `type`, following the documented example |
-| After connect | Restart Windsurf. |
-| Verify | Cascade's MCP server list shows `agent-camp`; a new Cascade conversation calls a Camp tool. Tool approvals stay manual. |
-| Refused input | A launcher path or profile name containing `$`, because Windsurf interpolates `${env:...}` and `${file:...}`. |
-| Limits | `global_rules.md` is limited to 6,000 characters; `connect` refuses instead of writing a file Windsurf would not load in full. Team allowlists may block the server. |
+| `~/.zcode/cli/config.json` | Adds `mcp.servers.agent-camp` with the absolute launcher in `command` and `["bridge", "--profile", "work"]` in `args`. Use `--name` for another server name. |
+| `~/.zcode/AGENTS.md` | Updates the managed block, leaving your other instructions in place. |
+| `~/.zcode/skills/using-agent-camp/SKILL.md` | Installs the workflow skill. |
 
-Not covered — different variants with different files and limits:
+Camp leaves credentials in the private profile store. It grants no trust or
+permissions. In **Settings → MCP Servers** refresh the list and check the
+selected server. In **Settings → Skills** refresh and check whether
+`using-agent-camp` is enabled. Start a new task. In an open task,
+[`/reload`](https://zcode.z.ai/en/docs/commands) interrupts current work and
+keeps history. To verify the connection, have the agent read an authorized
+Camp document and compare the answer with its contents. Generated files do
+not verify a live connection.
 
-| Variant | MCP configuration | Rules |
-|---|---|---|
-| Windsurf editor **Next** build | `~/.codeium/windsurf-next/mcp_config.json` | Same as stable; not written by Camp |
-| Windsurf plugin / Cascade (JetBrains), Cortex-managed | `~/.config/devin/mcp_config.json` or `$XDG_CONFIG_HOME/devin/mcp_config.json`; `%AppData%/devin/mcp_config.json` on Windows | Rule files documented at 12,000 characters each; not written by Camp |
+### If the connection needs attention
 
-Remove the connection like the others: delete the `agent-camp` entry and the
-managed block between the Camp markers.
+- Under [ZCode's precedence rules](https://zcode.z.ai/en/docs/mcp-services),
+  the first native server in a scope hides that scope's entire
+  `.agents/mcp.json`. If Camp refuses to hide user servers, merge the entries
+  you need from `~/.agents/mcp.json` into `mcp.servers` in the user config first.
+- A project server with the same name takes precedence. Camp checks only the
+  current directory for `.zcode/config.json` and, if it lists no servers,
+  `.agents/mcp.json`. Run preview in the project root and choose a distinct
+  `--name` if needed. Project files stay untouched.
+- Fix malformed or duplicate JSON keys and unsafe file paths before retrying.
+  Use an absolute launcher and avoid `$` in its path or the profile name.
+  Resolve foreign server or skill collisions as described above.
+- Reconnect preserves and reports `"enabled": false` on an owned server. To
+  re-enable it, remove that key from the Camp entry and reconnect. Check the
+  skill's own enabled state separately.
+
+To uninstall, remove only the confirmed Camp server entry, the block between
+the two Camp markers (including the markers) and the Camp-owned skill file.
+Keep other servers, instructions and skills.
 
 ## Generic MCP
 

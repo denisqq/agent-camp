@@ -8,7 +8,11 @@ func TestReviewRefusalRequiresDefinitiveReceipt(t *testing.T) {
 		want           bool
 	}{
 		{"failed", "execution failed", true},
-		{"timeout", "", true},
+		{"failed", "invalid request", true},
+		{"failed", "access denied", true},
+		{"failed", "not found", true},
+		{"failed", "object not found", true},
+		{"timeout", "", false},
 		{"conflict", "", true},
 		{"pending", "", false},
 		{"failed", "execution interrupted; use a new operation id after checking state", false},

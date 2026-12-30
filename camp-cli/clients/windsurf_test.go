@@ -3,54 +3,14 @@ package clients
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/denisqq/agent-camp/camp-cli/guide"
 	"github.com/denisqq/agent-camp/installer/profiles"
 )
-
-func writeFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func assertNoWrites(t *testing.T, root string) {
-	t.Helper()
-	if _, err := os.Stat(root); !os.IsNotExist(err) {
-		t.Fatalf("unexpected write under %s", root)
-	}
-}
-
-func assertEmptyDir(t *testing.T, dir string) {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("unexpected write under %s: %v", dir, entries)
-	}
-}
-
-func campEntry(t *testing.T, path string) (map[string]any, map[string]any) {
-	t.Helper()
-	doc := readJSON(t, path)
-	servers, ok := doc["mcpServers"].(map[string]any)
-	if !ok {
-		t.Fatalf("mcpServers is not an object in %s", path)
-	}
-	entry, ok := servers["agent-camp"].(map[string]any)
-	if !ok {
-		t.Fatalf("agent-camp entry missing in %s", path)
-	}
-	return doc, entry
-}
 
 func TestWindsurfUserInstallMergesRulesAndRepeats(t *testing.T) {
 	home := isolatedClientHome(t)
@@ -94,13 +54,19 @@ func TestWindsurfUserInstallMergesRulesAndRepeats(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(rules), original) || strings.Count(string(rules), blockStart) != 1 {
 		t.Fatalf("rules lost or duplicated: %v\n%s", err, rules)
 	}
-	if strings.Contains(string(rules), "using-agent-camp") || !strings.Contains(string(rules), "`map()`") {
-		t.Fatalf("Windsurf rule must not reference an uninstalled skill: %s", rules)
+	if !strings.Contains(string(rules), "using-agent-camp") || !strings.Contains(string(rules), "`map()`") {
+		t.Fatalf("missing canonical guidance: %s", rules)
 	}
 	if utf8.RuneCount(rules) > windsurfGlobalRulesLimit {
 		t.Fatalf("rules exceed the Windsurf limit: %d", utf8.RuneCount(rules))
 	}
-	assertNoWrites(t, filepath.Join(windsurf, "skills"))
+	skill, err := os.ReadFile(filepath.Join(windsurf, "skills", guide.Name, "SKILL.md"))
+	if err != nil || string(skill) != guide.Markdown {
+		t.Fatalf("missing or incorrect skill: %v", err)
+	}
+	if strings.Contains(string(rules), profile.CredentialRef) {
+		t.Fatal("credential reference in rules")
+	}
 	if entries, _ := os.ReadDir(work); len(entries) != 0 {
 		t.Fatalf("user install wrote in task directory: %v", entries)
 	}
@@ -134,26 +100,12 @@ func TestWindsurfRefusesDollarInLauncherAndProfile(t *testing.T) {
 	assertNoWrites(t, filepath.Join(home, ".codeium"))
 }
 
-func mustMerge(t *testing.T, old, body []byte) []byte {
-	t.Helper()
-	merged, err := mergeManagedBlock(old, body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return merged
-}
-
 func TestWindsurfGlobalRulesLimit(t *testing.T) {
-	boot, err := windsurfBootstrap()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A one-line file merges to "\n" + block + "\n", which exposes the block size.
-	blockSize := utf8.RuneCount(mustMerge(t, []byte("\n"), boot)) - 2
+	blockSize := utf8.RuneCountInString(blockStart + "\n" + strings.TrimSpace(guide.Bootstrap) + "\n" + blockEnd)
 	home := isolatedClientHome(t)
 	t.Chdir(t.TempDir())
 	rules := filepath.Join(home, ".codeium", "windsurf", "memories", "global_rules.md")
-	fitting := strings.Repeat("x", windsurfGlobalRulesLimit-blockSize-2) + "\n"
+	fitting := strings.Repeat("林", 6000-blockSize-3) + "\n"
 	writeFile(t, rules, fitting)
 	if _, err := Install(Windsurf, Scope{}, testProfile(home), ""); err != nil {
 		t.Fatalf("fitting rules refused: %v", err)
@@ -163,7 +115,7 @@ func TestWindsurfGlobalRulesLimit(t *testing.T) {
 		t.Fatalf("limit arithmetic drifted: %d characters", got)
 	}
 
-	overflowing := strings.Repeat("x", windsurfGlobalRulesLimit-blockSize-1) + "\n"
+	overflowing := strings.Repeat("林", 6000-blockSize-2) + "\n"
 	writeFile(t, rules, overflowing)
 	if _, err := Install(Windsurf, Scope{}, testProfile(home), ""); err == nil || !strings.Contains(err.Error(), "limits global_rules.md to 6000 characters") {
 		t.Fatalf("overflowing rules accepted: %v", err)
@@ -173,56 +125,109 @@ func TestWindsurfGlobalRulesLimit(t *testing.T) {
 	}
 }
 
-func TestWindsurfBootstrapDropsSkillReference(t *testing.T) {
-	boot, err := windsurfBootstrap()
-	if err != nil {
+func TestWindsurfBootstrapIsCanonical(t *testing.T) {
+	home := isolatedClientHome(t)
+	t.Chdir(t.TempDir())
+	root := filepath.Join(home, ".codeium", "windsurf")
+	profile := testProfile(home)
+	if _, err := Install(Windsurf, Scope{}, profile, ""); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(boot), "using-agent-camp") {
-		t.Fatal("Windsurf bootstrap still references the uninstalled skill")
+	rules, err := os.ReadFile(filepath.Join(root, "memories", "global_rules.md"))
+	if err != nil || !strings.Contains(string(rules), blockStart+"\n"+strings.TrimSpace(guide.Bootstrap)+"\n"+blockEnd) {
+		t.Fatalf("missing canonical block: %v", err)
 	}
-	if !strings.Contains(string(boot), "Follow continuation cursors") {
-		t.Fatal("Windsurf bootstrap lost the workflow contract")
+	config, err := os.ReadFile(filepath.Join(root, "mcp_config.json"))
+	if err != nil || strings.Contains(string(config), profile.CredentialRef) {
+		t.Fatalf("invalid config: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		for path, mode := range map[string]os.FileMode{"mcp_config.json": 0600, "skills/using-agent-camp/SKILL.md": 0644} {
+			info, err := os.Stat(filepath.Join(root, path))
+			if err != nil || info.Mode().Perm() != mode {
+				t.Errorf("%s: want mode %o, got %v (%v)", path, mode, info, err)
+			}
+		}
+	}
+}
+
+func TestWindsurfForeignSkillRefusal(t *testing.T) {
+	for _, tc := range []string{"empty", "foreign", "matching name", "symlink", "malformed markers"} {
+		t.Run(tc, func(t *testing.T) {
+			home := isolatedClientHome(t)
+			t.Chdir(t.TempDir())
+			root := filepath.Join(home, ".codeium", "windsurf")
+			skill := filepath.Join(root, "skills", "using-agent-camp", "SKILL.md")
+			rules := filepath.Join(root, "memories", "global_rules.md")
+			path, body := skill, "# Private\n"
+			switch tc {
+			case "empty":
+				body = ""
+			case "matching name":
+				body = "---\nname: using-agent-camp\n---\n# Local\n"
+			case "malformed markers":
+				path, body = rules, blockStart+"\n"
+			case "symlink":
+				path = filepath.Join(home, "external")
+				if err := os.MkdirAll(filepath.Dir(skill), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(path, skill); err != nil {
+					t.Skip(err)
+				}
+			}
+			writeFile(t, path, body)
+			if _, err := Install(Windsurf, Scope{}, testProfile(home), ""); err == nil {
+				t.Error("unsafe installation accepted")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(after) != body {
+				t.Error("existing file changed")
+			}
+			assertNoWrites(t, path+".camp-backup")
+			assertNoWrites(t, filepath.Join(root, "mcp_config.json"))
+			if path == rules {
+				assertNoWrites(t, skill)
+			} else {
+				assertNoWrites(t, rules)
+			}
+		})
 	}
 }
 
 func TestWindsurfPreviewHidesExistingSettingsAndWritesNothing(t *testing.T) {
 	const secret = "SYNTHETIC-OTHER-KEY"
 	client := Windsurf
-	{
-		t.Run(client.Key, func(t *testing.T) {
-			home := isolatedClientHome(t)
-			config := filepath.Join(home, ".codeium", "windsurf", "mcp_config.json")
-			existing := `{"mcpServers":{"other":{"command":"other","env":{"API_KEY":"` + secret + `"}}}}`
-			writeFile(t, config, existing)
-			files, result, err := Preview(client, Scope{}, testProfile(home), "")
-			if err != nil {
-				t.Fatal(err)
+	home := isolatedClientHome(t)
+	config := filepath.Join(home, ".codeium", "windsurf", "mcp_config.json")
+	existing := `{"mcpServers":{"other":{"command":"other","env":{"API_KEY":"` + secret + `"}}}}`
+	writeFile(t, config, existing)
+	files, result, err := Preview(client, Scope{}, testProfile(home), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skillEdits := 0
+	for _, file := range files {
+		if strings.Contains(file.Content, secret) {
+			t.Fatalf("preview exposes unrelated credential in %s", file.Path)
+		}
+		if filepath.Base(file.Path) == "SKILL.md" {
+			skillEdits++
+		}
+		if file.Path != config {
+			if _, err := os.Stat(file.Path); !os.IsNotExist(err) {
+				t.Fatal("preview wrote", file.Path)
 			}
-			skillEdits := 0
-			for _, file := range files {
-				if strings.Contains(file.Content, secret) {
-					t.Fatalf("preview exposes unrelated credential in %s", file.Path)
-				}
-				if filepath.Base(file.Path) == "SKILL.md" {
-					skillEdits++
-				}
-				if file.Path != config {
-					if _, err := os.Stat(file.Path); !os.IsNotExist(err) {
-						t.Fatal("preview wrote", file.Path)
-					}
-				}
-			}
-			if skillEdits != 0 {
-				t.Fatalf("Windsurf must not install a skill: %d", skillEdits)
-			}
-			if len(files) < 2 || result.BootstrapMode != "user-rule" {
-				t.Fatalf("unexpected preview: %+v", result)
-			}
-			if body, _ := os.ReadFile(config); string(body) != existing {
-				t.Fatal("preview modified the existing configuration")
-			}
-		})
+		}
+	}
+	if skillEdits != 1 {
+		t.Fatalf("Windsurf must install one skill: %d", skillEdits)
+	}
+	if len(files) != 3 || result.BootstrapMode != "user-rule" {
+		t.Fatalf("unexpected preview: %+v", result)
+	}
+	if body, _ := os.ReadFile(config); string(body) != existing {
+		t.Fatal("preview modified the existing configuration")
 	}
 }
 
