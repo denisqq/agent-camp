@@ -250,8 +250,12 @@ YAML header. Move a personal rule to a separate file before installing Camp
 if it occupies `.cursor/rules/agent-camp.mdc`.
 
 The check targets top-level Markdown fences. It can misinterpret HTML or
-complex nested lists and quotes. Review those files before connecting and
-keep literal markers out of examples.
+complex nested lists and quotes. Markdown readers can also disagree about
+an indented fence after an indented code block and a numbered list. In
+those cases Camp may replace example text or refuse a valid update.
+For a standalone example, leave a blank line before it and use unindented
+opening and closing fences. Remove literal Camp markers from examples
+before connecting.
 
 To remove startup delivery, remove only the managed block between
 `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in the effective

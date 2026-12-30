@@ -24,6 +24,12 @@ func TestManagedBlockFenceBoundaries(t *testing.T) {
 		{"closed CRLF", "\ufeff```md\r\n```\r\n", false},
 		{"quote", "> ~~~\n> text\n", false},
 		{"after quote", "> quote\n  ~~~\n", true},
+		{"paragraph after quote", "> quote\n\ncontinued\n2. next\n   ~~~\n", true},
+		{"paragraph after quoted heading", "> # title\ncontinued\n2. next\n   ~~~\n", true},
+		{"paragraph after quoted code", "> ~~~md\n> text\ncontinued\n2. next\n   ~~~\n", true},
+		{"paragraph after indented quote code", ">     code\ncontinued\n-\n  ~~~\n", true},
+		{"paragraph after empty quote", ">\ncontinued\n-\n  ~~~\n", true},
+		{"quoted fence with blank line", "> ~~~\n\n~~~\n", true},
 		{"list", "- ~~~\n  example\n", false},
 		{"list continuation", "- text\n\n  ~~~\n  code\n", false},
 		{"prose after list", "- text\n\ncontinued\n  ~~~\n", true},
@@ -84,11 +90,14 @@ func TestManagedBlockFenceBoundaries(t *testing.T) {
 func TestManagedBlockAfterListFence(t *testing.T) {
 	const pair = blockStart + "\noriginal\n" + blockEnd
 	for name, prefix := range map[string]string{
-		"lazy continuation": "- text\ncontinued\n  ",
-		"after rule":        "---\n2. item\n   ",
-		"after setext":      "Title\n===\n2. item\n   ",
-		"indented code":     "-     code\n  ",
-		"mixed padding":     "- \t  code\n  ",
+		"lazy continuation":        "- text\ncontinued\n  ",
+		"ordered list after quote": "> Note\ncontinued\n2. next\n   ",
+		"empty bullet after quote": "> Note\ncontinued\n-\n  ",
+		"multiline quote":          "  >Note\n  > more\ncontinued\n  again\n2. next\n   ",
+		"after rule":               "---\n2. item\n   ",
+		"after setext":             "Title\n===\n2. item\n   ",
+		"indented code":            "-     code\n  ",
+		"mixed padding":            "- \t  code\n  ",
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, fence := range []string{"~~~", "```"} {

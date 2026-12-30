@@ -92,18 +92,22 @@ func startListItem(text string, indent int, interrupt bool) (int, markdownBlock,
 	return content, block, false
 }
 
-// inCodeFence checks a column-zero insertion point. A list's local fence
-// ends on dedent, so it can never contain that position or close a fence
-// in the outer document. Only paragraph text can continue without indentation.
+// inCodeFence checks a column-zero insertion point. A local fence ends
+// when its list indentation or quote prefix disappears. Only paragraph
+// text can continue without the prefix.
 func inCodeFence(prefix string) bool {
 	var block markdownBlock
 	var listIndent int
-	var emptyItem bool
+	var emptyItem, quoted bool
 	prefix = strings.TrimPrefix(prefix, "\ufeff")
 	prefix = strings.ReplaceAll(strings.ReplaceAll(prefix, "\r\n", "\n"), "\r", "\n")
 	for line := range strings.Lines(prefix) {
 		text, indent := skipIndent(strings.TrimRight(line, " \t\n"), 0)
 		if text == "" {
+			if quoted {
+				quoted = false
+				block = markdownBlock{}
+			}
 			if emptyItem {
 				listIndent = 0
 			}
@@ -115,27 +119,40 @@ func inCodeFence(prefix string) bool {
 			block.scan(text, indent-listIndent)
 			continue
 		}
-		if indent > 3 || (listIndent == 0 && block.fence != "") {
+		if indent > 3 || (!quoted && listIndent == 0 && block.fence != "") {
 			block.scan(text, indent)
 			continue
 		}
-		interrupt := listIndent == 0 && block.paragraph
+		if text[0] == '>' {
+			if !quoted {
+				block = markdownBlock{}
+				quoted = true
+				listIndent = 0
+			}
+			// The quote marker absorbs one optional column of padding.
+			body, column := skipIndent(text[1:], indent+1)
+			block.scan(body, max(0, column-indent-2))
+			continue
+		}
+		interrupt := !quoted && listIndent == 0 && block.paragraph
 		if width, first, empty := startListItem(text, indent, interrupt); width > 0 {
+			quoted = false
 			listIndent, block, emptyItem = width, first, empty
 			continue
 		}
 
-		if listIndent > 0 {
+		if quoted || listIndent > 0 {
 			var outer markdownBlock
 			outer.scan(text, indent)
 			if block.paragraph && outer.paragraph {
-				continue // lazy continuation of the list paragraph
+				continue // lazy continuation of the list or quote paragraph
 			}
+			quoted = false
 			listIndent = 0
 			block = outer
 		} else {
 			block.scan(text, indent)
 		}
 	}
-	return listIndent == 0 && block.fence != ""
+	return !quoted && listIndent == 0 && block.fence != ""
 }
