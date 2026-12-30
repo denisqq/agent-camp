@@ -117,16 +117,18 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 			return nil, err
 		}
 		entry := bridgeServer(profile)
+		shape := genericEntryShape()
 		if client == Cline {
 			entry = clineServerEntry(profile)
+			shape = clineEntryShape()
 		}
 		if existing, exists := servers[name]; exists {
-			info, err := campOwnedEntry(name, existing, genericEntryShape(), profile, launchers)
+			info, err := campOwnedEntry(name, existing, shape, profile, launchers)
 			if err != nil {
 				return nil, err
 			}
-			entry = carryDisabled(entry, genericEntryShape(), info)
-			note = ownershipNote(info, genericEntryShape(), profile)
+			entry = carryDisabled(entry, shape, info)
+			note = ownershipNote(info, shape, profile)
 		}
 		servers[name] = entry
 		doc["mcpServers"] = servers

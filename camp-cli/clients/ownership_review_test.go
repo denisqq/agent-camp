@@ -76,6 +76,7 @@ func TestDisabledRecoveryAfterRemovingTheKey(t *testing.T) {
 		key  string
 		flag map[string]any
 	}{
+		{"cline", map[string]any{"disabled": true}},
 		{"zcode", map[string]any{"enabled": false}},
 		{"opencode", map[string]any{"enabled": false}},
 		{"opencode-v2", map[string]any{"disabled": true}},

@@ -29,6 +29,10 @@ type entryShape struct {
 	enableHint    string   // how the user enables the server again
 }
 
+func clineEntryShape() entryShape {
+	return entryShape{allowed: []string{"command", "args", "disabled"}, disabledKey: "disabled", disabledValue: true, enableHint: "remove the disabled key from this entry, then reconnect"}
+}
+
 func genericEntryShape() entryShape {
 	return entryShape{allowed: []string{"type", "command", "args"}, typeValue: "stdio"}
 }

@@ -28,6 +28,7 @@ var matrixPathList = []matrixPath{
 	{key: "cursor", client: Cursor, container: "mcpServers"},
 	{key: "codex", client: Codex, codex: true},
 	{key: "zcode", client: ZCode, container: "mcp", nested: true},
+	{key: "cline", client: Cline, container: "mcpServers"},
 	{key: "gemini", client: Gemini, container: "mcpServers"},
 	{key: "opencode", client: OpenCode, array: true, container: "mcp"},
 	{key: "opencode-v2", client: OpenCodeV2, array: true, container: "mcp", nested: true},
@@ -46,6 +47,8 @@ func (p matrixPath) configPath(home, work string) string {
 		return filepath.Join(home, ".codex", "config.toml")
 	case "zcode":
 		return filepath.Join(home, ".zcode", "cli", "config.json")
+	case "cline":
+		return clineConfigPath(home)
 	case "gemini":
 		return filepath.Join(home, ".gemini", "settings.json")
 	case "opencode", "opencode-v2":
@@ -68,6 +71,8 @@ func (p matrixPath) ancillary(home, work string) []string {
 		out = append(out, filepath.Join(home, ".codex", "AGENTS.md"), filepath.Join(home, ".agents"))
 	case "zcode":
 		out = append(out, filepath.Join(home, ".zcode", "AGENTS.md"), filepath.Join(home, ".zcode", "skills"))
+	case "cline":
+		out = append(out, filepath.Join(home, ".cline", "rules"), filepath.Join(home, ".cline", "skills"))
 	case "gemini":
 		out = append(out, filepath.Join(home, ".gemini", "GEMINI.md"), filepath.Join(home, ".gemini", "skills"))
 	case "opencode", "opencode-v2":
@@ -99,7 +104,7 @@ func (p matrixPath) render(command string, args []string, extra any) string {
 		entry["type"] = "local"
 		entry["command"] = append([]any{command}, toAny(args)...)
 	} else {
-		if !p.yaml && p.key != "gemini" && p.key != "zcode" {
+		if !p.yaml && p.key != "cline" && p.key != "gemini" && p.key != "zcode" {
 			entry["type"] = "stdio"
 		}
 		entry["command"] = command
@@ -419,7 +424,7 @@ func reflectEqual(a, b []string) bool {
 // is refused with a message that names the entry as Camp's earlier one, so
 // the user knows to remove it instead of hunting a foreign server.
 func TestUnprovenCampShapedEntryNamesTheCommand(t *testing.T) {
-	for _, key := range []string{"claude-code", "codex", "gemini", "opencode", "opencode-v2", "hermes", "zcode"} {
+	for _, key := range []string{"claude-code", "codex", "gemini", "opencode", "opencode-v2", "hermes", "zcode", "cline"} {
 		t.Run(key, func(t *testing.T) {
 			clearNativeEnv(t)
 			home := isolatedClientHome(t)

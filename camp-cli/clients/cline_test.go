@@ -291,3 +291,49 @@ func TestClineLocations(t *testing.T) {
 		})
 	}
 }
+
+func TestClineOwnDisabledReconnect(t *testing.T) {
+	home := isolatedClientHome(t)
+	profile := testProfile(home)
+	config := clineConfigPath(home)
+	path := matrixPathFor("cline")
+	old := path.render(profile.Launcher, bridgeList("old"), map[string]any{"disabled": true})
+	writeFile(t, config, `{"counter":9007199254740993,"mcpServers":{"team":`+old+`,"agent-camp":{"command":"other","env":{"KEEP":"yes"}}}}`)
+	var first, backup string
+	for i := 0; i < 2; i++ {
+		result, err := Install(Cline, Scope{}, profile, "team")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Detail, "remove the disabled key") || (i == 0 && !strings.Contains(result.Detail, `profile "old"`)) {
+			t.Fatal(result.Detail)
+		}
+		raw := readRaw(t, config)
+		servers := readJSON(t, config)["mcpServers"].(map[string]any)
+		entry := servers["team"].(map[string]any)
+		if entry["disabled"] != true || entry["args"].([]any)[2] != "local" || !strings.Contains(raw, "9007199254740993") || !strings.Contains(raw, `"KEEP": "yes"`) {
+			t.Fatal(raw)
+		}
+		saved := readRaw(t, config+".camp-backup")
+		if i == 1 && (raw != first || saved != backup) {
+			t.Fatal("unstable reconnect")
+		}
+		first, backup = raw, saved
+	}
+}
+
+func TestClineRefusesForeignServer(t *testing.T) {
+	for _, fixture := range []string{
+		`{"mcpServers":{"agent-camp":{"command":"old","args":[],"disabled":true,"alwaysAllow":["map"]}}}`,
+		`{"mcpServers":null}`, `{"mcpServers":{},"mcpServers":{}}`, `{"mcpServers":{"team":{},"team":{}}}`, `{} true`,
+	} {
+		home := isolatedClientHome(t)
+		path := clineConfigPath(home)
+		writeFile(t, path, fixture)
+		if _, err := Install(Cline, Scope{}, testProfile(home), ""); err == nil || readRaw(t, path) != fixture {
+			t.Fatalf("expected refusal: %s", fixture)
+		}
+		assertNoWrites(t, path+".camp-backup")
+		assertNoWrites(t, filepath.Join(home, ".cline", "skills"))
+	}
+}

@@ -110,9 +110,7 @@ func zcodeServerEntry(profile profiles.Profile) map[string]any {
 	}
 }
 
-// clineServerEntry follows Cline's documented stdio example in
-// cline_mcp_settings.json: command and args, without a transport type and
-// without alwaysAllow, so Camp tool calls keep asking for approval.
+// Cline VS Code 4.1.25 selects stdio from command. Omit type and approval settings.
 func clineServerEntry(profile profiles.Profile) map[string]any {
 	return map[string]any{
 		"command": profile.Launcher,
