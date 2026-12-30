@@ -20,6 +20,8 @@ camp connect codex claude-code --profile work
 | Gemini CLI | `gemini` | User or trusted project |
 | OpenCode | `opencode` or `opencode-v2` | User or project, using the matching MCP schema |
 | Microsoft Freehand | `freehand` | User only |
+
+| Kiro | `kiro` | User or project (`.kiro/` tree at both levels) |
 | Claude Desktop | `claude-desktop` | Manual configuration |
 | Another MCP client | `generic` | Manual configuration |
 
@@ -62,6 +64,35 @@ camp connect freehand --profile work
 
 Remove the connection like the others: delete the `agent-camp` entry from
 `mcp_servers` and the managed block between the Camp markers in `AGENTS.md`.
+
+## Kiro
+
+The `kiro` adapter targets Kiro (the Kiro IDE and the `kiro` CLI read the same
+`.kiro/` tree) as described in its MCP configuration, steering and skills
+documentation. It is **configuration-tested**: the entry follows the documented
+`mcpServers` shape, and regression tests cover existing servers, repeat
+connects, both scopes, malformed configuration, unowned steering files and
+previews. No live Kiro session has been exercised, so a generated configuration
+is not evidence that the agent follows the Camp workflow.
+
+```sh
+camp connect kiro --profile work
+```
+
+| | Kiro (`kiro`) |
+|---|---|
+| Scope | User: `mcpServers` entry in `~/.kiro/settings/mcp.json`, managed block in `~/.kiro/steering/agent-camp.md`, skill in `~/.kiro/skills/using-agent-camp/`. Project (`--project`): the same three files under the workspace's `.kiro/`. Kiro merges both levels; the workspace entry overrides a same-named user entry. |
+| Entry shape | `command` and `args`, following the documented local-server example; no transport `type` and no `autoApprove`, so Kiro keeps asking before each Camp tool call. |
+| After connect | Kiro applies `mcp.json` when the file is saved. Start a new Kiro session (IDE or `kiro` CLI) so it loads the steering file and the skill. |
+| Verify | In the IDE: the MCP list shows `agent-camp` with its tools; the steering panel lists `agent-camp.md`. Ask for the Camp rules of a space the device may read and confirm a Camp tool call appears and needs your approval. |
+| Refused input | A launcher path or profile name containing `$`: Kiro documents `${...}` expansion for MCP `env` values and headers, not for command arguments. A non-empty `steering/agent-camp.md` without Camp markers at the selected level: that file is yours, and Camp leaves it untouched. |
+| Disabled server | Kiro stores `"disabled": true` in the entry. `camp connect kiro` writes the entry again without that flag, so a Camp server you disabled is enabled again by a reconnect at the same level. |
+| Limits | Kiro documents no environment variable that relocates `~/.kiro/`; the adapter honors none. An `mcpServers` block inside a custom agent definition (agent JSON) takes precedence over both files and is not touched. `.agents/skills/` (Kiro CLI 3.7.1+) is not used because `.kiro/skills/` wins and other harnesses read `.agents/`. Global steering is not read by Kiro Web or Mobile. Windows paths were not exercised. |
+
+Remove the connection like the others: delete the `agent-camp` entry from
+`mcpServers`, the `using-agent-camp` skill directory, and the managed block
+between `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in
+`steering/agent-camp.md`. Preserve unrelated servers, steering and skills.
 
 ## Generic MCP
 

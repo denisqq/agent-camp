@@ -139,7 +139,7 @@ Manual clients still require manual configuration after their snippets are print
 ## Camp startup instructions
 
 After setting up a Camp profile, run `camp connect <client>` (`claude-code`,
-`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, or `freehand`). The default installation is user-wide and does not depend
+`codex`, `cursor`, `hermes`, `gemini`, `opencode`, `opencode-v2`, `freehand`, or `kiro`). The default installation is user-wide and does not depend
 on the current directory or a Git repository. `camp setup` uses the same default.
 Use `--print` for a JSON preview of destination paths and Camp-owned additions;
 preview does not write files, contact Camp, or print unrelated private settings.
@@ -173,6 +173,7 @@ Additional native adapters:
 | Hermes | `$HERMES_HOME/config.yaml` (default `~/.hermes`) | Managed block in existing `SOUL.md`; `skills/using-agent-camp` |
 | Gemini CLI | `~/.gemini/settings.json` | Effective `~/.gemini/GEMINI.md`; `.gemini/skills/using-agent-camp` |
 | OpenCode 1/2 | `~/.config/opencode/opencode.jsonc` or existing supported config | `AGENTS.md` in config directory, or existing effective fallback instructions; `skills/using-agent-camp` |
+| Kiro (configuration-tested) | `~/.kiro/settings/mcp.json` | Managed block in `~/.kiro/steering/agent-camp.md`; `~/.kiro/skills/using-agent-camp` |
 
 Hermes requires an initialized profile with nonempty `SOUL.md`. Its MCP config is
 profile-wide, so `--project` fails before writes. Explicit absolute `HERMES_HOME`
@@ -222,14 +223,16 @@ current task; unavailable service is reported, and independent work can continue
 
 `camp connect <client> --project` remains available for a directory-specific
 installation. It adds local configuration plus a Claude hook, Codex instruction
-block, or Cursor always-applied rule. Project trust and normal instruction
+block, Cursor always-applied rule, or Kiro workspace steering file. Project trust and normal instruction
 precedence apply. It does not remove or overwrite existing user integration.
 
 To remove startup delivery, remove only the managed block between
 `<!-- camp:bootstrap:start -->` and `<!-- camp:bootstrap:end -->` in the effective
 Codex instruction file, the Claude SessionStart handler whose `statusMessage` is
 `Camp workflow` (or the earlier `Camp project workflow`), or the Cursor
-`sessionStart` entry invoking the owned `agent-camp-bootstrap` script. Remove
+`sessionStart` entry invoking the owned `agent-camp-bootstrap` script, or the
+managed block in Kiro's `~/.kiro/steering/agent-camp.md` (or the workspace
+`.kiro/steering/agent-camp.md`). Remove
 that owned script too if no longer referenced. For a project Cursor install,
 remove its owned `.cursor/rules/agent-camp.mdc`. Preserve unrelated instructions
 and hooks. Installation output lists the exact paths for the selected scope.

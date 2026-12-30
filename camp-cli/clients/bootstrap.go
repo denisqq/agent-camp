@@ -77,6 +77,12 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	if strings.ContainsAny(profile.Launcher, "\r\n\x00") {
 		return plan, fmt.Errorf("launcher contains control characters")
 	}
+	// Kiro documents ${...} expansion for MCP env values and headers only.
+	// Whether a launcher path or profile name goes through the same expansion
+	// is unstated, so refuse rather than write a value that could change silently.
+	if client == Kiro && (strings.Contains(profile.Launcher, "$") || strings.Contains(profile.Name, "$")) {
+		return plan, fmt.Errorf("Kiro does not document $... handling in MCP command and argument values; use a launcher path and profile name without dollar signs")
+	}
 	if client == ClaudeDesktop {
 		result, err := installClaudeDesktop(profile, name)
 		result.BootstrapMode = "manual"
@@ -111,6 +117,9 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if client == Freehand {
 			servers[name] = freehandServerEntry(profile)
 		}
+		if client == Kiro {
+			servers[name] = kiroServerEntry(profile)
+		}
 		doc[key] = servers
 		return marshalConfig(doc)
 	}); err != nil {
@@ -121,7 +130,7 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	mode := "hook"
 	switch client {
-	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Freehand:
+	case Codex, Hermes, Gemini, OpenCode, OpenCodeV2, Freehand, Kiro:
 		target := locations.bootstrap
 		if client == Codex {
 			target, err = effectiveInstructionTarget(target, scope.Project)
@@ -133,8 +142,20 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 		if client == Freehand {
 			boot = freehandBootstrap(name)
 		}
+		render := func(old []byte) ([]byte, error) { return mergeManagedBlock(old, boot) }
+		if client == Kiro {
+			// The steering file carries Camp's own name in a directory Kiro
+			// loads on every interaction; a file with that name and no Camp
+			// markers is the user's steering, not ours to edit.
+			render = func(old []byte) ([]byte, error) {
+				if strings.TrimSpace(string(old)) != "" && !strings.Contains(string(old), blockStart) {
+					return nil, fmt.Errorf("a Kiro steering file without Camp markers exists; leaving it untouched")
+				}
+				return mergeManagedBlock(old, boot)
+			}
+		}
 		if err = plan.addFile(target, 0644, func(old []byte) ([]byte, error) {
-			return mergeManagedBlock(old, boot)
+			return render(old)
 		}); err != nil {
 			return installation{}, err
 		}
@@ -178,6 +199,12 @@ func prepareInstall(client Client, scope Scope, profile profiles.Profile, name s
 	}
 	if scope.Project {
 		detail = "Reload the client and trust this project to load its Camp integration. Generated files do not verify a live connection."
+	}
+	if client == Kiro {
+		detail = "Kiro applies mcp.json when the file is saved; start a new Kiro session (IDE or kiro CLI) so it loads the steering file and the skill. Kiro asks before each Camp tool call; Camp does not set autoApprove. Generated files do not verify a live connection."
+		if scope.Project {
+			detail = "Kiro applies .kiro/settings/mcp.json when the file is saved and the workspace entry overrides a same-named user entry; open this workspace in a new Kiro session (IDE or kiro CLI) so it loads the steering file and the skill. Kiro asks before each Camp tool call; Camp does not set autoApprove. Generated files do not verify a live connection."
+		}
 	}
 	plan.result = InstallResult{State: "pending-reload", BootstrapMode: mode, Detail: detail}
 	for _, file := range plan.files {

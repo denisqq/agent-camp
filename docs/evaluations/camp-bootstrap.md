@@ -31,6 +31,8 @@ lock or a guarantee of model compliance.
 | Cursor, default setup/connect | User `~/.cursor/hooks.json` sessionStart hook and an owned offline launcher script | New conversation context, not a blocking gate. User hooks are local; cloud agents do not load local home configuration. |
 | Explicit `connect --project` | Local MCP/skill plus Claude hook, Codex instruction block, or Cursor always-applied rule | Optional directory-specific integration, not a prerequisite for using Camp. Does not remove user integration. |
 | Freehand | User `~/.freehand/config.json` `mcp_servers` entry in the `freehand mcp add` shape, managed block in `~/.freehand/AGENTS.md`, skill in `~/.freehand/skills/` | Configuration tests only. `--project` refused (no project configuration); invalid JSON refused untouched; the model reaches Camp from bash with `freehand mcp call`. |
+
+| Kiro | `mcpServers` entry in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`, managed block in `steering/agent-camp.md` at the same level, skill in `skills/` | Configuration tests only. User or project scope; no `autoApprove`; unowned steering file and `$` refused; invalid JSON refused untouched. |
 | Claude Desktop / generic | Manual instructions | Automatic activation is not claimed. |
 | Existing Claude plugin | Workflow skill | CLI connection installs startup delivery; plugin hook delivery remains pending. |
 
@@ -232,3 +234,67 @@ Manual check-list for a machine with Freehand:
    access denial instead of content.
 5. `camp connect freehand --profile NAME` again: `freehand mcp` still lists one
    `agent-camp`, `AGENTS.md` keeps one managed block.
+
+## Kiro adapter (2026-12-28)
+
+Scope: the agreed client backlog, one harness per change. The `kiro` adapter
+targets Kiro (the Kiro IDE and the `kiro` CLI read the same `.kiro/` tree at
+user and workspace level). It follows the existing adapter contract: private
+bridge profile, managed MCP entry, managed instruction block, skill, offline
+preview, repeat connect without duplicates, and refusal before writes.
+
+Sources checked on 2026-12-28 (`kiro.dev/docs`): `mcp/configuration`
+(`~/.kiro/settings/mcp.json` and `.kiro/settings/mcp.json`, merged with the
+workspace file winning per server name; local servers use `command`, `args`
+and optional `env`, `disabled`, `autoApprove`, `disabledTools`,
+`requestTimeout`; the documented stdio example carries no `type`; `${...}`
+expansion is documented for `env` values and headers; changes apply when the
+file is saved; an `mcpServers` block in a custom agent definition outranks
+both files), `steering` (`~/.kiro/steering/` for IDE and CLI, `.kiro/steering/`
+for the workspace; plain Markdown; `inclusion: always` is the default without
+frontmatter; global steering is not read on Web or Mobile), `skills`
+(`~/.kiro/skills/<name>/SKILL.md` and `.kiro/skills/<name>/SKILL.md`; `name`
+must match the folder and `description` is required; Kiro CLI 3.7.1+ also reads
+`.agents/skills/`, with `.kiro/skills/` winning on a name clash).
+
+Design choices: the entry is exactly `command` and `args` — no transport
+`type` (not in the documented local-server example) and no `autoApprove` (Camp
+must not switch on auto-approval). Both scopes are supported because Kiro
+merges the two levels; the detail text states that the workspace entry overrides
+a same-named user entry. Instructions go into Camp's own
+`steering/agent-camp.md` at the selected level; a non-empty file with that name
+and no Camp markers is refused untouched. The skill goes to `.kiro/skills/`,
+not `.agents/skills/`, because `.kiro` wins and other harnesses read `.agents`.
+`$` in the launcher path or profile name is refused because `${...}` handling
+in command arguments is undocumented. No home relocation variable is honored
+because Kiro documents none.
+
+Deterministic regression tests (`camp-cli/clients/kiro_test.go`) cover the
+`mcpServers` merge with other servers (including `env` with `${...}`,
+`autoApprove`, `disabled` and `requestTimeout`) and other top-level settings
+preserved, the exact entry shape, repeat connect in user and project scope,
+the project install writing only the workspace `.kiro/` tree, a reconnect
+replacing a disabled Camp entry without writing `autoApprove`, the unowned
+steering file refusal at both levels with nothing written, malformed
+configurations refused untouched, `$` refusal, and a preview that neither
+writes nor exposes unrelated credentials. The setup wizard detects a `kiro`
+executable.
+
+Not verified: no Kiro installation or model session was available in the
+sandbox. Configuration tests are not live evidence. Not exercised: Windows
+paths, whether `${...}` is expanded in command arguments (refused as a
+precaution), Kiro Web/Mobile (no global steering), custom agents (steering is
+not loaded automatically for them; the adapter does not edit agent JSON), and
+the `.agents/skills/` location. Manual check-list for a machine with Kiro:
+
+1. `camp connect kiro --print`, then `camp connect kiro --profile NAME`
+   (optionally `--project` inside the workspace).
+2. Save-triggered reload or start a new Kiro session (IDE or `kiro` CLI). The
+   MCP list shows `agent-camp` with its tools; the steering panel lists
+   `agent-camp.md`.
+3. Ask for the Camp rules of a space the device may read. Confirm a Camp tool
+   call appears, asks for approval, and the answer cites the space's rules.
+4. Ask for a space the device may not access and confirm the tool returns an
+   access denial instead of content.
+5. `camp connect kiro --profile NAME` again: still one `agent-camp` entry and
+   one steering file at that level.

@@ -79,8 +79,9 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` in the client list to connect Cursor and `freehand` for Microsoft
-Freehand (configuration-tested only; see the table below). Native packages target Linux
+Use `cursor` in the client list to connect Cursor, `freehand` for Microsoft
+Freehand and `kiro` for Kiro (both configuration-tested only; see the table
+below). Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.
 
@@ -198,6 +199,8 @@ would hide existing `CLAUDE.md` or `CONTEXT.md` rules from OpenCode.
 | OpenCode 1 | `opencode` | 1.19.6: native configuration and skill discovery verified | Full; user or `--project` |
 | OpenCode 2 | `opencode-v2` | V2 configuration fixtures; live release not verified | Full adapter; user or `--project`; V2 schema only |
 | Microsoft Freehand | `freehand` | Configuration tests against the documented `mcp_servers` shape and the `freehand mcp add` source; live version not verified | User only: `~/.freehand/config.json` (`$FREEHAND_HOME`), `AGENTS.md` block, skill; Camp is reached from bash with `freehand mcp call` |
+
+| Kiro | `kiro` | Configuration tests against the documented `mcpServers` shape; live version not verified | User or `--project`: `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`, `steering/agent-camp.md`, `skills/`; no `autoApprove` |
 | Claude Desktop | `claude-desktop` | Manual configuration | MCP snippet and manual startup instructions |
 | Other MCP clients | `generic` | Client-dependent | MCP snippet and manual startup instructions |
 
