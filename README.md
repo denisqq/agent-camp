@@ -79,7 +79,8 @@ npx agent-camp setup --clients codex,claude-code
 
 Setup prepares the local workspace, registers your agent, saves its credentials,
 and installs the MCP connection and workflow skill for the clients you select.
-Use `cursor` for Cursor or `zcode` for the experimental ZCode Desktop integration.
+Use `cursor` for Cursor. Select the experimental desktop adapters explicitly
+with `zcode` for ZCode or [`windsurf` for Windsurf editor](docs/CLIENTS.md#windsurf-editor).
 Native packages target Linux
 and macOS on x86-64 and ARM64. Reload or reconnect the selected clients when setup
 finishes, then start working.

@@ -193,7 +193,16 @@ wrong schema, and disabled instruction discovery require manual configuration.
 When `AGENTS.md` is absent, an existing effective `CLAUDE.md`/`CONTEXT.md`
 fallback receives the managed block so installing Camp does not hide its rules.
 
-Windsurf editor is experimental and requires explicit selection.
+Windsurf stable editor v1.9577.24 with Cascade on Linux x86-64 is an
+experimental user-only target. Select `windsurf` explicitly. Resolve all
+three [Windsurf files](CLIENTS.md#windsurf-editor) from the home directory
+so the symlink check includes `.codeium`. Check the 6,000 Unicode code point
+limit after merging the bootstrap. On reconnect, prove ownership of the
+old command and validate the separate skill. Preserve the exact bytes of
+`disabledTools` and unrelated settings by patching only changed fields.
+Run `go test -count=1 -run 'Windsurf|OwnershipMatrix' ./camp-cli/...`.
+Check both orders of a mixed connect for zero writes and zero requests on
+refusal. Verify refresh, a new Cascade conversation and restart separately.
 
 ZCode Desktop 4.2.1 is experimental. Select `zcode` explicitly. The adapter
 supports only user settings for the built-in agent and local projects with

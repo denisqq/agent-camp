@@ -389,3 +389,33 @@ prior record and apply B without coaching. Repeat after reconnect, full
 restart and a supported upgrade. Exercise disabled and foreign-entry recovery.
 Report correct results per attempt, time to the first correct result, manual
 interventions, approvals and failures. Repeated help fails the autonomy check.
+
+## Windsurf editor with Cascade (2026-12-30)
+
+Experimental target from the [stable changelog](https://docs.devin.ai/desktop/changelog)
+reviewed on 2026-12-29, v1.9577.24 on Linux x86-64, user scope.
+The [adapter guide](../CLIENTS.md#windsurf-editor) maps all three files and
+the global rule limit to the unversioned editor documentation.
+
+Run `go test -count=1 -v -run 'Windsurf|OwnershipMatrix' ./camp-cli/...`.
+With temporary homes and a loopback identity fixture, both client orders,
+two server names and preview/install gave 56 refusals before HTTP or file
+changes and eight successful controls. On the original adapter, 32 of those
+refusals were missed. Reconnect fixtures cover the three launcher proofs,
+an empty and a populated tool list, comments, large integers, and unchanged
+file timestamps. The merged rule boundary was 6,000 vs 6,001 code points.
+
+In a pseudo-terminal, `setup --interactive --service=false` and
+`client setup --interactive` each wrote all three files on explicit selection
+and none when skipped. A stub editor on PATH was never called. Only the CLI
+contacted the loopback fixture.
+
+Still open on a clean editor profile with an isolated Camp server:
+
+- After Refresh MCP, record the client-issued tool calls, editor version, OS,
+  model, time and interventions. Check autonomous discovery, use of rule A,
+  an authorized write and denied reads and writes.
+- Change only the Camp rule to B. Start a fresh conversation and verify reuse
+  of the written result and application of B without hints.
+- Check reconnect, full restart, supported upgrade, disabling, collision
+  refusal and recovery. Server visibility alone cannot establish task success.
