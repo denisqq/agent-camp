@@ -313,6 +313,11 @@ func isolatedClientHome(t *testing.T) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	// Adapters that honour their own home override must never reach a
+	// developer's real profile from a test (the #21 baseline wrote into a
+	// live $FREEHAND_HOME on a machine where the variable was set).
+	t.Setenv("FREEHAND_HOME", "")
+	t.Setenv("COPILOT_HOME", "")
 	return home
 }
 
