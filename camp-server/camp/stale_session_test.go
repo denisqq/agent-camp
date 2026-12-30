@@ -36,6 +36,14 @@ func (x *scriptedExecutor) Execute(ctx context.Context, code string, cb Callback
 			if _, err := cb(ctx, method, map[string]any{"path": "/moved", "content": "T1"}); err != nil {
 				return RunOutput{}, err
 			}
+		case "move-target":
+			if _, err := cb(ctx, "move", map[string]any{"path": "/target", "to": "/other"}); err != nil {
+				return RunOutput{}, err
+			}
+		case "delete-target":
+			if _, err := cb(ctx, "delete", map[string]any{"path": "/target"}); err != nil {
+				return RunOutput{}, err
+			}
 		case "refresh":
 			if _, err := cb(ctx, "refresh", map[string]any{}); err != nil {
 				return RunOutput{}, err
@@ -314,14 +322,82 @@ func TestStaleSessionMoveAndPathReuse(t *testing.T) {
 	commitProbeDoc(t, ctx, b, p, "/target", "replacement")
 	runSteps(t, ctx, svc, p, sess, "conflict", "refresh", "write-target")
 	runSteps(t, ctx, svc, p, sess, "conflict", "write-moved")
+	// Reading the moved record reveals nothing about its replacement.
+	runSteps(t, ctx, svc, p, sess, "no_changes", "read-moved")
+	runSteps(t, ctx, svc, p, sess, "conflict", "write-target")
+	runSteps(t, ctx, svc, p, sess, "conflict", "write-target", "move-target")
+	head, err := b.Store.Load(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readContent(t, ctx, b, head, "/target"); got != "replacement" {
+		t.Fatalf("overwrote the unread replacement: %q", got)
+	}
 	runSteps(t, ctx, svc, p, sess, "completed", "read-target", "write-target")
-	runSteps(t, ctx, svc, p, sess, "completed", "read-moved", "write-moved")
+	runSteps(t, ctx, svc, p, sess, "completed", "write-moved")
+}
+
+func TestStaleSessionOwnMoveAllowsPathReuse(t *testing.T) {
+	for _, batch := range []bool{false, true} {
+		ctx, b, p, _ := setupBroker(t)
+		commitProbeDoc(t, ctx, b, p, "/target", "original")
+		svc := NewSessions(b, nil)
+		sess, err := svc.Start(ctx, p, StartRequest{Space: "alice"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runSteps(t, ctx, svc, p, sess, "no_changes", "read-target")
+		if batch {
+			runSteps(t, ctx, svc, p, sess, "completed", "move-target", "write-target")
+		} else {
+			runSteps(t, ctx, svc, p, sess, "completed", "move-target")
+			runSteps(t, ctx, svc, p, sess, "completed", "write-target")
+		}
+		head, err := b.Store.Load(ctx, "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if readContent(t, ctx, b, head, "/target") != "T1" || readContent(t, ctx, b, head, "/other") != "original" {
+			t.Fatalf("incorrect path reuse, same run = %v", batch)
+		}
+	}
 }
 
 type failSaveExecution struct{ RunStateStore }
 
 func (failSaveExecution) SaveExecution(context.Context, string, ExecutionState, string) error {
 	return errors.New("receipt unavailable")
+}
+
+func TestStaleSessionAcceptedDeleteWithUndeliveredReceipt(t *testing.T) {
+	ctx, b, p, _ := setupBroker(t)
+	commitProbeDoc(t, ctx, b, p, "/target", "original")
+	commitProbeDoc(t, ctx, b, p, "/moved", "before")
+	svc := NewSessions(b, nil)
+	sess, err := svc.Start(ctx, p, StartRequest{Space: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runSteps(t, ctx, svc, p, sess, "no_changes", "read-target", "read-moved")
+	commitProbeDoc(t, ctx, b, p, "/moved", "external edit")
+	state := svc.State
+	svc.State = failSaveExecution{state}
+	svc.Executor = &scriptedExecutor{steps: []string{"refresh", "read-moved", "delete-target"}}
+	if _, err := svc.Run(ctx, p, RunRequest{SessionID: sess.ID, OperationID: ID(), Code: "delete"}); err == nil {
+		t.Fatal("expected receipt storage failure")
+	}
+	svc.State = state
+	head, err := b.Store.Load(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Store.RecordByPath(ctx, head, "/target"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete did not commit: %v", err)
+	}
+	// Our delete freed the path. The concurrent edit we never received
+	// still requires a successful reread.
+	runSteps(t, ctx, svc, p, sess, "completed", "write-target")
+	runSteps(t, ctx, svc, p, sess, "conflict", "write-moved")
 }
 
 func TestStaleSessionUndeliveredReadCannotClearGuard(t *testing.T) {

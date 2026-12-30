@@ -270,7 +270,7 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 		}
 		revs = append(revs, v)
 	}
-	if e.reads.conflicts(e.Staged) {
+	if e.conflictsWithReads() {
 		return Snapshot{}, ErrConflict
 	}
 	sort.Slice(revs, func(i, j int) bool { return revs[i].RecordID < revs[j].RecordID })

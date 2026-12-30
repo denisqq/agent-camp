@@ -292,24 +292,26 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 			}
 		}
 	}
-	if result.Status == "completed" {
-		// The committed receipt is replayable even if SaveExecution fails.
-		st.Reads = protected
-	}
 	finalctx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer done()
-	if err = s.State.SaveExecution(finalctx, objectKey, ExecutionState{Receipt: result, Deadline: pending.Deadline}, etag); err != nil {
+	err = s.State.SaveExecution(finalctx, objectKey, ExecutionState{Receipt: result, Deadline: pending.Deadline}, etag)
+	if err != nil && result.Status != "completed" {
 		return Receipt{}, err
 	}
-	if result.Status == "no_changes" {
-		st.Reads = protected
+	var receipt Receipt
+	if err == nil {
+		receipt, err = s.returnReceipt(finalctx, p, result)
 	}
-	receipt, err := s.returnReceipt(finalctx, p, result)
-	if err == nil && (result.Status == "completed" || result.Status == "no_changes") {
-		if result.Status == "completed" {
-			e.acceptReads()
-		}
+	if result.Status == "completed" || result.Status == "no_changes" {
 		st.Reads = e.reads
+		if err != nil {
+			// A replayable receipt need not have reached the caller. Keep
+			// prior guards on rereads, but always reflect committed writes.
+			st.Reads = protected.clone()
+		}
+		if result.Status == "completed" {
+			e.acceptReads(st.Reads)
+		}
 	}
 	return receipt, err
 }

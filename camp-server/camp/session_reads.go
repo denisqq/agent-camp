@@ -1,16 +1,15 @@
 package camp
 
-import "maps"
+import (
+	"maps"
+	"strings"
+)
 
-// sessionReads holds the last explicit primary-space read of each record.
-// Unlike execution dependencies it does not include implicit lookups by
-// write, patch or navigation. It lives only in the control plane.
-type sessionReads map[string]readVersion
-
-type readVersion struct {
-	Path     string `json:"path"`
-	Revision string `json:"revision"`
-}
+// sessionReads indexes the last explicit primary-space read by both record
+// ID and path. IDs cannot contain '/', and canonical paths start with '/'.
+// Reading a moved record updates its ID and new path, but tells us nothing
+// about a replacement at its old path.
+type sessionReads map[string]string
 
 func (reads sessionReads) clone() sessionReads {
 	if reads == nil {
@@ -20,49 +19,73 @@ func (reads sessionReads) clone() sessionReads {
 }
 
 func (e *Execution) rememberRead(rec Record, rev Revision) {
-	seen := readVersion{Path: rec.Path, Revision: rev.ID}
-	if _, staged := e.Staged[rec.ID]; !staged {
-		e.reads[rec.ID] = seen
-	} else if e.stagedReads != nil {
+	reads := e.reads
+	if _, staged := e.Staged[rec.ID]; staged {
 		// Looking at staging cannot validate its original parent. Track
 		// this read for subsequent runs only if the write is accepted.
-		e.stagedReads[rec.ID] = seen
+		reads = e.stagedReads
 	}
+	if reads != nil {
+		reads[rec.ID], reads[rec.Path] = rev.ID, rev.ID
+	}
+}
+
+func (e *Execution) stagedParents() map[string]bool {
+	parents := make(map[string]bool, len(e.Staged))
+	for _, change := range e.Staged {
+		parents[change.Parent] = true
+	}
+	return parents
 }
 
 // A snapshot can advance past an unseen edit on refresh or on a disjoint
 // commit. Compare against the original parent, even for multiple stages.
-func (reads sessionReads) conflicts(staged map[string]Revision) bool {
-	unreadPaths := make(map[string]bool)
-	for id, change := range staged {
-		seen, ok := reads[id]
-		if ok && seen.Revision != change.Parent {
+func (e *Execution) conflictsWithReads() bool {
+	if len(e.reads) == 0 {
+		return false
+	}
+	parents := e.stagedParents()
+	// The occupant we read must be the one being changed, either in
+	// place or by a move/delete vacating the path in this changeset.
+	for id, change := range e.Staged {
+		if seen, ok := e.reads[id]; ok && seen != change.Parent {
 			return true
 		}
-		if !ok || seen.Path != change.Path {
-			unreadPaths[change.Path] = true
+		if seen, ok := e.reads[change.Path]; ok && !parents[seen] {
+			return true
 		}
 	}
-	// A different record may now occupy a previously read path. Moving
-	// the original away ourselves in this changeset is still allowed.
-	for id, seen := range reads {
-		if _, changing := staged[id]; !changing && unreadPaths[seen.Path] {
+	// A move changes the staged path. The original lookup still names
+	// its source, including when a write and move share a single run.
+	for _, d := range e.Dependencies {
+		change, writing := e.Staged[d.Record]
+		if d.Space != e.Primary || !writing || d.Revision != change.Parent {
+			continue
+		}
+		if seen, ok := e.reads[d.Path]; ok && !parents[seen] {
 			return true
 		}
 	}
 	return false
 }
 
-func (e *Execution) acceptReads() {
-	maps.Copy(e.reads, e.stagedReads)
+func (e *Execution) acceptReads(reads sessionReads) {
+	// Release old paths before tracking new occupants, regardless of
+	// iteration order. Only our own commit can vacate a path this way.
+	parents := e.stagedParents()
+	for key, seen := range e.reads {
+		if strings.HasPrefix(key, "/") && parents[seen] {
+			delete(reads, key)
+		}
+	}
 	for id, change := range e.Staged {
-		if _, tracked := e.reads[id]; !tracked {
+		if e.reads[id] == "" && e.stagedReads[id] == "" {
 			continue
 		}
 		if change.Deleted {
-			delete(e.reads, id)
+			delete(reads, id)
 		} else {
-			e.reads[id] = readVersion{Path: change.Path, Revision: change.ID}
+			reads[id], reads[change.Path] = change.ID, change.ID
 		}
 	}
 }

@@ -131,6 +131,9 @@ without showing you the new text. If your next edit would use a different
 parent revision or replace a new occupant at the same path, Camp rejects the
 whole changeset. This also protects `patch` when a unique string has moved to
 another section. Reading your own staged text cannot clear the conflict.
+If someone moves a document and replaces it, reading the moved document
+updates your view of that document. Read the replacement at the original
+path before editing it.
 
 After a conflict, call `camp.refresh()` and `camp.read(path)`. Check the current
 text, then rebuild the edit with a new operation ID. You can reread and edit
