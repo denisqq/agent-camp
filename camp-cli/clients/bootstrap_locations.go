@@ -18,7 +18,7 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 	if nativeClient(client) {
 		return nativeLocations(client, scope)
 	}
-	if client != ClaudeCode && client != Codex && client != Cursor {
+	if client != ClaudeCode && client != Codex && client != Cursor && client != Freehand {
 		return locations, fmt.Errorf("unknown client %q", client.Key)
 	}
 	root := scope.Root
@@ -76,6 +76,21 @@ func installLocations(client Client, scope Scope) (clientLocations, error) {
 			}
 			locations.script = target(".cursor/hooks/agent-camp-bootstrap" + extension)
 		}
+	case Freehand:
+		// Freehand keeps one user-level config.json (a repository cannot add
+		// MCP servers), its own AGENTS.md for every session and skills under
+		// its profile directory, or $FREEHAND_HOME for an isolated profile.
+		if scope.Project {
+			return locations, fmt.Errorf("Freehand has no project configuration; --project is unsupported")
+		}
+		freehandHome, err := profileRoot("FREEHAND_HOME", filepath.Join(root, ".freehand"))
+		if err != nil {
+			return locations, err
+		}
+		root = freehandHome
+		locations.config = target("config.json")
+		locations.skill = target("skills/" + guide.Name + "/SKILL.md")
+		locations.bootstrap = target("AGENTS.md")
 	}
 	return locations, nil
 }
