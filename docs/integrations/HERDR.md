@@ -31,6 +31,22 @@ Select a workspace and open a document from its tree.
   the selected workspace. The feed shows events your Camp profile can read
   and requires a server that supports `camp workspace activity`.
 
+### If comments do not load
+
+Choose **Retry loading comments** to fetch the discussion again from the
+first page and keep the revision you are reading. The document refresh
+button opens the latest revision. Refreshing **Recent activity** only
+updates the feed.
+
+If a later page fails, **Load more comments** retries that page.
+Use **Retry loading comments** to start a new session if the old one
+keeps failing. Finish or cancel an open draft before restarting.
+
+**Comment posted** or **Reply posted** confirms that Camp accepted your
+message. If the discussion failed to refresh, reload the comments without
+posting again. The message may appear on a later page. **Retry post**
+is for an unconfirmed submission and requires the original text.
+
 ## Choose a workspace for new agents
 
 In a local Herdr space, open the workspace's options in the Camp tree and choose

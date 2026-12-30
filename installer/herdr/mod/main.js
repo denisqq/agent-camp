@@ -3,6 +3,7 @@ import { h_flex, v_flex, Popover, TextView, Textarea, TextareaState } from "gpui
 import { appHome, checking, exec, props, readTextFile, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import config from "./connection.js";
 
+const openDraftWarning = "Finish or cancel the open comment first.";
 const reviewPath = "/discussions/review-v1";
 
 function branchChildren(nodes, parent, previous = []) {
@@ -27,7 +28,8 @@ function actorLabel(actor) {
   return actor.replace(/^agent-([a-f0-9]{8})-[a-f0-9-]{27}$/, "Agent $1");
 }
 
-class ReviewRejected extends Error {}
+class CampError extends Error {}
+class ReviewRejected extends CampError {}
 
 export default class Workspace extends View {
   init(_props, cx) {
@@ -45,7 +47,7 @@ export default class Workspace extends View {
     this.fullscreen = false;
     this.cursor = "";
     this.document = null;
-    this.review = null;
+    this.clearReview();
     this.workspaceMenu = null;
     this.activity = null;
     this.activityError = "";
@@ -58,15 +60,15 @@ export default class Workspace extends View {
     try {
       outcome = JSON.parse(result.stdout);
     } catch {
-      throw new Error("Camp returned an unreadable response.");
+      throw new CampError("Camp returned an unreadable response.");
     }
     if (result.code !== 0) {
       switch (outcome.error_code) {
         case "review_rejected": throw new ReviewRejected("Comment was not posted. Check the text and try again.");
-        case "denied": throw new Error("Access denied.");
-        case "unavailable": throw new Error("Camp is unavailable.");
-        case "conflict": throw new Error("The connection or workspace changed. Refresh and retry.");
-        default: throw new Error("Camp could not complete the request.");
+        case "denied": throw new CampError("Access denied.");
+        case "unavailable": throw new CampError("Camp is unavailable.");
+        case "conflict": throw new CampError("The connection or workspace changed. Refresh and retry.");
+        default: throw new CampError("Camp could not complete the request.");
       }
     }
     return outcome;
@@ -82,7 +84,7 @@ export default class Workspace extends View {
       try {
         await work();
       } catch (error) {
-        this.error = error instanceof Error ? error.message : "Could not reach Camp.";
+        this.error = error instanceof CampError ? error.message : "Could not complete the action.";
       } finally {
         this.busy = false;
         cx.notify();
@@ -152,12 +154,13 @@ export default class Workspace extends View {
       if (append) args.push("--revision", prior.revision, "--line", String(prior.next_line),
         "--offset", String(prior.next_offset ?? 0));
       const page = await this.camp("read", args);
+      const previousKey = this.reviewKey();
       this.document = {
         ...page, node, space,
         content: append ? prior.content + (prior.next_separator ?? "") + page.content : page.content,
       };
       if (!append) {
-        this.review = null;
+        if (previousKey !== this.reviewKey()) this.clearReview();
         await this.loadReview();
       }
     });
@@ -169,7 +172,7 @@ export default class Workspace extends View {
     try {
       this.activity = await this.camp("activity", ["--space", this.space]);
     } catch (error) {
-      this.activityError = error instanceof Error ? error.message : "Could not load Camp activity.";
+      this.activityError = error instanceof CampError ? error.message : "Could not load Camp activity.";
     }
   }
 
@@ -177,20 +180,59 @@ export default class Workspace extends View {
     return ["--space", this.document.space, "--document", this.document.node.id];
   }
 
-  async loadReview(append = false) {
-    const args = this.reviewArgs();
-    if (!append) {
-      const session = await this.camp("review start", args);
-      this.review = { session: session.session_id, items: [], cursor: "" };
+  reviewKey() {
+    const doc = this.document;
+    return doc ? JSON.stringify([this.key, doc.space, doc.node.id, doc.revision]) : null;
+  }
+
+  clearReview() {
+    this.review = null;
+    this.reviewIssue = null;
+    this.reviewPost = null;
+    this.notice = "";
+  }
+
+  retryReview(cx) {
+    if (this.draft) {
+      this.error = openDraftWarning;
+      cx.notify();
+      return;
     }
-    const page = await this.camp("review list", [...args, "--session", this.review.session, "--cursor", this.review.cursor]);
-    this.review.items.push(...page.items);
-    this.review.cursor = page.cursor;
+    this.run(cx, () => this.loadReview());
+  }
+
+  async loadReview(append = false) {
+    const document = this.document;
+    const key = this.reviewKey();
+    const current = () => document === this.document && key === this.reviewKey();
+    const args = this.reviewArgs();
+    try {
+      // Keep the previous page intact until its replacement has loaded.
+      const prior = append ? this.review : null;
+      const session = prior ? prior.session : (await this.camp("review start", args)).session_id;
+      if (!current()) return false;
+      const page = await this.camp("review list", [...args, "--session", session, "--cursor", prior?.cursor ?? ""]);
+      if (!current()) return false;
+      if (!Array.isArray(page.items)) throw new CampError("Camp returned an unreadable response.");
+      this.review = { session, items: prior ? prior.items.concat(page.items) : page.items, cursor: page.cursor };
+      this.reviewIssue = null;
+      // The confirmed comment can be on a later page.
+      if (this.reviewPost && page.items.some(item => item.id === this.reviewPost.id)) {
+        this.reviewPost = null;
+      }
+      return true;
+    } catch (error) {
+      if (current()) {
+        const reason = error instanceof CampError ? error.message : "Could not reach Camp.";
+        this.reviewIssue = { key, append, reason };
+      }
+      return false;
+    }
   }
 
   startDraft(cx, anchor) {
     if (this.draft) {
-      this.error = "Finish or cancel the open comment first.";
+      this.error = openDraftWarning;
       cx.notify();
       return;
     }
@@ -202,30 +244,36 @@ export default class Workspace extends View {
   closeDraft() {
     this.draft.input.release();
     this.draft = null;
+    if (this.error === openDraftWarning) this.error = "";
   }
 
   sendDraft(cx) {
     this.run(cx, async () => {
+      this.reviewPost = null;
       const draft = this.draft;
       const text = draft.input.value();
-      if (!text.trim()) throw new Error("Write a comment before posting.");
+      if (!text.trim()) throw new CampError("Write a comment before posting.");
       if (draft.pending && text !== draft.pending.text) {
-        throw new Error("The first send is unconfirmed. Restore the original text to retry.");
+        throw new CampError("The first send is unconfirmed. Restore the original text to retry.");
       }
       const session = draft.pending?.session ??
         (await this.camp("review start", this.reviewArgs())).session_id;
-      if (!/^[a-f0-9-]{36}$/.test(session)) throw new Error("Camp returned an invalid review session.");
+      if (!/^[a-f0-9-]{36}$/.test(session)) throw new CampError("Camp returned an invalid review session.");
       const path = appHome() + "/data/camp-review-drafts/" + session + ".txt";
       const stored = await readTextFile(path);
       if (stored === null) await writeTextFile(path, text, null);
-      else if (stored !== text) throw new Error("The private draft changed.");
+      else if (stored !== text) throw new CampError("The private draft changed.");
       const args = [...this.reviewArgs(), "--session", session, "--operation-id", "post-review", "--herdr-draft"];
       const { thread, revision, start, end } = draft.anchor;
       if (thread) args.push("--thread-root", thread);
       else args.push("--revision", revision, "--start-line", String(start), "--end-line", String(end));
       draft.pending = { text, session };
+      let receipt;
       try {
-        await this.camp(thread ? "review reply" : "review comment", args);
+        receipt = await this.camp(thread ? "review reply" : "review comment", args);
+        if (receipt?.status !== "committed" || !receipt.id) {
+          throw new CampError("Camp did not confirm the post.");
+        }
       } catch (error) {
         if (error instanceof ReviewRejected) {
           draft.pending = null;
@@ -234,9 +282,11 @@ export default class Workspace extends View {
         throw error;
       }
       this.closeDraft();
-      this.notice = thread ? "Reply posted." : "Comment posted.";
+      const label = thread ? "Reply posted." : "Comment posted.";
+      this.reviewPost = { key: this.reviewKey(), session, label, id: receipt.id };
       await writeTextFile(path, "", text);
-      await this.loadReview();
+      if (!await this.loadReview()) return;
+      if (!this.reviewPost) this.notice = label;
       if (this.space === this.document.space) await this.loadActivity();
     });
   }
@@ -306,7 +356,7 @@ export default class Workspace extends View {
             .accessibility_label((open ? "Collapse " : "Expand ") + node.path));
           const select = cx => {
             if (!node.id) { this.toggleBranch(cx, space, node.path); return; }
-            if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+            if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
             this.openDocument(cx, { id: node.id, path: node.path, title: node.title }, false, space);
           };
           row.child(button("node-" + space + node.path, named(folder ? "folder" : "file-text", name), select, selected ? "primary" : "quiet").min_w(0).flex_1()
@@ -379,7 +429,7 @@ export default class Workspace extends View {
           .child(meta(actorLabel(item.actor) + " " + (activityLabels[item.action] ?? "changed") + " · " +
             stamp.slice(0, 10) + " " + stamp.slice(11, 16) + " UTC")));
       activity.child(item.document_id ? button("event-" + item.revision, entry, cx => {
-        if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+        if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
         this.openDocument(cx, { id: item.document_id, path: item.path }, false, this.space);
       }, "quiet") : div().px(10).py(6).child(entry));
     }
@@ -397,15 +447,15 @@ export default class Workspace extends View {
       const location = [this.document.space, ...segments.slice(0, -1)].join("  /  ");
       reader.child(h_flex().flex_none().px(14).py(7).gap(6).items_center().border_b(1).border_color(t.border).child(meta(location).flex_1().min_w(0).text_ellipsis())
         .child(button("camp-refresh", svg("frame/settings/refresh.svg").size(14), cx => {
-          if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+          if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
           this.openDocument(cx, { ...this.document.node, revision: "" });
         }, "quiet").tooltip("Load latest revision and comments").accessibility_label("Load latest revision and comments"))
         .when(!compact, row => row.child(button("expand-reader", this.fullscreen ? "Restore" : "Expand", cx => { this.fullscreen = !this.fullscreen; cx.notify(); }, "quiet")))
         .child(button("camp-back", "Close", cx => {
-        if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+        if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
         this.fullscreen = false;
         this.document = null;
-        this.review = null;
+        this.clearReview();
         cx.notify();
       }, "quiet")));
       page.child(v_flex().gap(7).child(title(heading)).child(meta("Revision " + revision.slice(0, 8)).font_family("monospace")));
@@ -457,7 +507,7 @@ export default class Workspace extends View {
           .child(h_flex().gap(6).flex_wrap()
             .child(button("reply-" + id, "Reply", cx => this.startDraft(cx, { thread: id }), "quiet"))
             .when(historical, row => row.child(button("revision-" + id, "Open reviewed revision", cx => {
-              if (this.draft) { this.error = "Finish or cancel the open comment first."; cx.notify(); return; }
+              if (this.draft) { this.error = openDraftWarning; cx.notify(); return; }
               this.openDocument(cx, { ...node, revision: root.revision });
             }))));
         return v_flex().gap(8).child(card)
@@ -491,6 +541,20 @@ export default class Workspace extends View {
       const discussion = v_flex().rounded(9).border_1().border_color(t.border).bg(t.surface)
         .when(grouped.size > 0, el => el.child(
           div().px(14).py(10).font_semibold().child(named("discussion", "Document discussion"))));
+      const key = this.reviewKey();
+      const issue = this.reviewIssue?.key === key ? this.reviewIssue : null;
+      const posted = !this.draft && this.reviewPost?.key === key;
+      if (posted) discussion.child(meta(this.reviewPost.label).role("status").px(12).py(8));
+      if (issue) {
+        const message = issue.append ? "Could not load more comments." :
+          posted ? "Could not refresh comments." : "Could not load comments.";
+        discussion.child(div().role("alert").px(12).py(8).child(message + " " + issue.reason));
+        if (!issue.append && this.review?.items.length) {
+          discussion.child(meta("Comments may be outdated.").px(12));
+        }
+        discussion.child(button("retry-review", "Retry loading comments", cx => this.retryReview(cx), "quiet")
+          .self_start().ml(4));
+      }
       if (this.draft && !this.draft.anchor.thread) {
         discussion.child(composer());
       }
@@ -498,7 +562,7 @@ export default class Workspace extends View {
       if (earlierThreads.length) discussion.child(v_flex()
         .child(meta("Earlier revisions").font_semibold().px(14).py(8).bg(t.raised))
         .children(earlierThreads.map(thread => renderThread(thread, true))));
-      if (this.review?.cursor) discussion.child(button("camp-more-review", "Load more comments",
+      if (this.review?.cursor && (!issue || issue.append)) discussion.child(button("camp-more-review", "Load more comments",
         cx => this.run(cx, () => this.loadReview(true)), "quiet").self_start().ml(4));
       if (!this.draft || this.draft.anchor.thread) {
         discussion.child(button("comment-document", named("discussion", "Add a comment…"), cx =>
