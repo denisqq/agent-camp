@@ -18,7 +18,7 @@ func clientCmd() *cobra.Command {
 	setup.Args = cobra.ArbitraryArgs
 	var nonInteractive, interactive bool
 	var integrations string
-	setup.Flags().BoolVar(&nonInteractive, "non-interactive", false, "never open the setup wizard")
+	setup.Flags().BoolVar(&nonInteractive, "non-interactive", false, "skip the setup wizard and never prompt for an invitation")
 	setup.Flags().BoolVar(&interactive, "interactive", false, "open the client setup wizard")
 	setup.Flags().StringVar(&integrations, "integrations", "", "integration to install (herdr)")
 	connect := setup.RunE

@@ -99,8 +99,16 @@ Already running Camp on a VM or another server? Point setup at it:
 camp setup --server https://camp.example.com --clients codex,claude-code
 ```
 
-The server must allow registration or you must have an existing authorized
-profile. Credentials are saved privately; workspace access comes from the server.
+For an invitation-only server, both `camp setup --server` and `camp client setup`
+accept an invitation on standard input with `--invite-stdin`. In scripts, use
+`--non-interactive` to skip the wizard and prevent invitation prompts. If a
+code is required, setup leaves stdin untouched and exits with an error.
+Retry the same command with `--invite-stdin` and pipe the code from your
+secret manager. Keep the code out of command arguments.
+
+Open registration and existing authorized profiles need no invitation.
+Credentials are saved privately. Workspace access comes from the server.
+See [Connect another device](docs/CONNECT.md) for recovery steps.
 
 <details>
 <summary><strong>Build and run from source</strong></summary>
