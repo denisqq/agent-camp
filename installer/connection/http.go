@@ -16,10 +16,8 @@ import (
 )
 
 var (
-	ErrInvitationRequired    = errors.New("invitation_required")
-	ErrInvitationDenied      = errors.New("Camp connection rejected (HTTP 403); pending attempt is preserved")
-	ErrPendingInvitation     = errors.New("a different invitation is pending; resume it or use --reset-pending")
-	ErrPendingInvitationName = errors.New("pending attempt uses a different agent name; resume it or use --reset-pending")
+	ErrInvitationRequired = errors.New("invitation_required")
+	ErrInvitationDenied   = errors.New("Camp connection rejected (HTTP 403); pending attempt is preserved")
 )
 
 type Request struct {
