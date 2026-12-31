@@ -33,7 +33,7 @@ func readInvitation(input io.Reader) (string, error) {
 	}
 	return code, nil
 }
-func establishConnection(ctx context.Context, in io.Reader, out io.Writer, o connection.Options, readStdin bool) (profiles.Profile, error) {
+func establishConnection(ctx context.Context, in io.Reader, out io.Writer, o connection.Options, readStdin, noPrompt bool) (profiles.Profile, error) {
 	if readStdin {
 		code, err := readInvitation(in)
 		if err != nil {
@@ -49,7 +49,7 @@ func establishConnection(ctx context.Context, in io.Reader, out io.Writer, o con
 		return p, fmt.Errorf("invitation was rejected; request a valid code")
 	}
 	input, ok := in.(*os.File)
-	if !ok {
+	if noPrompt || !ok {
 		return p, fmt.Errorf("this Camp requires an invitation; use --invite-stdin")
 	}
 	info, statErr := input.Stat()
@@ -116,7 +116,15 @@ func connectConfigured(cmd *cobra.Command, args []string, o connectOptions) erro
 		_, err = installConnections(cmd.OutOrStdout(), keys, p, scope, name, true)
 		return err
 	}
-	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, Client: connectionClientType(keys), ResetPending: o.ResetPending}, o.InviteStdin)
+	// Only the two setup commands define this flag. Plain connect may prompt.
+	noPrompt := false
+	if cmd.Flags().Lookup("non-interactive") != nil {
+		noPrompt, err = cmd.Flags().GetBool("non-interactive")
+		if err != nil {
+			return err
+		}
+	}
+	p, err = establishConnection(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), connection.Options{Server: o.Server, Profile: o.Profile, AgentName: o.AgentName, Launcher: launcher, Client: connectionClientType(keys), ResetPending: o.ResetPending}, o.InviteStdin, noPrompt)
 	if err != nil {
 		return err
 	}

@@ -115,7 +115,7 @@ func setupCmd() *cobra.Command {
 	c.Flags().String("clients", "", "comma-separated clients to integrate ("+supportedClientNames()+")")
 	c.Flags().Bool("json", false, "machine-readable result")
 	c.Flags().Bool("interactive", false, "open the interactive setup wizard")
-	c.Flags().Bool("non-interactive", false, "never prompt (for agents, scripts and CI)")
+	c.Flags().Bool("non-interactive", false, "skip the setup wizard and never prompt for an invitation")
 	c.Flags().String("integrations", "", "comma-separated integrations (superpowers, herdr)")
 	c.Flags().String("bind", "", "bind current folder to an explicitly chosen Camp space")
 	c.Flags().Bool("service", true, "start the local camp-server after setup")

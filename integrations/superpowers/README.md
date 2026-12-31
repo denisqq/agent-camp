@@ -52,6 +52,11 @@ camp setup --non-interactive --server https://camp.example.com \
   --clients codex,claude-code --integrations superpowers --bind SPACE --json
 ```
 
+For a first connection to an invitation-only server, add `--invite-stdin`
+and pipe the code from your secret manager. With `--non-interactive`, setup
+leaves stdin untouched and reports a missing invitation unless you explicitly
+request that input. Keep the code out of command arguments.
+
 This configures source/MCP entries; reload clients and verify activation. A separate
 Superpowers plugin enabled through an app or project scope may still need to be
 disabled in that scope. The installer does not change installed plugin caches or
