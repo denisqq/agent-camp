@@ -1,10 +1,15 @@
 package campcli
 
 import (
+	"bytes"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -98,6 +103,63 @@ func TestInvitationOpenPipe(t *testing.T) {
 				}
 			case <-time.After(time.Second):
 				t.Fatal("waiting for byte 203")
+			}
+		})
+	}
+}
+
+func TestInvitationTerminalBoundary(t *testing.T) {
+	c := strings.Repeat("x", 200)
+	for i, tc := range []struct {
+		input, want string
+		readErr     error
+	}{
+		{"abc\n", "abc", nil}, {"abc", "", nil}, {"abc\nnext\n", "", nil},
+		{c + "\r\n", c, nil}, {c + " \n", c, nil}, {c + "  \n", "", nil},
+		{c + "  y\n", "", nil}, {strings.Repeat("x", 4096), "", nil},
+		{strings.Repeat("x", 4095) + "\n", "", nil}, {"", "", io.EOF},
+		{"private\n", "", errors.New("private error")},
+	} {
+		calls := 0
+		got, err := readInvitationTerminal(invitationReaderFunc(func(p []byte) (int, error) {
+			calls++
+			if calls > 1 {
+				t.Fatal("attempt to read the next terminal line")
+			}
+			if len(p) != 4096 {
+				t.Errorf("case %d: unexpected terminal buffer size %d", i, len(p))
+			}
+			return copy(p, tc.input), tc.readErr
+		}))
+		if calls != 1 || got != tc.want || (err == nil) != (tc.want != "") || (err != nil && (strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), c))) {
+			t.Errorf("case %d: unexpected terminal result", i)
+		}
+	}
+}
+
+func TestInvitationRejectedBeforeProvision(t *testing.T) {
+	for _, entry := range []string{"setup --clients codex", "client setup codex", "connect codex", "client connect codex"} {
+		t.Run(entry, func(t *testing.T) {
+			home := adapterCLIHome(t)
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer server.Close()
+			cmd := NewRoot()
+			cmd.SetArgs(append(strings.Fields(entry), "--server", server.URL, "--profile", "work", "--invite-stdin", "--json"))
+			const code = "private-invitation"
+			cmd.SetIn(strings.NewReader(code + strings.Repeat(" ", 202-len(code)) + "another\n"))
+			var out, diag bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&diag)
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "too long") || calls.Load() != 0 || out.Len() != 0 || strings.Contains(err.Error()+diag.String(), code) {
+				t.Fatal("expected local rejection without transmission or disclosure")
+			}
+			if _, err := os.Stat(filepath.Join(home, ".codex", "config.toml")); !os.IsNotExist(err) {
+				t.Fatal("unexpected client configuration")
 			}
 		})
 	}

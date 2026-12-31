@@ -76,6 +76,13 @@ camp connect codex hermes --server https://camp.example.com
 Paste the invitation code when prompted. For automation, provide it on stdin
 with `--invite-stdin`, never as a command-line argument.
 
+Enter one code of up to 200 bytes. In a terminal, press Enter to finish.
+Ctrl+D after the code can leave the line incomplete. Camp rejects a terminal
+line without a newline. Keep the entire line within 202 bytes, including
+spaces and the LF or CRLF ending. A file or pipe ending without a newline
+can contain up to 201 bytes on the first line. If the input is rejected,
+use a new pipe for the retry so leftover bytes cannot become the next code.
+
 ### Resume an interrupted invitation
 
 Resuming a replacement can switch the profile from the old agent to the new

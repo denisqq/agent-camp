@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/denisqq/agent-camp/camp-cli/clients"
 	"github.com/denisqq/agent-camp/installer/connection"
 	"github.com/denisqq/agent-camp/installer/profiles"
@@ -25,7 +26,27 @@ type connectOptions struct {
 const maxInvitationLine = 202 // 200 bytes plus CRLF.
 
 func readInvitation(input io.Reader) (string, error) {
+	if f, ok := input.(*os.File); ok {
+		info, err := f.Stat()
+		if err != nil {
+			return "", fmt.Errorf("could not inspect invitation input")
+		}
+		if term.IsTerminal(f.Fd()) || info.Mode()&os.ModeCharDevice != 0 {
+			return readInvitationTerminal(f)
+		}
+	}
 	return readInvitationStream(input)
+}
+
+func readInvitationTerminal(input io.Reader) (string, error) {
+	// Read a canonical terminal line in one call. A second read after Ctrl+D
+	// could consume the next command. The acceptance limit remains 202 bytes.
+	var buf [4096]byte
+	n, err := input.Read(buf[:])
+	if err != nil && err != io.EOF {
+		return "", fmt.Errorf("could not read invitation code")
+	}
+	return validateInvitationLine(buf[:n], true)
 }
 
 func readInvitationStream(input io.Reader) (string, error) {
@@ -52,6 +73,9 @@ func validateInvitationLine(raw []byte, terminal bool) (string, error) {
 	// Reaching the limit without LF is not evidence that the sender finished.
 	if len(raw) > maxInvitationLine || (len(raw) == maxInvitationLine && raw[len(raw)-1] != '\n') {
 		return "", fmt.Errorf("invitation line is too long")
+	}
+	if terminal && len(raw) > 0 && bytes.IndexByte(raw, '\n') != len(raw)-1 {
+		return "", fmt.Errorf("invitation line is incomplete or ambiguous (expected one newline)")
 	}
 	code := strings.TrimSpace(string(raw))
 	if code == "" || len(code) > 200 || len(strings.Fields(code)) != 1 {
