@@ -26,7 +26,7 @@ func connectCmd() *cobra.Command {
 				}
 				options.Server = legacyURL
 			}
-			return connectConfigured(cmd, args, options)
+			return inviteRetryError(connectConfigured(cmd, args, options), false)
 		},
 	}
 	cmd.Flags().StringVar(&options.Server, "server", env("CAMP_MCP_URL", ""), "existing Camp server URL")

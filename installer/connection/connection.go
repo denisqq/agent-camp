@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -16,6 +17,14 @@ import (
 	"github.com/denisqq/agent-camp/installer/profiles"
 	"github.com/denisqq/agent-camp/internal/config"
 	"github.com/denisqq/agent-camp/internal/credstore"
+)
+
+var (
+	ErrPendingInvitation = errors.New("a different invitation is pending; resume it or use --reset-pending")
+	// Keep identical legacy text for name conflicts while letting the CLI
+	// distinguish whether the saved request already includes an invitation.
+	ErrPendingInvitationName = errors.New("pending attempt uses a different agent name; resume it or use --reset-pending")
+	ErrPendingName           = errors.New("pending attempt uses a different agent name; resume it or use --reset-pending")
 )
 
 var validIdentifier = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -198,11 +207,14 @@ func Connect(ctx context.Context, o Options) (profiles.Profile, error) {
 		attempt = pending{Server: p.ServerURL, Profile: p.Name, AdmissionToken: o.AdmissionToken, Request: Request{ClaimID: claimID, Credential: credential, Name: name, Client: o.Client, Invitation: o.Invitation}}
 	} else {
 		if o.AgentName != "" && o.AgentName != attempt.Request.Name {
-			return p, fmt.Errorf("pending attempt uses a different agent name; resume it or use --reset-pending")
+			if attempt.Request.Invitation != "" {
+				return p, ErrPendingInvitationName
+			}
+			return p, ErrPendingName
 		}
 		if o.Invitation != "" && o.Invitation != attempt.Request.Invitation {
 			if !attempt.InvitationRequired {
-				return p, fmt.Errorf("a different invitation is pending; resume it or use --reset-pending")
+				return p, ErrPendingInvitation
 			}
 			attempt.Request.Invitation = o.Invitation
 			attempt.InvitationRequired = false

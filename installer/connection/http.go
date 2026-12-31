@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-var ErrInvitationRequired = errors.New("invitation_required")
+var (
+	ErrInvitationRequired = errors.New("invitation_required")
+	ErrInvitationDenied   = errors.New("Camp connection rejected (HTTP 403); pending attempt is preserved")
+)
 
 type Request struct {
 	ClaimID    string `json:"claim_id"`
@@ -93,6 +96,9 @@ func (h HTTP) Provision(ctx context.Context, server, token string, in Request) (
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&failure)
 		if resp.StatusCode == 403 && failure.Error == "invitation_required" {
 			return out, ErrInvitationRequired
+		}
+		if resp.StatusCode == http.StatusForbidden && in.Invitation != "" {
+			return out, ErrInvitationDenied
 		}
 		if resp.StatusCode == 404 {
 			return out, fmt.Errorf("server does not support device connections; upgrade the Camp server")

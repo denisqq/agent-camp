@@ -77,7 +77,7 @@ func setupCmd() *cobra.Command {
 			bindProfile := "local"
 			if serverAddr != "" {
 				if err := connectConfigured(cmd, clientList, connectOptions{Server: serverAddr, Profile: profileName, AgentName: name, InviteStdin: inviteStdin, JSON: jsonOut}); err != nil {
-					return err
+					return inviteRetryError(err, true)
 				}
 			} else if err := setupRun(cmd.Context(), "", name, clientList, jsonOut, startService); err != nil {
 				return err

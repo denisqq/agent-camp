@@ -76,6 +76,59 @@ camp connect codex hermes --server https://camp.example.com
 Paste the invitation code when prompted. For automation, provide it on stdin
 with `--invite-stdin`, never as a command-line argument.
 
+### Resume an interrupted invitation
+
+Resuming a replacement can switch the profile from the old agent to the new
+one. Check which identity you want before resuming. Restart the client's
+bridge process after switching, as an existing process can keep using the
+old credential. Ask the owner to revoke any unwanted access.
+
+If you ran `camp setup` or `camp client setup` without selecting clients, use
+`camp connect generic` instead of `camp connect codex` in the examples.
+
+If you lost the response, the device may already be registered. Resume the
+saved attempt with the original server, profile, clients and agent name. Omit
+`--invite-stdin` and `--reset-pending`. Do not supply another code. For example,
+if you originally chose Codex, profile `work` and agent name `laptop`, run
+
+```bash
+camp connect codex --server https://camp.example.com --profile work --agent-name laptop
+```
+
+If Camp simply asks for an invitation on a new device, give it the code
+when prompted. No reset is needed. A different agent name can also prevent
+a retry. Restore the original name.
+
+HTTP 403 means the current request was denied. An earlier request may have
+succeeded even if the invitation has since been revoked. If the retry is
+denied again, stop and ask the owner to check for an existing registration.
+
+### Start over with a replacement invitation
+
+Only abandon a saved attempt after checking with the owner. Resetting
+discards the local attempt and **does not revoke any active agent**.
+Without a new code, an existing profile may keep its old access. To supply
+a valid replacement code privately in Bash, run
+
+```bash
+(
+  read -rs -p 'Replacement invitation: ' invitation || exit 1
+  printf '\n'
+  printf '%s\n' "$invitation" | camp connect codex --server https://camp.example.com \
+    --profile work --agent-name laptop --reset-pending --invite-stdin
+)
+```
+
+Use `camp connect` for this step even if you started with `camp setup --server`.
+Pass the clients from `setup --clients` as positional arguments. Use
+`connect --agent-name` for `setup --name`. The `connect --name` flag names the
+server entry in a client. Handle any setup-specific integrations and
+`--bind` separately.
+
+If the command returned a JSON profile with a `pending` list, the connection
+already succeeded. Fix the installation error and retry **all** listed
+clients with the same profile, without a new code or a reset.
+
 ## Add clients to a saved connection
 
 Use the profile name printed when you connected:
