@@ -1,14 +1,18 @@
 package connection
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/denisqq/agent-camp/installer/profiles"
@@ -266,5 +270,71 @@ func TestConnectionSendsClientTypeOnNewClaimOnly(t *testing.T) {
 	defer mu.Unlock()
 	if strings.Join(clients, ",") != "codex," {
 		t.Fatalf("client types sent: %q", clients)
+	}
+}
+
+func TestInvitationRetryErrors(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var req Request
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			t.Error("bad request")
+			return
+		}
+		if req.Invitation == "conflict" {
+			w.WriteHeader(http.StatusConflict)
+		} else {
+			w.WriteHeader(http.StatusForbidden)
+		}
+		if req.Invitation == "required" {
+			fmt.Fprint(w, `{"error":"invitation_required"}`)
+			return
+		}
+		fmt.Fprint(w, `{"error":"private-marker"}`)
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	for _, tc := range []struct{ code, status string }{
+		{"", "HTTP 403"}, {"conflict", "HTTP 409"}, {"required", "invitation_required"},
+	} {
+		_, err := (HTTP{}).Provision(ctx, server.URL, "", Request{Invitation: tc.code})
+		if err == nil || errors.Is(err, ErrInvitationDenied) || !strings.Contains(err.Error(), tc.status) || strings.Contains(err.Error(), "private-marker") {
+			t.Error("unexpected status classification", tc.status)
+		}
+		if tc.code == "required" && err != ErrInvitationRequired {
+			t.Error("prompt contract changed")
+		}
+	}
+	o := Options{ConfigDir: t.TempDir(), Server: server.URL, AgentName: "original", Invitation: "denied"}
+	for _, code := range []string{"denied", ""} {
+		o.Invitation = code
+		_, err := Connect(ctx, o)
+		if !errors.Is(err, ErrInvitationDenied) || err.Error() != "Camp connection rejected (HTTP 403); pending attempt is preserved" {
+			t.Error("wrong denial on initial request or retry")
+		}
+	}
+	paths, err := filepath.Glob(filepath.Join(o.ConfigDir, "profiles", "connection-*.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatal("missing saved attempt")
+	}
+	saved, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := calls.Load()
+	for _, tc := range []struct {
+		name, code string
+		want       error
+	}{
+		{"changed", "", ErrPendingInvitationName}, {"original", "different", ErrPendingInvitation},
+	} {
+		o.AgentName, o.Invitation = tc.name, tc.code
+		if _, err := Connect(ctx, o); !errors.Is(err, tc.want) {
+			t.Error("wrong conflict classification", tc.want)
+		}
+		if after, err := os.ReadFile(paths[0]); err != nil || !bytes.Equal(saved, after) || calls.Load() != before {
+			t.Fatal("conflict changed or resubmitted the attempt")
+		}
 	}
 }

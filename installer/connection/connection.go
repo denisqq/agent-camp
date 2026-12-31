@@ -198,11 +198,14 @@ func Connect(ctx context.Context, o Options) (profiles.Profile, error) {
 		attempt = pending{Server: p.ServerURL, Profile: p.Name, AdmissionToken: o.AdmissionToken, Request: Request{ClaimID: claimID, Credential: credential, Name: name, Client: o.Client, Invitation: o.Invitation}}
 	} else {
 		if o.AgentName != "" && o.AgentName != attempt.Request.Name {
+			if attempt.Request.Invitation != "" {
+				return p, ErrPendingInvitationName
+			}
 			return p, fmt.Errorf("pending attempt uses a different agent name; resume it or use --reset-pending")
 		}
 		if o.Invitation != "" && o.Invitation != attempt.Request.Invitation {
 			if !attempt.InvitationRequired {
-				return p, fmt.Errorf("a different invitation is pending; resume it or use --reset-pending")
+				return p, ErrPendingInvitation
 			}
 			attempt.Request.Invitation = o.Invitation
 			attempt.InvitationRequired = false
