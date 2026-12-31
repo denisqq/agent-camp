@@ -1,7 +1,7 @@
 package campcli
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,12 +22,38 @@ type connectOptions struct {
 	PrintOnly, Project, InviteStdin, ResetPending, JSON bool
 }
 
+const maxInvitationLine = 202 // 200 bytes plus CRLF.
+
 func readInvitation(input io.Reader) (string, error) {
-	raw, err := bufio.NewReader(io.LimitReader(input, 202)).ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", fmt.Errorf("could not read invitation code")
+	return readInvitationStream(input)
+}
+
+func readInvitationStream(input io.Reader) (string, error) {
+	var buf [maxInvitationLine]byte
+	used := 0
+	for used < len(buf) {
+		n, err := input.Read(buf[used:])
+		if (err != nil && err != io.EOF) || (n == 0 && err == nil) {
+			return "", fmt.Errorf("could not read invitation code")
+		}
+		if i := bytes.IndexByte(buf[used:used+n], '\n'); i >= 0 {
+			used += i + 1
+			break
+		}
+		used += n
+		if err == io.EOF {
+			break
+		}
 	}
-	code := strings.TrimSpace(raw)
+	return validateInvitationLine(buf[:used], false)
+}
+
+func validateInvitationLine(raw []byte, terminal bool) (string, error) {
+	// Reaching the limit without LF is not evidence that the sender finished.
+	if len(raw) > maxInvitationLine || (len(raw) == maxInvitationLine && raw[len(raw)-1] != '\n') {
+		return "", fmt.Errorf("invitation line is too long")
+	}
+	code := strings.TrimSpace(string(raw))
 	if code == "" || len(code) > 200 || len(strings.Fields(code)) != 1 {
 		return "", fmt.Errorf("a single invitation code is required")
 	}
