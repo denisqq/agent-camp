@@ -111,3 +111,26 @@ func TestInviteRetryGuidanceBeforeInvitation(t *testing.T) {
 		t.Fatal("wrong advice before supplying an invitation")
 	}
 }
+
+func TestInviteRetryGuidanceWithoutClients(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	for _, entry := range []string{"setup", "client setup"} {
+		t.Run(entry, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(home, "private"))
+			cmd := NewRoot()
+			cmd.SetIn(strings.NewReader("private-code\n"))
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			cmd.SetArgs(append(strings.Fields(entry), "--server", server.URL, "--non-interactive", "--invite-stdin"))
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "HTTP 403") || !strings.Contains(err.Error(), "camp connect generic") {
+				t.Fatal("no usable recovery command for a profile without clients")
+			}
+		})
+	}
+}

@@ -78,6 +78,14 @@ with `--invite-stdin`, never as a command-line argument.
 
 ### Resume an interrupted invitation
 
+Resuming a replacement can switch the profile from the old agent to the new
+one. Check which identity you want before resuming. Restart the client's
+bridge process after switching, as an existing process can keep using the
+old credential. Ask the owner to revoke any unwanted access.
+
+If you ran `camp setup` or `camp client setup` without selecting clients, use
+`camp connect generic` instead of `camp connect codex` in the examples.
+
 If you lost the response, the device may already be registered. Resume the
 saved attempt with the original server, profile, clients and agent name. Omit
 `--invite-stdin` and `--reset-pending`. Do not supply another code. For example,
@@ -116,11 +124,6 @@ Pass the clients from `setup --clients` as positional arguments. Use
 `connect --agent-name` for `setup --name`. The `connect --name` flag names the
 server entry in a client. Handle any setup-specific integrations and
 `--bind` separately.
-
-Resuming a replacement can switch the profile from the old agent to the new
-one. Check which identity you want before resuming. Restart the client's
-bridge process after switching, as an existing process can keep using the
-old credential. Ask the owner to revoke any unwanted access.
 
 If the command returned a JSON profile with a `pending` list, the connection
 already succeeded. Fix the installation error and retry **all** listed

@@ -27,7 +27,7 @@ func inviteRetryError(err error, setup bool) error {
 		" Omit --invite-stdin and do not supply a new code. Do not repeat --reset-pending when resuming." +
 		" Resuming a replacement can switch this profile to the new agent. Restart the bridge after switching." +
 		"\nOnly to abandon the saved attempt, check with the owner first, then use camp connect with --reset-pending and a valid invitation." +
-		" Resetting does not revoke an active agent."
+		" Resetting does not revoke an active agent. If you selected no clients, use camp connect generic."
 	if setup {
 		msg += " Pass clients as positional arguments. Use --agent-name for the agent name you supplied with setup --name."
 	}
