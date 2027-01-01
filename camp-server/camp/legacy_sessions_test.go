@@ -278,17 +278,31 @@ func TestLegacyDryRunAndReplay(t *testing.T) {
 	if r := f.run("dr-1", page(1, 0)); r.Status != "no_changes" {
 		t.Fatalf("page 1: %+v", r)
 	}
-	// Dry-run of page 2: the cursor advances but no confirmation is credited;
-	// the normal run that finishes the chain credits it.
+	// A dry-run page in the middle of the chain resets it: the normal run
+	// that finishes the chain earns nothing. Only an unbroken normal chain does.
 	f.svc.Executor = page(2, 0)
 	if r, err := f.svc.Run(f.ctx, f.bob, RunRequest{SessionID: f.sid, OperationID: "dr-2", DryRun: true, Code: "run"}); err != nil || r.Status != "no_changes" {
 		t.Fatalf("dry-run page: %+v %v", r, err)
 	}
+	f.svc.Executor = nil
 	if r := f.run("dr-3", page(3, 0)); r.Status != "no_changes" {
 		t.Fatalf("page 3 normal: %+v", r)
 	}
-	if r := f.run("dr-5", writeY("edited\ntail")); r.Status != "completed" {
-		t.Fatalf("normal completion should prove coverage: %+v", r)
+	if r := f.run("dr-4", writeY("edited\ntail")); r.Status != "failed" {
+		t.Fatalf("a chain with a dry-run page must not prove coverage: %+v", r)
+	}
+	// The same chain read again entirely in normal runs, across separate runs, proves it.
+	if r := f.run("dr-5", page(1, 0)); r.Status != "no_changes" {
+		t.Fatalf("restart page 1: %+v", r)
+	}
+	if r := f.run("dr-6", page(2, 0)); r.Status != "no_changes" {
+		t.Fatalf("page 2 normal: %+v", r)
+	}
+	if r := f.run("dr-7", page(3, 0)); r.Status != "no_changes" {
+		t.Fatalf("page 3 normal: %+v", r)
+	}
+	if r := f.run("dr-8", writeY("edited\ntail")); r.Status != "completed" {
+		t.Fatalf("unbroken normal chain should prove coverage: %+v", r)
 	}
 	// Reverse order: a dry-run that finishes the chain proves nothing.
 	h := newLegacyFixture(t)

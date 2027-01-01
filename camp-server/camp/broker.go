@@ -48,6 +48,7 @@ type Execution struct {
 	// revision read in full); legacy marks a session whose earlier reads
 	// predate page boundaries and therefore need that proof to replace text.
 	fullReads map[string]string
+	fullChain map[string]readCursor
 	legacy    bool
 }
 type Broker struct {

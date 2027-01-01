@@ -57,6 +57,10 @@ type SessionState struct {
 	// in full from line 1 to the end. It is the only proof of coverage for
 	// legacy sessions and is never transferred to another revision.
 	FullReads map[string]string `json:"full_reads,omitempty"`
+	// FullChain is the progress of a complete read whose pages were all read
+	// in normal runs; a dry-run page resets it, so only an unbroken normal
+	// chain earns FullReads.
+	FullChain map[string]readCursor `json:"full_chain,omitempty"`
 	// LegacyCoverage marks a session that ran on a server without page
 	// boundaries: its earlier reads cannot be trusted as complete.
 	LegacyCoverage bool      `json:"legacy_coverage,omitempty"`
@@ -271,7 +275,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	e := &Execution{
 		Principal: p, Primary: st.Primary, Snapshots: st.Snapshots,
 		Staged: map[string]Revision{}, CursorKey: st.CursorKey, reads: st.Reads.clone(),
-		partialReads: maps.Clone(st.PartialReads), fullReads: maps.Clone(st.FullReads), legacy: st.LegacyCoverage,
+		partialReads: maps.Clone(st.PartialReads), fullReads: maps.Clone(st.FullReads), fullChain: maps.Clone(st.FullChain), legacy: st.LegacyCoverage,
 	}
 	if !r.DryRun {
 		e.stagedReads = make(sessionReads)
@@ -314,6 +318,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	protected := st.Reads
 	protectedPartial := st.PartialReads
 	protectedFull := st.FullReads
+	protectedChain := st.FullChain
 	// Full-read confirmations are credited only with a delivered receipt:
 	// the early checkpoint below never carries them.
 	if runerr == nil && (len(e.reads) > len(st.Reads) || len(e.stagedReads) > 0 || e.hasNewPartialRead(st.PartialReads)) {
@@ -337,6 +342,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		protected = checkpoint.Reads
 		protectedPartial = checkpoint.PartialReads
 		protectedFull = checkpoint.FullReads
+		protectedChain = checkpoint.FullChain
 	}
 	var deletionReceipt bool
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
@@ -397,9 +403,11 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 			st.Reads = protected.clone()
 			st.PartialReads = protectedPartial
 			st.FullReads = protectedFull
+			st.FullChain = protectedChain
 		} else {
 			st.PartialReads = e.partialReads
 			st.FullReads = e.fullReads
+			st.FullChain = e.fullChain
 		}
 		if result.Status == "completed" {
 			e.acceptReads(st.Reads)
