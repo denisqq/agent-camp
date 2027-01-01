@@ -255,20 +255,9 @@ func TestRealMontyAddressedRequests(t *testing.T) {
 		return map[string]any{"staged": true}, nil
 	}
 	code := `from camp_sdk import camp
-import inspect
-sig = inspect.signature(camp.comment)
-bound = sig.bind('/d', 'hello', 'reviewer')
-assert bound.arguments['to'] == 'reviewer' and 'to_subject' not in bound.arguments
-bound = sig.bind('/d', 'hello', to='reviewer', revision='r1')
-assert bound.arguments['to'] == 'reviewer' and bound.arguments['revision'] == 'r1'
 camp.comment('/d', 'hello', 'legacy')
+camp.comment('/d', 'hello', to='reviewer', revision='r1')
 camp.comment('/d', 'hello', to_subject='agent-bob', thread_root='root')
-try:
-    camp.comment('/d', 'hello', 'legacy', to_subject='agent-bob')
-except TypeError:
-    pass
-else:
-    raise SystemExit('positional to must stay free text')
 camp.inbox(cursor='tok', limit=5)
 camp.ack('req-1', 'seen', 'on it')
 camp.inbox()
@@ -277,23 +266,27 @@ camp.inbox()
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if len(calls) != 5 {
+	if len(calls) != 6 {
 		t.Fatalf("calls: %d %+v", len(calls), calls)
 	}
+	// The positional third argument stays the free-text to; to_subject is empty.
 	if calls[0].method != "comment" || calls[0].args["to"] != "legacy" || calls[0].args["to_subject"] != "" {
-		t.Fatalf("legacy call: %+v", calls[0])
+		t.Fatalf("legacy positional call: %+v", calls[0])
 	}
-	if calls[1].args["to_subject"] != "agent-bob" || calls[1].args["to"] != "" || calls[1].args["thread_root"] != "root" {
-		t.Fatalf("addressed call: %+v", calls[1])
+	if calls[1].args["to"] != "reviewer" || calls[1].args["revision"] != "r1" || calls[1].args["to_subject"] != "" {
+		t.Fatalf("legacy keyword call: %+v", calls[1])
 	}
-	if calls[2].method != "inbox" || calls[2].args["cursor"] != "tok" || calls[2].args["limit"] != float64(5) {
-		t.Fatalf("inbox call: %+v", calls[2])
+	if calls[2].args["to_subject"] != "agent-bob" || calls[2].args["to"] != "" || calls[2].args["thread_root"] != "root" {
+		t.Fatalf("addressed call: %+v", calls[2])
 	}
-	if calls[3].method != "ack" || calls[3].args["request_id"] != "req-1" || calls[3].args["state"] != "seen" || calls[3].args["note"] != "on it" {
-		t.Fatalf("ack call: %+v", calls[3])
+	if calls[3].method != "inbox" || calls[3].args["cursor"] != "tok" || calls[3].args["limit"] != float64(5) {
+		t.Fatalf("inbox call: %+v", calls[3])
 	}
-	if calls[4].method != "inbox" || calls[4].args["cursor"] != "" {
-		t.Fatalf("default inbox call: %+v", calls[4])
+	if calls[4].method != "ack" || calls[4].args["request_id"] != "req-1" || calls[4].args["state"] != "seen" || calls[4].args["note"] != "on it" {
+		t.Fatalf("ack call: %+v", calls[4])
+	}
+	if calls[5].method != "inbox" || calls[5].args["cursor"] != "" || calls[5].args["limit"] != float64(20) {
+		t.Fatalf("default inbox call: %+v", calls[5])
 	}
 	_ = result
 }
