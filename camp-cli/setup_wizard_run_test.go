@@ -127,3 +127,42 @@ func TestClineWizardSelection(t *testing.T) {
 		t.Fatalf("lost explicit selection: %v %v", c.Clients, err)
 	}
 }
+
+func TestSQLitePathWizard(t *testing.T) {
+	sqlitePathHome(t)
+	for _, tc := range []struct {
+		action, server string
+		saved          bool
+		want           string
+	}{
+		{"setup", "", false, ""}, {"agents", "", false, ""},
+		{"setup", "", true, "setup check"}, {"setup", "http://127.0.0.1:8000", false, "setup check"},
+		{"integrations", "", true, "connect check"}, {"doctor", "", true, "check"},
+	} {
+		for _, install := range []bool{false, true} {
+			var calls []string
+			ops := wizardOperations{
+				Setup:   func(context.Context, setupChoices) error { calls = append(calls, "setup"); return nil },
+				Connect: func(context.Context, setupChoices) error { calls = append(calls, "connect"); return nil },
+				Check:   func(context.Context, string) error { calls = append(calls, "check"); return nil },
+				Install: func(context.Context, sp.Plan) error { calls = append(calls, "install"); return nil },
+				Bind:    func(context.Context, setupChoices) error { calls = append(calls, "bind"); return nil },
+			}
+			c := setupChoices{Action: tc.action, Server: tc.server, UseProfile: tc.saved, Superpowers: install, Bind: tc.want == ""}
+			err := executeWizardChoices(t.Context(), c, &sp.Plan{}, ops)
+			if tc.want == "" {
+				if err == nil || !strings.Contains(err.Error(), "sqlite_path_conflict") || len(calls) != 0 {
+					t.Errorf("%s: expected refusal before operations, got %v %v", tc.action, calls, err)
+				}
+				continue
+			}
+			want := tc.want
+			if install && tc.action != "doctor" {
+				want = "install " + want
+			}
+			if err != nil || strings.Join(calls, " ") != want {
+				t.Errorf("%s: want %s, got %v %v", tc.action, want, calls, err)
+			}
+		}
+	}
+}
