@@ -2,6 +2,7 @@ package camp
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -163,4 +164,47 @@ func TestPartialReadOfStaging(t *testing.T) {
 	if err == nil || !strings.Contains(SafeCallbackError(err), "camp.patch") {
 		t.Fatalf("expected partial read guidance, got %v", err)
 	}
+}
+
+func TestPartialReadLegacySession(t *testing.T) {
+	ctx, b, p, _ := setupBroker(t)
+	before := commitProbeDoc(t, ctx, b, p, "/target", "heading\ntail")
+	svc, req := receiptSession(t, b, p, nil)
+	sess := SessionView{ID: req.SessionID}
+	runSteps(t, ctx, svc, p, sess, "no_changes", "read-target")
+
+	// Older servers saved the revision but no page boundaries.
+	st, tag, err := svc.State.Session(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.PartialReads = nil
+	if _, err := svc.State.SaveSession(ctx, &st, tag); err != nil {
+		t.Fatal(err)
+	}
+	runSteps(t, ctx, svc, p, sess, "no_changes", "refresh")
+	runSteps(t, ctx, svc, p, sess, "failed", "write-target")
+	head, err := b.Store.Load(ctx, "alice")
+	if err != nil || head.Commit != before.Commit {
+		t.Fatal("replacement after upgrade advanced HEAD")
+	}
+	runSteps(t, ctx, svc, p, sess, "no_changes", "read-target")
+
+	// A persisted empty map must remain distinct from legacy state.
+	st, tag, err = svc.State.Session(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored SessionState
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.State.SaveSession(ctx, &restored, tag); err != nil {
+		t.Fatal(err)
+	}
+	runSteps(t, ctx, svc, p, sess, "completed", "write-target")
 }

@@ -312,6 +312,8 @@ For a truncated read, continue using `next_line` and `next_offset`; the
 `next_separator` field preserves text when joining chunks. After a partial
 read in the primary space, use `camp.patch()` for a local edit. To replace the
 text with `camp.write()`, first read the entire revision in order in that session.
+If you resume a session after a server upgrade, Camp may also require a new
+full read of a document whose earlier read had no recorded page boundaries.
 [Explore the document model →](docs/MODEL.md)
 
 ## Run it your way

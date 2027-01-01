@@ -38,6 +38,21 @@ type readCursor struct {
 	Offset   int    `json:"offset"`
 }
 
+// Older sessions recorded revisions but no page boundaries. Require a
+// complete reread before replacing those records. Persist even an empty
+// map so restoring a session never reinstates guards cleared by a reread.
+func (st *SessionState) restoreReadGuards() {
+	if st.PartialReads != nil {
+		return
+	}
+	st.PartialReads = make(map[string]readCursor)
+	for key := range st.Reads {
+		if !strings.HasPrefix(key, "/") {
+			st.PartialReads[key] = readCursor{}
+		}
+	}
+}
+
 func (e *Execution) trackPage(rec Record, rev Revision, page map[string]any) {
 	start := readCursor{rev.ID, page["start_line"].(int), page["line_offset"].(int)}
 	var next readCursor

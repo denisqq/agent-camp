@@ -52,7 +52,7 @@ type SessionState struct {
 	Primary      string                `json:"primary"`
 	Snapshots    map[string]Snapshot   `json:"snapshots"`
 	Reads        sessionReads          `json:"reads,omitempty"`
-	PartialReads map[string]readCursor `json:"partial_reads,omitempty"`
+	PartialReads map[string]readCursor `json:"partial_reads"`
 	CursorKey    []byte                `json:"cursor_key"`
 	Created      time.Time             `json:"created"`
 	LastUsed     time.Time             `json:"last_used"`
@@ -139,6 +139,7 @@ func (s *Sessions) load(ctx context.Context, p Principal, id string) (SessionSta
 	if st.SDKVersion != "v1" {
 		return SessionState{}, "", errors.New("unsupported session SDK")
 	}
+	st.restoreReadGuards()
 	return st, tag, nil
 }
 

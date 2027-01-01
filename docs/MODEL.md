@@ -153,8 +153,11 @@ page on its own cannot establish complete coverage.
 This guard tracks the latest sequence of SDK reads in the session. It cannot
 verify how you used the pages. A new session or a write without an earlier
 read has no such protection. Session state in the control database tracks
-record IDs, paths, revision IDs and continuation positions. Existing sessions
-begin tracking partial reads when the updated server handles them.
+record IDs, paths, revision IDs and continuation positions. A session from an
+older server may list the records it read without recording page boundaries.
+Camp treats each such record as partially read until you read it in full.
+Refreshing the snapshot or replaying an earlier receipt does not count as a
+new read. You can still patch a unique match.
 
 ### Deletion receipts
 
