@@ -325,11 +325,8 @@ func setupStorageCmd() *cobra.Command {
 		Short: "Configure workspace storage (local directory or S3)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := config.DiscoverPath()
-			cfg, err := config.Load(path, config.Overrides{})
+			cfg, err := setup.LoadForLocalSave(path)
 			if err != nil {
-				return err
-			}
-			if err := cfg.CheckSQLitePaths(false); err != nil {
 				return err
 			}
 			cfg.Storage.Mode = mode

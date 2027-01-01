@@ -51,8 +51,29 @@ func ConfigureMigratedDatabase(path, driver, source string) error {
 // CheckDatabasePaths checks local setup before integrations or runtime
 // preparation. hasURL conveys a driver hint without consuming credential input.
 func CheckDatabasePaths(path, driver string, hasURL bool) error {
-	_, _, err := databaseSelection(path, driver, hasURL)
-	return err
+	cfg, previous, err := databaseSelection(path, driver, hasURL)
+	if err != nil {
+		return err
+	}
+	// After setup saves the requested choice, the runtime reloads the file
+	// without CLI overrides. An environment override can reselect SQLite.
+	if cfg.Database.Driver == "postgres" && os.Getenv("CAMP_DATABASE_DRIVER") == "sqlite" {
+		if err := cfg.CheckSQLitePaths(true); err != nil {
+			return err
+		}
+	}
+	return checkDatabaseSwitch(previous, cfg.ControlPath, cfg.Database.Driver)
+}
+
+// LoadForLocalSave checks both the saved and effective database before
+// storage or runtime setup. Only database setup may persist a driver switch.
+func LoadForLocalSave(path string) (config.Config, error) {
+	cfg, previous, err := databaseSelection(path, "", false)
+	if err != nil {
+		return config.Config{}, err
+	}
+	cfg.Database.Driver = previous
+	return cfg, nil
 }
 
 func databaseSelection(path, driver string, hasURL bool) (config.Config, string, error) {

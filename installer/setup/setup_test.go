@@ -413,3 +413,26 @@ func TestSQLitePathBeforeRuntime(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLitePathRuntimeSave(t *testing.T) {
+	isolateHome(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "camp.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CAMP_DATABASE_DRIVER", "postgres")
+	t.Setenv("CAMP_ROOT", filepath.Join(dir, "other"))
+	t.Setenv("CAMP_INDEX_PATH", filepath.Join(dir, "camp-data", "index.sqlite"))
+	var conflict *config.SQLitePathError
+	if err := AcquireRuntime(t.Context(), fakeRuntime{fail: true}, "dev", path); !errors.As(err, &conflict) {
+		t.Error("expected conflict before runtime acquisition", err)
+	}
+	t.Setenv("CAMP_INDEX_PATH", "")
+	if err := AcquireRuntime(t.Context(), fakeRuntime{}, "dev", path); err != nil {
+		t.Fatal(err)
+	}
+	if driver, err := savedDatabaseDriver(path); err != nil || driver != "sqlite" {
+		t.Fatal("runtime switched driver", driver, err)
+	}
+}

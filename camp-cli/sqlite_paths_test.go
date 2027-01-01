@@ -213,7 +213,7 @@ func TestSQLitePathService(t *testing.T) {
 }
 
 func TestSQLitePathUpdate(t *testing.T) {
-	for _, state := range []string{"fresh", "restart", "cli-only"} {
+	for _, state := range []string{"fresh", "restart", "temporary postgres", "cli-only"} {
 		t.Run(state, func(t *testing.T) {
 			home := setupServicePaths(t)
 			install := t.TempDir()
@@ -222,6 +222,8 @@ func TestSQLitePathUpdate(t *testing.T) {
 				t.Fatal(err)
 			}
 			switch state {
+			case "temporary postgres":
+				t.Setenv("CAMP_DATABASE_DRIVER", "postgres")
 			case "restart":
 				if err := os.WriteFile(filepath.Join(home, "A", "update-restart"), []byte("pending"), 0600); err != nil {
 					t.Fatal(err)
@@ -252,4 +254,43 @@ func TestSQLitePathUpdate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSQLitePathOverride(t *testing.T) {
+	for _, tc := range []struct{ args, saved, env string }{
+		{"storage --mode file", "sqlite", "postgres"},
+		{"--non-interactive --service=false --json --database postgres", "postgres", "sqlite"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			home := sqlitePathHome(t)
+			t.Setenv("CAMP_DATABASE_DRIVER", tc.env)
+			t.Setenv("CAMP_DATABASE_URL", "postgres://example.invalid/test")
+			if err := os.WriteFile(os.Getenv("CAMP_CONFIG"), []byte(`{"database":{"driver":"`+tc.saved+`"}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			before := adapterSnapshot(t, home)
+			out, msg := sqliteCLI(t, "setup "+tc.args, 1)
+			if !strings.Contains(msg, "sqlite_path_conflict") || !maps.Equal(before, adapterSnapshot(t, home)) {
+				t.Fatal("expected conflict before config or credential changes", msg)
+			}
+			if strings.Contains(tc.args, "--json") && !json.Valid([]byte(out)) {
+				t.Fatal("expected JSON diagnostic")
+			}
+		})
+	}
+	t.Run("storage keeps driver", func(t *testing.T) {
+		sqlitePathHome(t)
+		t.Setenv("CAMP_DATABASE_DRIVER", "postgres")
+		t.Setenv("CAMP_CONTROL_PATH", "")
+		t.Setenv("CAMP_INDEX_PATH", "")
+		if err := os.WriteFile(os.Getenv("CAMP_CONFIG"), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		sqliteCLI(t, "setup storage --mode file", 0)
+		t.Setenv("CAMP_DATABASE_DRIVER", "")
+		cfg, err := config.Load(os.Getenv("CAMP_CONFIG"), config.Overrides{})
+		if err != nil || cfg.Database.Driver != "sqlite" {
+			t.Fatal("storage setup switched database driver", err)
+		}
+	})
 }

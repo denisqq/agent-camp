@@ -92,14 +92,14 @@ func AcquireRuntime(ctx context.Context, acquirer RuntimeAcquirer, version, conf
 	if acquirer == nil {
 		return nil
 	}
-	if _, err := runtimeConfig(configPath); err != nil {
+	if _, err := LoadForLocalSave(configPath); err != nil {
 		return err
 	}
 	paths, err := acquirer.Acquire(ctx, version)
 	if err != nil {
 		return fmt.Errorf("acquire server runtime: %w (previous installation, if any, is untouched)", err)
 	}
-	cfg, err := runtimeConfig(configPath)
+	cfg, err := LoadForLocalSave(configPath)
 	if err != nil {
 		return err
 	}
