@@ -44,6 +44,11 @@ type Execution struct {
 	ackStaged map[string]string
 	// finishing marks the Finish pass, where staged receipts are re-validated.
 	finishing bool
+	// fullReads is the per-record proof of a complete read (record ID to the
+	// revision read in full); legacy marks a session whose earlier reads
+	// predate page boundaries and therefore need that proof to replace text.
+	fullReads map[string]string
+	legacy    bool
 }
 type Broker struct {
 	Store  *Store

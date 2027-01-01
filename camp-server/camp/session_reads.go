@@ -65,6 +65,15 @@ func (e *Execution) trackPage(rec Record, rev Revision, page map[string]any) {
 			if !staged || (!dryRun && rev.ID == rec.Revision) {
 				delete(e.partialReads, rec.ID)
 			}
+			// Only a complete chain over the stored text, finished in a
+			// normal run on the record's current revision, proves coverage.
+			// History, staging and dry-run pages never do.
+			if !staged && !dryRun && rev.ID == rec.Revision {
+				if e.fullReads == nil {
+					e.fullReads = make(map[string]string)
+				}
+				e.fullReads[rec.ID] = rev.ID
+			}
 			return
 		}
 		next = readCursor{rev.ID, page["next_line"].(int), page["next_offset"].(int)}

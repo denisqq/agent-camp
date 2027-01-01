@@ -322,3 +322,34 @@ else:
 		t.Fatalf("sandbox saw %#v", got)
 	}
 }
+
+// The legacy-session refusal reaches the sandbox verbatim and names camp.patch().
+func TestRealMontyLegacyCoverageText(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	result, err := pool.Execute(context.Background(), `from camp_sdk import camp
+try:
+    camp.write('/d', 'replacement')
+except Exception as exc:
+    msg = str(exc)
+else:
+    raise SystemExit('expected an error')
+{'has_patch': 'camp.patch()' in msg, 'has_full': 'in full' in msg, 'text': msg[:44]}`, func(context.Context, string, map[string]any) (any, error) {
+		return nil, camp.ErrLegacyCoverage
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := result.Value.(map[string]any)
+	if text, _ := got["text"].(string); got["has_patch"] != true || got["has_full"] != true || !strings.HasPrefix(text, "Read the current revision in full before") {
+		t.Fatalf("sandbox saw %#v", got)
+	}
+}
