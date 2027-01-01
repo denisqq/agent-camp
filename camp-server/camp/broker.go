@@ -431,6 +431,8 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		return b.spaceMap(ctx, e, space, a)
 	case "activity":
 		return b.activity(ctx, e, space, number(a, "limit", 20))
+	case "inbox":
+		return b.inbox(ctx, e, space, a)
 	case "ack":
 		if space != e.Primary {
 			return nil, ErrDenied
