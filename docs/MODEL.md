@@ -141,11 +141,23 @@ in the same run. Your own accepted edit advances the remembered revision.
 Retrying the old operation ID with identical code returns its original receipt
 if you still have access.
 
-The check uses the last explicit read. Camp cannot tell whether your code used
-the returned text or read enough of the document to replace it safely. A new
-session has no previous reads. Session state stores record IDs, paths and
-revision IDs in the control database. Existing sessions begin tracking reads
-when the updated server handles them.
+After a partial `camp.read()` in the primary space, Camp rejects a
+`camp.write()` that would replace the document text. For a local edit, use
+`camp.patch()` with a unique match. For a full replacement, read from line 1
+at offset 0 and follow each exact `next_line` and `next_offset` on the same
+revision until `truncated` is false. Include each `next_separator` when joining
+the text. You can continue across runs. If you skip a page, start partway
+through the text, or change revisions, restart from the beginning. A final
+page on its own cannot establish complete coverage.
+
+This guard tracks the latest sequence of SDK reads in the session. It cannot
+verify how you used the pages. A new session or a write without an earlier
+read has no such protection. Session state in the control database tracks
+record IDs, paths, revision IDs and continuation positions. A session from an
+older server may list the records it read without recording page boundaries.
+Camp treats each such record as partially read until you read it in full.
+Refreshing the snapshot or replaying an earlier receipt does not count as a
+new read. You can still patch a unique match.
 
 ### Deletion receipts
 

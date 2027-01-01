@@ -309,7 +309,11 @@ To carry a primary space map into a new session, pass its `snapshot` as
 changed, Camp returns a conflict without creating a session: remap and retry.
 Then inspect document outlines and read the needed line ranges through `run`.
 For a truncated read, continue using `next_line` and `next_offset`; the
-`next_separator` field preserves text when joining chunks.
+`next_separator` field preserves text when joining chunks. After a partial
+read in the primary space, use `camp.patch()` for a local edit. To replace the
+text with `camp.write()`, first read the entire revision in order in that session.
+If you resume a session after a server upgrade, Camp may also require a new
+full read of a document whose earlier read had no recorded page boundaries.
 [Explore the document model →](docs/MODEL.md)
 
 ## Run it your way

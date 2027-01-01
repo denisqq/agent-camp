@@ -47,17 +47,18 @@ type SessionView struct {
 	Help       map[string]any `json:"help"`
 }
 type SessionState struct {
-	ID         string              `json:"id"`
-	Principal  string              `json:"principal"`
-	Primary    string              `json:"primary"`
-	Snapshots  map[string]Snapshot `json:"snapshots"`
-	Reads      sessionReads        `json:"reads,omitempty"`
-	CursorKey  []byte              `json:"cursor_key"`
-	Created    time.Time           `json:"created"`
-	LastUsed   time.Time           `json:"last_used"`
-	Active     string              `json:"active"`
-	Lease      time.Time           `json:"lease"`
-	SDKVersion string              `json:"sdk_version"`
+	ID           string                `json:"id"`
+	Principal    string                `json:"principal"`
+	Primary      string                `json:"primary"`
+	Snapshots    map[string]Snapshot   `json:"snapshots"`
+	Reads        sessionReads          `json:"reads,omitempty"`
+	PartialReads map[string]readCursor `json:"partial_reads"`
+	CursorKey    []byte                `json:"cursor_key"`
+	Created      time.Time             `json:"created"`
+	LastUsed     time.Time             `json:"last_used"`
+	Active       string                `json:"active"`
+	Lease        time.Time             `json:"lease"`
+	SDKVersion   string                `json:"sdk_version"`
 }
 type ExecutionState struct {
 	Receipt  Receipt   `json:"receipt"`
@@ -138,6 +139,7 @@ func (s *Sessions) load(ctx context.Context, p Principal, id string) (SessionSta
 	if st.SDKVersion != "v1" {
 		return SessionState{}, "", errors.New("unsupported session SDK")
 	}
+	st.restoreReadGuards()
 	return st, tag, nil
 }
 
@@ -232,6 +234,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	e := &Execution{
 		Principal: p, Primary: st.Primary, Snapshots: st.Snapshots,
 		Staged: map[string]Revision{}, CursorKey: st.CursorKey, reads: st.Reads.clone(),
+		partialReads: maps.Clone(st.PartialReads),
 	}
 	if !r.DryRun {
 		e.stagedReads = make(sessionReads)
@@ -272,11 +275,19 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	// release. Persist new read guards first, retaining existing guards
 	// until the rereading run succeeds.
 	protected := st.Reads
-	if runerr == nil && (len(e.reads) > len(st.Reads) || len(e.stagedReads) > 0) {
+	protectedPartial := st.PartialReads
+	if runerr == nil && (len(e.reads) > len(st.Reads) || len(e.stagedReads) > 0 || e.hasNewPartialRead(st.PartialReads)) {
 		checkpoint := st
 		checkpoint.Reads = e.reads.clone()
 		maps.Copy(checkpoint.Reads, e.stagedReads)
 		maps.Copy(checkpoint.Reads, st.Reads)
+		// A replayable partial read must block replacement even if lease
+		// release fails. Do not credit unseen pages before delivery.
+		checkpoint.PartialReads = make(map[string]readCursor, len(e.partialReads))
+		for id := range e.partialReads {
+			checkpoint.PartialReads[id] = readCursor{}
+		}
+		maps.Copy(checkpoint.PartialReads, st.PartialReads)
 		checkpoint.Snapshots = maps.Clone(st.Snapshots)
 		tag, saveErr := s.State.SaveSession(runctx, &checkpoint, stag)
 		if saveErr != nil {
@@ -284,6 +295,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		}
 		stag = tag
 		protected = checkpoint.Reads
+		protectedPartial = checkpoint.PartialReads
 	}
 	var deletionReceipt bool
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
@@ -342,6 +354,9 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 			// A missing or output-free deletion receipt cannot show a
 			// reread. Keep prior guards, but reflect our committed writes.
 			st.Reads = protected.clone()
+			st.PartialReads = protectedPartial
+		} else {
+			st.PartialReads = e.partialReads
 		}
 		if result.Status == "completed" {
 			e.acceptReads(st.Reads)

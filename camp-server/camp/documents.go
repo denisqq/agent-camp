@@ -29,7 +29,7 @@ func SDKHelp(topic string) map[string]any {
 		"read":       map[string]string{"backlinks(path, space='')": "records linking to this one (wiki-style mentions)", "read(path, start_line=1, limit=200, revision='', space='', *, line_offset=0)": "bounded text; when truncated, resume with next_line as start_line and next_offset as line_offset, joining next_separator between chunks. truncation_reason is line_limit or byte_limit; each read fits a standalone run result, but multiple reads and stdout share the run limit", "outline(path, space='')": "headings and line numbers", "history(path, limit=20, space='')": "version lineage", "activity(limit=20, space='')": "recent accepted changes and review events visible in a workspace", "diff(path)": "before/after staged text"},
 		"write": map[string]string{
 			"doctor_probe(probe_id)":                     "Only SDK call in a run. Use 32 lowercase hex digits. Stage, read and delete a fresh diagnostic record in the primary space. A committed probe leaves a deletion in history. Requires read and write.",
-			"write(path, content, kind='', metadata={})": "stage document; omitted kind preserves existing kind; new documents default to note; section metadata.access controls subtree permissions", "annotate(path, metadata)": "merge metadata without replacing content", "patch(path, old, new)": "replace one exact occurrence", "move(path, to)": "retain stable identity", "delete(path)": "tombstone", "revert(path, revision)": "new version of old content; restores a deleted path until that path is reused", "link(path, target, relation)": "link to current target revision"},
+			"write(path, content, kind='', metadata={})": "stage document; after a partial read, use patch or read the entire revision in order before replacing text; omitted kind preserves existing kind; new documents default to note; section metadata.access controls subtree permissions", "annotate(path, metadata)": "merge metadata without replacing content", "patch(path, old, new)": "replace one exact occurrence", "move(path, to)": "retain stable identity", "delete(path)": "tombstone", "revert(path, revision)": "new version of old content; restores a deleted path until that path is reused", "link(path, target, relation)": "link to current target revision"},
 		"search":     map[string]string{"search(query, limit=50, space='', cursor='')": "ranked index results with watermark", "grep(query, limit=50, space='', cursor='')": "literal matches; explicit coverage"},
 		"collective": map[string]string{"propose(path)": "immutable source revision proposal", "proposal_status(path)": "curator job state for a proposal or experiment; completed does not mean recommended", "related(path)": "record relations"},
 		"session":    map[string]string{"refresh(space='')": "refresh snapshot only with empty staging", "help(topic='')": "discover SDK", "describe(topic)": "operation signatures"},
@@ -56,6 +56,9 @@ func (b *Broker) write(ctx context.Context, e *Execution, p string, a map[string
 		// Rewriting requires write access at the existing path.
 		if err = b.allow(ctx, e, e.Primary, rec.Path, "write"); err != nil {
 			return nil, err
+		}
+		if _, incomplete := e.partialReads[rec.ID]; incomplete && content != old.Content {
+			return nil, errPartialRead
 		}
 		rev = old
 		rev.Content = content

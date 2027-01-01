@@ -30,6 +30,62 @@ func (e *Execution) rememberRead(rec Record, rev Revision) {
 	}
 }
 
+// A cursor records the end of a contiguous prefix of one revision. A zero
+// cursor means we saw a range without its prefix and must start at line 1.
+type readCursor struct {
+	Revision string `json:"revision"`
+	Line     int    `json:"line"`
+	Offset   int    `json:"offset"`
+}
+
+// Older sessions recorded revisions but no page boundaries. Require a
+// complete reread before replacing those records. Persist even an empty
+// map so restoring a session never reinstates guards cleared by a reread.
+func (st *SessionState) restoreReadGuards() {
+	if st.PartialReads != nil {
+		return
+	}
+	st.PartialReads = make(map[string]readCursor)
+	for key := range st.Reads {
+		if !strings.HasPrefix(key, "/") {
+			st.PartialReads[key] = readCursor{}
+		}
+	}
+}
+
+func (e *Execution) trackPage(rec Record, rev Revision, page map[string]any) {
+	start := readCursor{rev.ID, page["start_line"].(int), page["line_offset"].(int)}
+	var next readCursor
+	if (start.Line == 1 && start.Offset == 0) || e.partialReads[rec.ID] == start {
+		if !page["truncated"].(bool) {
+			// A full read of temporary dry-run staging or of history
+			// over a staged edit cannot clear an existing guard.
+			_, staged := e.Staged[rec.ID]
+			dryRun := e.reads != nil && e.stagedReads == nil
+			if !staged || (!dryRun && rev.ID == rec.Revision) {
+				delete(e.partialReads, rec.ID)
+			}
+			return
+		}
+		next = readCursor{rev.ID, page["next_line"].(int), page["next_offset"].(int)}
+	}
+	if e.partialReads == nil {
+		e.partialReads = make(map[string]readCursor)
+	}
+	e.partialReads[rec.ID] = next
+}
+
+// Advancing an existing cursor needs no early checkpoint. The old
+// cursor already blocks replacement until the successful run is saved.
+func (e *Execution) hasNewPartialRead(previous map[string]readCursor) bool {
+	for id := range e.partialReads {
+		if _, ok := previous[id]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Execution) stagedParents() map[string]bool {
 	parents := make(map[string]bool, len(e.Staged))
 	for _, change := range e.Staged {
