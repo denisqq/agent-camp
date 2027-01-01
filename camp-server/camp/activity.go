@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -45,6 +46,10 @@ func (b *Broker) activity(ctx context.Context, e *Execution, space string, limit
 			rev, err := b.Store.ReadRevision(ctx, space, id)
 			if err != nil {
 				return nil, err
+			}
+			if rev.Kind == "ack" && strings.HasPrefix(rev.Path, reviewPrefix) {
+				// Managed receipts are server bookkeeping, not workspace events.
+				continue
 			}
 			item, deps, err := b.activityEntry(ctx, e, current, commit.Commit, rev)
 			if errors.Is(err, ErrDenied) || errors.Is(err, ErrNotFound) {

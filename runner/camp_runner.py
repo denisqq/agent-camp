@@ -123,8 +123,14 @@ class Camp:
     def review(self, path, cursor="", space=""):
         return self._call("review", dict(path=path, cursor=cursor, space=space))
 
-    def comment(self, path, text, to="", *, revision="", start_line=None, end_line=None, thread_root=""):
-        return self._call("comment", dict(path=path, text=text, to=to, revision=revision, start_line=start_line, end_line=end_line, thread_root=thread_root))
+    def comment(self, path, text, to="", *, revision="", start_line=None, end_line=None, thread_root="", to_subject=""):
+        return self._call("comment", dict(path=path, text=text, to=to, revision=revision, start_line=start_line, end_line=end_line, thread_root=thread_root, to_subject=to_subject))
+
+    def inbox(self, cursor="", limit=20, space=""):
+        return self._call("inbox", dict(cursor=cursor, limit=limit, space=space))
+
+    def ack(self, request_id, state, note=""):
+        return self._call("ack", dict(request_id=request_id, state=state, note=note))
 
     def related(self, path):
         return self._call("related", dict(path=path))

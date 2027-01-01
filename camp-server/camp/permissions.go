@@ -27,6 +27,17 @@ func ValidateAccess(access *Access) error {
 	return nil
 }
 func (b *Broker) checkWrite(ctx context.Context, e *Execution, rev Revision) error {
+	if rev.Kind == "ack" && strings.HasPrefix(rev.Path, reviewPrefix) {
+		// Receipts enter only through writeAck (exactly the built revision) and
+		// are re-validated by revision at Finish.
+		if e.ackPending != nil && sameRevision(*e.ackPending, rev) {
+			return b.allow(ctx, e, e.Primary, rev.Path, "write")
+		}
+		if e.finishing && e.ackStaged[rev.RecordID] == rev.ID && rev.ID != "" {
+			return b.validateAck(ctx, e, rev)
+		}
+		return ErrDenied
+	}
 	if strings.HasPrefix(rev.Path, reviewPrefix) && (!e.reviewCreates[rev.RecordID] || rev.Parent != "") {
 		return ErrDenied
 	}

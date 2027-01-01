@@ -31,8 +31,19 @@ func reviewTarget(path string) (string, bool) {
 
 func (b *Broker) writeReview(ctx context.Context, e *Execution, rec Record, rev Revision, a map[string]any) (any, error) {
 	text := str(a, "text")
+	toSubject := str(a, "to_subject")
 	if strings.TrimSpace(text) == "" || reviewTextSize(text) > 2700 || strings.HasPrefix(rec.Path, reviewPrefix) {
 		return nil, ErrInvalid
+	}
+	// A request has exactly one address: the server-issued subject. The legacy
+	// free-text `to` cannot be combined with it.
+	if toSubject != "" && str(a, "to") != "" {
+		return nil, ErrInvalid
+	}
+	if toSubject != "" {
+		if err := b.validateRecipient(ctx, e, rec, toSubject); err != nil {
+			return nil, err
+		}
 	}
 	start, end := number(a, "start_line", 0), number(a, "end_line", 0)
 	root := str(a, "thread_root")
@@ -74,6 +85,10 @@ func (b *Broker) writeReview(ctx context.Context, e *Execution, rec Record, rev 
 	message := Revision{RecordID: id, Path: reviewPrefix + rec.ID + "/" + id, Kind: "message", Content: text,
 		Metadata: map[string]any{"about": rec.Path, "about_record": rec.ID, "about_revision": anchorRevision,
 			"thread_root": root, "start_line": start, "end_line": end}}
+	if toSubject != "" {
+		message.Metadata["to_subject"] = toSubject
+		message.Metadata["addressed"] = true
+	}
 	if e.reviewCreates == nil {
 		e.reviewCreates = make(map[string]bool)
 	}
@@ -82,7 +97,31 @@ func (b *Broker) writeReview(ctx context.Context, e *Execution, rec Record, rev 
 		delete(e.reviewCreates, id)
 		return nil, err
 	}
-	return map[string]any{"id": id, "thread_root": root, "path": message.Path, "staged": true}, nil
+	result := map[string]any{"id": id, "thread_root": root, "path": message.Path, "staged": true}
+	if toSubject != "" {
+		result["ack_path"] = ackPath(message.Path)
+	}
+	return result, nil
+}
+
+// validateRecipient checks that the addressed subject is a registered, active
+// agent whose owner is active, and that the space ACL admits that subject to
+// read the target. It does not verify the recipient's token, membership or
+// delivery: an open ACL admits agents from other spaces too.
+func (b *Broker) validateRecipient(ctx context.Context, e *Execution, rec Record, to string) error {
+	if to == "system" || !safeID.MatchString(to) || b.Auth.Identities == nil {
+		return ErrInvalid
+	}
+	agent, err := b.Auth.Identities.Agent(ctx, to)
+	if err != nil || agent.Status != "active" {
+		return ErrInvalid
+	}
+	owner, err := b.Auth.Identities.User(ctx, agent.OwnerUserID)
+	if err != nil || owner.Disabled {
+		return ErrInvalid
+	}
+	snap := e.Snapshots[e.Primary]
+	return b.AuthorizePath(ctx, Principal{Subject: to, Role: "writer", Spaces: []string{snap.Space.ID}, Scopes: []string{"read"}}, snap, rec.Path, "read")
 }
 
 func (b *Broker) review(ctx context.Context, e *Execution, space string, doc Record, a map[string]any) (any, error) {
@@ -209,3 +248,6 @@ func boundReviewText(text string) (string, bool) {
 	}
 	return text[:end], true
 }
+
+// ackPath is the deterministic path of the receipt of a managed request.
+func ackPath(requestPath string) string { return requestPath + "/ack" }

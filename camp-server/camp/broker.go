@@ -36,6 +36,14 @@ type Execution struct {
 	partialReads   map[string]readCursor
 	mapSessionless bool
 	reviewCreates  map[string]bool
+	// ackPending admits exactly one server-built receipt into stage; the
+	// review prefix otherwise rejects every ordinary write.
+	ackPending *Revision
+	// ackStaged maps a staged receipt record to the revision this run created,
+	// so Finish re-validates that revision and nothing else.
+	ackStaged map[string]string
+	// finishing marks the Finish pass, where staged receipts are re-validated.
+	finishing bool
 }
 type Broker struct {
 	Store  *Store
@@ -261,6 +269,8 @@ func (b *Broker) Finish(ctx context.Context, e *Execution, operation string, r R
 		return Snapshot{}, ErrConflict
 	}
 	defer func() { e.Closed = true }()
+	e.finishing = true
+	defer func() { e.finishing = false }()
 	if e.invalidProbe() {
 		return Snapshot{}, ErrInvalid
 	}
@@ -421,6 +431,16 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		return b.spaceMap(ctx, e, space, a)
 	case "activity":
 		return b.activity(ctx, e, space, number(a, "limit", 20))
+	case "inbox":
+		return b.inbox(ctx, e, space, a)
+	case "ack":
+		if space != e.Primary {
+			return nil, ErrDenied
+		}
+		if e.ackStaged == nil {
+			e.ackStaged = make(map[string]string)
+		}
+		return b.writeAck(ctx, e, a)
 	case "search", "grep":
 		return b.search(ctx, e, space, method, a)
 	case "refresh":
@@ -496,7 +516,7 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		if space != e.Primary {
 			return nil, ErrDenied
 		}
-		if str(a, "revision") != "" || str(a, "thread_root") != "" || a["start_line"] != nil || a["end_line"] != nil {
+		if str(a, "to_subject") != "" || str(a, "revision") != "" || str(a, "thread_root") != "" || a["start_line"] != nil || a["end_line"] != nil {
 			return b.writeReview(ctx, e, rec, rev, a)
 		}
 		return b.comment(ctx, e, rec, a)

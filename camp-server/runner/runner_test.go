@@ -226,3 +226,67 @@ func TestRealMontyInternalCallbackDetailHiddenFromUserCode(t *testing.T) {
 		t.Fatalf("internal path visible to user code: %#v", out.Value)
 	}
 }
+
+// Addressed requests through the real sandbox: the positional third argument
+// stays the legacy free-text to, to_subject is keyword-only, and inbox/ack
+// reach the broker with their arguments.
+func TestRealMontyAddressedRequests(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	ctx := context.Background()
+	type call struct {
+		method string
+		args   map[string]any
+	}
+	var calls []call
+	cb := func(ctx context.Context, method string, args map[string]any) (any, error) {
+		calls = append(calls, call{method, args})
+		if method == "inbox" {
+			return map[string]any{"items": []any{}, "truncated": false, "snapshot": "top"}, nil
+		}
+		return map[string]any{"staged": true}, nil
+	}
+	code := `from camp_sdk import camp
+camp.comment('/d', 'hello', 'legacy')
+camp.comment('/d', 'hello', to='reviewer', revision='r1')
+camp.comment('/d', 'hello', to_subject='agent-bob', thread_root='root')
+camp.inbox(cursor='tok', limit=5)
+camp.ack('req-1', 'seen', 'on it')
+camp.inbox()
+[1, 2, 3]`
+	result, err := pool.Execute(ctx, code, cb)
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if len(calls) != 6 {
+		t.Fatalf("calls: %d %+v", len(calls), calls)
+	}
+	// The positional third argument stays the free-text to; to_subject is empty.
+	if calls[0].method != "comment" || calls[0].args["to"] != "legacy" || calls[0].args["to_subject"] != "" {
+		t.Fatalf("legacy positional call: %+v", calls[0])
+	}
+	if calls[1].args["to"] != "reviewer" || calls[1].args["revision"] != "r1" || calls[1].args["to_subject"] != "" {
+		t.Fatalf("legacy keyword call: %+v", calls[1])
+	}
+	if calls[2].args["to_subject"] != "agent-bob" || calls[2].args["to"] != "" || calls[2].args["thread_root"] != "root" {
+		t.Fatalf("addressed call: %+v", calls[2])
+	}
+	if calls[3].method != "inbox" || calls[3].args["cursor"] != "tok" || calls[3].args["limit"] != float64(5) {
+		t.Fatalf("inbox call: %+v", calls[3])
+	}
+	if calls[4].method != "ack" || calls[4].args["request_id"] != "req-1" || calls[4].args["state"] != "seen" || calls[4].args["note"] != "on it" {
+		t.Fatalf("ack call: %+v", calls[4])
+	}
+	if calls[5].method != "inbox" || calls[5].args["cursor"] != "" || calls[5].args["limit"] != float64(20) {
+		t.Fatalf("default inbox call: %+v", calls[5])
+	}
+	_ = result
+}
