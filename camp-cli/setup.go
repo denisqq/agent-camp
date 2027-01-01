@@ -250,6 +250,9 @@ func startLocalService() error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.CheckSQLitePaths(false); err != nil {
+		return err
+	}
 	binary, err := serverBinary()
 	if err != nil {
 		return err
@@ -429,6 +432,9 @@ func statusCommand(args []string) error {
 func upCommand(args []string) error {
 	cfg, err := loadConfig(config.Overrides{})
 	if err != nil {
+		return err
+	}
+	if err := cfg.CheckSQLitePaths(false); err != nil {
 		return err
 	}
 	binary, err := serverBinary()

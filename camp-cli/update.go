@@ -70,6 +70,9 @@ func updateLocalServer(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.CheckSQLitePaths(false); err != nil {
+		return err
+	}
 	binary, err := serverBinary()
 	if err != nil {
 		return err

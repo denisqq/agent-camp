@@ -170,3 +170,86 @@ func TestSQLitePathResave(t *testing.T) {
 		}
 	}
 }
+
+func setupServicePaths(t *testing.T) string {
+	t.Helper()
+	home := sqlitePathHome(t)
+	t.Setenv("CAMP_LISTEN", "127.0.0.1:0")
+	t.Setenv("PATH", home)
+	if err := os.Mkdir(filepath.Join(home, "A"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(os.Getenv("CAMP_CONFIG"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "camp-server"), []byte("#!/bin/sh\necho called > \"$HOME/called\"\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func TestSQLitePathService(t *testing.T) {
+	for _, entry := range []string{"up", "server up", "startLocalService"} {
+		t.Run(entry, func(t *testing.T) {
+			home := setupServicePaths(t)
+			status, _ := sqliteCLI(t, "status", 0)
+			before := adapterSnapshot(t, home)
+			if entry == "startLocalService" {
+				if err := startLocalService(); err == nil || !strings.Contains(err.Error(), "sqlite_path_conflict") {
+					t.Fatalf("expected conflict, got %v", err)
+				}
+			} else if _, msg := sqliteCLI(t, entry, 1); !strings.Contains(msg, "sqlite_path_conflict") {
+				t.Fatal(msg)
+			}
+			if !maps.Equal(before, adapterSnapshot(t, home)) {
+				t.Fatal("server invocation or state change")
+			}
+			if after, _ := sqliteCLI(t, "server status", 0); after != status {
+				t.Fatal("status changed")
+			}
+			sqliteCLI(t, "down", 0)
+		})
+	}
+}
+
+func TestSQLitePathUpdate(t *testing.T) {
+	for _, state := range []string{"fresh", "restart", "cli-only"} {
+		t.Run(state, func(t *testing.T) {
+			home := setupServicePaths(t)
+			install := t.TempDir()
+			marker := filepath.Join(install, "active-release")
+			if err := os.WriteFile(marker, []byte("1.0.0\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			switch state {
+			case "restart":
+				if err := os.WriteFile(filepath.Join(home, "A", "update-restart"), []byte("pending"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "cli-only":
+				if err := os.Remove(os.Getenv("CAMP_CONFIG")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := adapterSnapshot(t, home)
+			cmd := applyUpdateCmd()
+			cmd.SetContext(t.Context())
+			err := activateRelease(install, "1.0.1", "1.0.0", func() error { return updateLocalServer(cmd) })
+			want := "1.0.0\n"
+			if state == "cli-only" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = "1.0.1\n"
+			} else if err == nil || !strings.Contains(err.Error(), "sqlite_path_conflict") {
+				t.Errorf("want path conflict, got %v", err)
+			}
+			if got, err := os.ReadFile(marker); err != nil || string(got) != want {
+				t.Fatal("unexpected active release", err)
+			}
+			if !maps.Equal(before, adapterSnapshot(t, home)) {
+				t.Fatal("changed config, lock, restart marker or server state")
+			}
+		})
+	}
+}

@@ -348,6 +348,15 @@ schema:
 1. Finish outstanding runs and stop the source and destination Camp servers.
    Back up the SQLite control database with a SQLite-aware backup or a consistent
    stopped copy including any WAL data. Back up workspace objects separately.
+   Before changing the driver, run `camp config` in both the service and
+   update environments. Stop on `sqlite_path_conflict`. For example, with
+   `/srv/camp/camp.json` and `CAMP_ROOT=/data`, setting the exact absolute
+   default under `/srv/camp/camp-data` could previously select a database
+   under `/data`. [Resolve both paths](SQLITE.md#resolve-a-path-conflict)
+   and verify them again. Keep the environment and symlink targets stable
+   for retries. The import uses the separate `--from-sqlite` argument, resolved
+   from the working directory. Supply the verified control database explicitly.
+   The `--migrated` acknowledgement cannot bypass a path conflict.
 2. Set `CAMP_DATABASE_DRIVER=postgres` and `CAMP_DATABASE_URL` to the destination
    for the migration process; leave the persistent configuration unchanged.
 3. Run `camp-server migrate-control --offline --from-sqlite /path/control.sqlite`.
