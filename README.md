@@ -346,6 +346,11 @@ receipt = camp.stat(ACK_PATH)  # not found until the recipient acks
 {'state': receipt['metadata'].get('ack_state')}
 ```
 
+A session that already ran on an older Camp server keeps its earlier reads
+untrusted: replacing the text of an existing document there requires reading
+its current revision in full first (`camp.patch()` stays available), and the
+refusal names that rule.
+
 In a session whose snapshot predates the request, `camp.ack()` is refused with
 "request unavailable in this session" and `camp.inbox()` does not see the new
 commit; call `camp.refresh()` or start a new session first. A continuation

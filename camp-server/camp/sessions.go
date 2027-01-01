@@ -53,12 +53,23 @@ type SessionState struct {
 	Snapshots    map[string]Snapshot   `json:"snapshots"`
 	Reads        sessionReads          `json:"reads,omitempty"`
 	PartialReads map[string]readCursor `json:"partial_reads"`
-	CursorKey    []byte                `json:"cursor_key"`
-	Created      time.Time             `json:"created"`
-	LastUsed     time.Time             `json:"last_used"`
-	Active       string                `json:"active"`
-	Lease        time.Time             `json:"lease"`
-	SDKVersion   string                `json:"sdk_version"`
+	// FullReads records, per record ID, the revision that the session read
+	// in full from line 1 to the end. It is the only proof of coverage for
+	// legacy sessions and is never transferred to another revision.
+	FullReads map[string]string `json:"full_reads,omitempty"`
+	// FullChain is the progress of a complete read whose pages were all read
+	// in normal runs; a dry-run page resets it, so only an unbroken normal
+	// chain earns FullReads.
+	FullChain map[string]readCursor `json:"full_chain,omitempty"`
+	// LegacyCoverage marks a session that ran on a server without page
+	// boundaries: its earlier reads cannot be trusted as complete.
+	LegacyCoverage bool      `json:"legacy_coverage,omitempty"`
+	CursorKey      []byte    `json:"cursor_key"`
+	Created        time.Time `json:"created"`
+	LastUsed       time.Time `json:"last_used"`
+	Active         string    `json:"active"`
+	Lease          time.Time `json:"lease"`
+	SDKVersion     string    `json:"sdk_version"`
 }
 type ExecutionState struct {
 	Receipt  Receipt   `json:"receipt"`
@@ -125,7 +136,15 @@ func (s *Sessions) load(ctx context.Context, p Principal, id string) (SessionSta
 	if _, err := s.Broker.Auth.Current(ctx, p); err != nil {
 		return SessionState{}, "", err
 	}
-	st, tag, err := s.State.Session(ctx, id)
+	var facts SessionFacts = SessionFacts{Version: 1, HasPartialReads: true}
+	var st SessionState
+	var tag string
+	var err error
+	if src, ok := s.State.(SessionFactsSource); ok {
+		st, tag, facts, err = src.SessionWithFacts(ctx, id)
+	} else {
+		st, tag, err = s.State.Session(ctx, id)
+	}
 	if err != nil {
 		return SessionState{}, "", ErrDenied
 	}
@@ -140,7 +159,29 @@ func (s *Sessions) load(ctx context.Context, p Principal, id string) (SessionSta
 		return SessionState{}, "", errors.New("unsupported session SDK")
 	}
 	st.restoreReadGuards()
+	// A session that already ran on a server which stored no page
+	// boundaries keeps its reads untrusted until each record is read in
+	// full here. The flag survives later saves by this server; a save by an
+	// older server drops the key again and the classification repeats.
+	if facts.Version > 1 && !facts.HasPartialReads {
+		st.LegacyCoverage = true
+	}
 	return st, tag, nil
+}
+
+// SessionFacts describes the stored session row as the store sees it: the
+// numeric row version and whether the raw state JSON carries the
+// partial_reads key (null counts as present). Both come from the same row
+// read as the state and its tag.
+type SessionFacts struct {
+	Version         int64
+	HasPartialReads bool
+}
+
+// SessionFactsSource is implemented by stores that can report SessionFacts
+// atomically with the state. Stores without it are treated as new format.
+type SessionFactsSource interface {
+	SessionWithFacts(ctx context.Context, id string) (SessionState, string, SessionFacts, error)
 }
 
 // Match by ID because a run may also create a replacement at the same path.
@@ -234,7 +275,7 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	e := &Execution{
 		Principal: p, Primary: st.Primary, Snapshots: st.Snapshots,
 		Staged: map[string]Revision{}, CursorKey: st.CursorKey, reads: st.Reads.clone(),
-		partialReads: maps.Clone(st.PartialReads),
+		partialReads: maps.Clone(st.PartialReads), fullReads: maps.Clone(st.FullReads), fullChain: maps.Clone(st.FullChain), legacy: st.LegacyCoverage,
 	}
 	if !r.DryRun {
 		e.stagedReads = make(sessionReads)
@@ -276,6 +317,10 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 	// until the rereading run succeeds.
 	protected := st.Reads
 	protectedPartial := st.PartialReads
+	protectedFull := st.FullReads
+	protectedChain := st.FullChain
+	// Full-read confirmations are credited only with a delivered receipt:
+	// the early checkpoint below never carries them.
 	if runerr == nil && (len(e.reads) > len(st.Reads) || len(e.stagedReads) > 0 || e.hasNewPartialRead(st.PartialReads)) {
 		checkpoint := st
 		checkpoint.Reads = e.reads.clone()
@@ -296,6 +341,8 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 		stag = tag
 		protected = checkpoint.Reads
 		protectedPartial = checkpoint.PartialReads
+		protectedFull = checkpoint.FullReads
+		protectedChain = checkpoint.FullChain
 	}
 	var deletionReceipt bool
 	if runerr == nil && (r.DryRun || len(e.Staged) == 0) {
@@ -355,8 +402,12 @@ func (s *Sessions) Run(ctx context.Context, p Principal, r RunRequest) (Receipt,
 			// reread. Keep prior guards, but reflect our committed writes.
 			st.Reads = protected.clone()
 			st.PartialReads = protectedPartial
+			st.FullReads = protectedFull
+			st.FullChain = protectedChain
 		} else {
 			st.PartialReads = e.partialReads
+			st.FullReads = e.fullReads
+			st.FullChain = e.fullChain
 		}
 		if result.Status == "completed" {
 			e.acceptReads(st.Reads)

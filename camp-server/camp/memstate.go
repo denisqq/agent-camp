@@ -15,6 +15,36 @@ type MemState struct {
 	executions map[string]memVersioned[ExecutionState]
 	users      map[string]User
 	agents     map[string]Agent
+	// facts, when set for a session, overrides the reported row facts; it
+	// lets tests model rows written by older server versions.
+	facts map[string]SessionFacts
+}
+
+// SetSessionFacts overrides the facts reported for a stored session.
+func (m *MemState) SetSessionFacts(id string, f SessionFacts) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.facts == nil {
+		m.facts = make(map[string]SessionFacts)
+	}
+	m.facts[id] = f
+}
+
+// SessionWithFacts reports the in-memory row: the save count as the version
+// and, by default, the new format (the key is present). The in-memory state
+// is a decoded struct, so older formats are modelled through SetSessionFacts.
+func (m *MemState) SessionWithFacts(ctx context.Context, id string) (SessionState, string, SessionFacts, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return SessionState{}, "", SessionFacts{}, ErrNotFound
+	}
+	f, ok := m.facts[id]
+	if !ok {
+		f = SessionFacts{Version: s.version, HasPartialReads: true}
+	}
+	return s.value, memTag(s.version), f, nil
 }
 
 type memVersioned[T any] struct {

@@ -65,14 +65,45 @@ func (e *Execution) trackPage(rec Record, rev Revision, page map[string]any) {
 			if !staged || (!dryRun && rev.ID == rec.Revision) {
 				delete(e.partialReads, rec.ID)
 			}
+			e.trackFullChain(rec, rev, page, staged, dryRun, true)
 			return
 		}
 		next = readCursor{rev.ID, page["next_line"].(int), page["next_offset"].(int)}
+		_, staged := e.Staged[rec.ID]
+		e.trackFullChain(rec, rev, page, staged, e.reads != nil && e.stagedReads == nil, false)
 	}
 	if e.partialReads == nil {
 		e.partialReads = make(map[string]readCursor)
 	}
 	e.partialReads[rec.ID] = next
+}
+
+// trackFullChain follows a complete read over the stored text in normal
+// runs only. A dry-run page, a page of staging or a jump resets the chain;
+// the final page of an unbroken normal chain on the record's current
+// revision earns the full_reads confirmation. History never does.
+func (e *Execution) trackFullChain(rec Record, rev Revision, page map[string]any, staged, dryRun, final bool) {
+	if e.fullChain == nil {
+		e.fullChain = make(map[string]readCursor)
+	}
+	if staged || dryRun || rev.ID != rec.Revision {
+		delete(e.fullChain, rec.ID)
+		return
+	}
+	start := readCursor{rev.ID, page["start_line"].(int), page["line_offset"].(int)}
+	if !((start.Line == 1 && start.Offset == 0) || e.fullChain[rec.ID] == start) {
+		delete(e.fullChain, rec.ID)
+		return
+	}
+	if final {
+		delete(e.fullChain, rec.ID)
+		if e.fullReads == nil {
+			e.fullReads = make(map[string]string)
+		}
+		e.fullReads[rec.ID] = rev.ID
+		return
+	}
+	e.fullChain[rec.ID] = readCursor{rev.ID, page["next_line"].(int), page["next_offset"].(int)}
 }
 
 // Advancing an existing cursor needs no early checkpoint. The old
