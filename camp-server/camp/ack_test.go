@@ -58,10 +58,14 @@ func TestAckOnlyByAddressee(t *testing.T) {
 	if _, e, err := ackCall(ctx, b, bob, map[string]any{"request_id": other["id"], "state": "seen"}); !errors.Is(err, ErrDenied) || len(e.Staged) != 0 {
 		t.Fatalf("non-addressee: err=%v staged=%d", err, len(e.Staged))
 	}
-	for _, a := range []map[string]any{{"request_id": id, "state": "open"}, {"request_id": id, "state": "done", "note": strings.Repeat("n", 2001)}, {"request_id": id}, {"request_id": "nope", "state": "seen"}} {
+	for _, a := range []map[string]any{{"request_id": id, "state": "open"}, {"request_id": id, "state": "done", "note": strings.Repeat("n", 2001)}, {"request_id": id}} {
 		if _, e, err := ackCall(ctx, b, bob, a); !errors.Is(err, ErrInvalid) || len(e.Staged) != 0 {
 			t.Fatalf("%v: err=%v staged=%d", a, err, len(e.Staged))
 		}
+	}
+	// A well-formed but unknown ID gets the neutral hint, not invalid.
+	if _, e, err := ackCall(ctx, b, bob, map[string]any{"request_id": "nope", "state": "seen"}); !errors.Is(err, ErrRequestUnavailable) || len(e.Staged) != 0 {
+		t.Fatalf("unknown id: err=%v staged=%d", err, len(e.Staged))
 	}
 	// Ordinary write and annotate on the ack path stay forbidden, even in the same run after an ack.
 	e, _ = b.Begin(ctx, bob, "alice")
@@ -288,5 +292,50 @@ func TestAckRecheckedAtFinishAndMove(t *testing.T) {
 	}
 	if _, err := b.Call(ctx, reader, "comment", map[string]any{"path": req["path"], "text": "x", "thread_root": id}); err != nil && !errors.Is(err, ErrDenied) && !errors.Is(err, ErrInvalid) {
 		t.Fatalf("reply to orphaned thread: %v", err)
+	}
+}
+
+func TestAckRequestUnavailableInSnapshot(t *testing.T) {
+	ctx, b, alice, bob, _ := addressedFixture(t, "writer")
+	doc, _ := b.Store.RecordByPath(ctx, mustLoad(t, ctx, b, "alice"), "/project/plan")
+	stale, _ := b.Begin(ctx, bob, "alice") // opened before the request exists
+	req := request(t, ctx, b, alice, doc.Path, "bob")
+	_, err := b.Call(ctx, stale, "ack", map[string]any{"request_id": req["id"], "state": "seen"})
+	if !errors.Is(err, ErrRequestUnavailable) {
+		t.Fatalf("request newer than the session snapshot: %v", err)
+	}
+	if got := SafeCallbackError(err); got != ErrRequestUnavailable.Error() {
+		t.Fatalf("safe text: %q", got)
+	}
+	if len(stale.Staged) != 0 {
+		t.Fatal("staged a receipt before refresh")
+	}
+	// Nothing is published before refresh; the same execution succeeds after refresh.
+	if _, err := b.Store.RecordByPath(ctx, mustLoad(t, ctx, b, "alice"), req["ack_path"].(string)); err == nil {
+		t.Fatal("receipt published before refresh")
+	}
+	if _, err := b.Call(ctx, stale, "refresh", map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Call(ctx, stale, "ack", map[string]any{"request_id": req["id"], "state": "seen"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Finish(ctx, stale, ID(), Receipt{}); err != nil {
+		t.Fatal(err)
+	}
+	// Unknown well-formed ID gives the same neutral text; malformed stays invalid; foreign stays denied.
+	_, _, err = ackCall(ctx, b, bob, map[string]any{"request_id": "ghost", "state": "seen"})
+	if !errors.Is(err, ErrRequestUnavailable) {
+		t.Fatalf("unknown id: %v", err)
+	}
+	if _, _, err := ackCall(ctx, b, bob, map[string]any{"request_id": "bad id!", "state": "seen"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("malformed id: %v", err)
+	}
+	if err := b.Auth.Identities.CreateAgent(ctx, Agent{ID: "alice", OwnerUserID: "user-1", Status: "active"}); err != nil {
+		t.Fatal(err)
+	}
+	other := request(t, ctx, b, alice, doc.Path, "alice")
+	if _, _, err := ackCall(ctx, b, bob, map[string]any{"request_id": other["id"], "state": "seen"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("visible foreign request: %v", err)
 	}
 }

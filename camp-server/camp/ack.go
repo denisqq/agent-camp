@@ -29,8 +29,10 @@ func (b *Broker) writeAck(ctx context.Context, e *Execution, a map[string]any) (
 	snap := e.Snapshots[e.Primary]
 	rec, err := b.Store.Record(ctx, snap, id)
 	if errors.Is(err, ErrNotFound) {
-		// Do not distinguish unknown IDs from foreign requests.
-		return nil, ErrInvalid
+		// A well-formed ID absent from the session snapshot: unknown, or
+		// published after the snapshot. Neither can be told apart here, and
+		// neither reveals foreign data, so both get the same neutral hint.
+		return nil, ErrRequestUnavailable
 	}
 	if err != nil {
 		return nil, err

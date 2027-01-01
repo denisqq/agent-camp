@@ -3,6 +3,7 @@ package camp
 import (
 	"context"
 	"errors"
+	"github.com/denisqq/agent-camp/camp-server/objectstore"
 	"strings"
 	"testing"
 	"time"
@@ -724,5 +725,146 @@ func TestInboxClosingPageWithSnapshotAndRawBytes(t *testing.T) {
 	page := out.(map[string]any)
 	if s := page["scanned"].(map[string]int); s["revisions"] > 2 || s["bytes"] <= inboxPageBytes {
 		t.Fatalf("raw bytes: scanned %v want stop after the second object", s)
+	}
+}
+
+func TestInboxWindowClosingWithoutEmptyPage(t *testing.T) {
+	// 400 commits with one small revision each, a few addressed to bob: the
+	// window completes in one page; the explicit bound before 401 commits
+	// needs a second call because the range exceeds the per-page commit cap.
+	for _, tc := range []struct {
+		commits, requests int
+		cursor            string
+		wantPages         int
+	}{
+		{400, 3, "", 1},      // window of the last 400 commits
+		{401, 3, "bound", 2}, // explicit lower bound before 401 commits
+	} {
+		f := newInboxFixture(t)
+		base := mustLoad(t, f.ctx, f.b, "alice").Commit
+		var ids []string
+		for i := 0; i < tc.commits; i++ {
+			f.commit(t, func(e *Execution) { // one revision per commit
+				if i%137 == 0 && len(ids) < tc.requests {
+					out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": "r", "to_subject": "bob"})
+					if err != nil {
+						t.Fatal(err)
+					}
+					ids = append(ids, out.(map[string]any)["id"].(string))
+				} else if _, err := f.b.Call(f.ctx, e, "write", map[string]any{"path": "/project/noise", "content": "n"}); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+		cursor := tc.cursor
+		if tc.cursor == "bound" {
+			cursor = base
+		}
+		got, pages, all := f.inboxPages(t, f.bob, cursor, 50)
+		if len(unique(got)) != len(ids) || !sameSet(got, ids) {
+			t.Fatalf("%d commits: got %d unique %d want %d", tc.commits, len(got), len(unique(got)), len(ids))
+		}
+		if pages != tc.wantPages {
+			t.Fatalf("%d commits cursor=%q: %d pages, want %d", tc.commits, tc.cursor, pages, tc.wantPages)
+		}
+		last := all[len(all)-1]
+		if last["snapshot"] == "" || last["truncated"] != false {
+			t.Fatalf("%d commits: closing page %#v", tc.commits, last)
+		}
+	}
+	// Mid-commit threshold, deterministic: five requests in one Finish with
+	// limit=2 split into pages; every id exactly once and the closing page
+	// carries the top commit as snapshot.
+	f := newInboxFixture(t)
+	var ids []string
+	f.commit(t, func(e *Execution) {
+		for i := 0; i < 5; i++ {
+			out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": strings.Repeat("x", 1500), "to_subject": "bob"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, out.(map[string]any)["id"].(string))
+		}
+	})
+	top := mustLoad(t, f.ctx, f.b, "alice").Commit
+	got, pages, all := f.inboxPages(t, f.bob, "initial", 2)
+	if pages != 3 || len(got) != 5 || len(unique(got)) != 5 || !sameSet(got, ids) {
+		t.Fatalf("mid-commit: pages=%d got=%d unique=%d", pages, len(got), len(unique(got)))
+	}
+	for i, pg := range all {
+		if i < len(all)-1 && (pg["truncated"] != true || pg["snapshot"] != nil) {
+			t.Fatalf("page %d: truncated=%v snapshot=%v", i, pg["truncated"], pg["snapshot"])
+		}
+		if n := runnerJSONSize(mustJSON(pg)); n > readResultBudget {
+			t.Fatalf("page %d over budget: %d", i, n)
+		}
+	}
+	if last := all[len(all)-1]; last["snapshot"] != top {
+		t.Fatalf("closing snapshot %v want %s", last["snapshot"], top)
+	}
+	// Unreachable lower bound: exactly 400 parent transitions from HEAD to an
+	// empty root; the cap hands over the root, which must not close the range.
+	g := newInboxFixture(t)
+	snap := mustLoad(t, g.ctx, g.b, "alice")
+	transitions := 0
+	for c := snap; ; {
+		if c.Parent == "" {
+			break
+		}
+		transitions++
+		c, _ = g.b.Store.At(g.ctx, "alice", c.Parent)
+	}
+	for ; transitions < 400; transitions++ {
+		out, err := g.b.Store.Commit(g.ctx, snap, nil, ID(), Receipt{}, &snap.Space)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap = out
+	}
+	e, _ := g.b.Begin(g.ctx, g.bob, "alice")
+	first, err := g.b.Call(g.ctx, e, "inbox", map[string]any{"cursor": "deadbeef-0000-4000-8000-000000000000", "limit": 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := first.(map[string]any)
+	if page["truncated"] != true || page["snapshot"] != nil {
+		t.Fatalf("first page must not close an unreachable range: %#v", page)
+	}
+	if _, err := g.b.Call(g.ctx, e, "inbox", map[string]any{"cursor": page["cursor"], "limit": 50}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unreachable lower bound: %v", err)
+	}
+}
+
+type countingObjects struct {
+	objectstore.Store
+	commitGets map[string]int
+}
+
+func (c *countingObjects) Get(ctx context.Context, key string) ([]byte, string, error) {
+	if strings.Contains(key, "/commits/") {
+		c.commitGets[key]++
+	}
+	return c.Store.Get(ctx, key)
+}
+
+func TestInboxPageReadsAtMostInboxPageCommits(t *testing.T) {
+	f := newInboxFixture(t)
+	counter := &countingObjects{Store: f.b.Store.Objects, commitGets: map[string]int{}}
+	store := *f.b.Store
+	store.Objects = counter
+	cached := NewBroker(&store, f.b.Auth).withReadCache()
+	// 401 commits without revisions on top of the fixture.
+	for i := 0; i < 401; i++ {
+		g := &inboxFixture{f.ctx, &Broker{Store: f.b.Store, Auth: f.b.Auth}, f.alice, f.bob, f.carol, f.state, f.docPath}
+		g.commit(t, func(e *Execution) {})
+	}
+	e, _ := cached.Begin(f.ctx, f.bob, "alice")
+	out, err := cached.Call(f.ctx, e, "inbox", map[string]any{"cursor": "initial", "limit": 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := out.(map[string]any)
+	if n := len(counter.commitGets); n > inboxPageCommits || n != page["scanned"].(map[string]int)["commits"] {
+		t.Fatalf("page read %d commit objects, reported %v", n, page["scanned"])
 	}
 }

@@ -290,3 +290,35 @@ camp.inbox()
 	}
 	_ = result
 }
+
+// The neutral hint for a request missing from the session snapshot reaches
+// the sandbox verbatim and names camp.refresh().
+func TestRealMontyRequestUnavailableText(t *testing.T) {
+	python := os.Getenv("CAMP_TEST_PYTHON")
+	if python == "" {
+		t.Skip("CAMP_TEST_PYTHON required for real Monty")
+	}
+	script, err := filepath.Abs("../../runner/camp_runner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := New(Config{Python: python, Script: script, Monty: filepath.Join(filepath.Dir(python), "monty"), Workers: 1})
+	defer pool.Close()
+	result, err := pool.Execute(context.Background(), `from camp_sdk import camp
+try:
+    camp.ack('req-1', 'seen')
+except Exception as exc:
+    msg = str(exc)
+else:
+    raise SystemExit('expected an error')
+{'has_refresh': 'camp.refresh()' in msg, 'text': msg[:40]}`, func(context.Context, string, map[string]any) (any, error) {
+		return nil, camp.ErrRequestUnavailable
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := result.Value.(map[string]any)
+	if text, _ := got["text"].(string); got["has_refresh"] != true || !strings.HasPrefix(text, "request unavailable in this session") {
+		t.Fatalf("sandbox saw %#v", got)
+	}
+}
