@@ -40,8 +40,13 @@ instance.
 
 - `GET /health` checks that the HTTP process responds.
 - `GET /ready` checks document storage and control-state readiness.
-- `camp doctor --profile work` checks the saved client connection. Use
-  `--write` for an end-to-end write/read test when the profile has write access.
+- Run `camp doctor --profile work` to check the saved client connection without
+  writing. Replace `work` with your profile name. Open a new client session and
+  call `map()` to verify that the Camp tools loaded.
+
+  **Older Camp CLIs can delete an existing document during a write test, even
+  against an updated server.** Update the CLI, server, and runner before
+  attempting a [diagnostic write](CONNECT.md#checking-a-connection).
 
 See [release channels and installation recovery](RELEASING.md) for installed binary
 and runtime locations and how to restore a missing executable.
