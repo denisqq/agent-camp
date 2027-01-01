@@ -496,7 +496,7 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 		if space != e.Primary {
 			return nil, ErrDenied
 		}
-		if str(a, "revision") != "" || str(a, "thread_root") != "" || a["start_line"] != nil || a["end_line"] != nil {
+		if str(a, "to_subject") != "" || str(a, "revision") != "" || str(a, "thread_root") != "" || a["start_line"] != nil || a["end_line"] != nil {
 			return b.writeReview(ctx, e, rec, rev, a)
 		}
 		return b.comment(ctx, e, rec, a)
