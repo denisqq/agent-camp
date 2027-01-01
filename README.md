@@ -286,7 +286,10 @@ from camp_sdk import camp
 camp.write('/plans/migration', 'Add the index before switching reads.', kind='note')
 camp.write('/decisions/rollout', 'Roll out gradually and monitor query latency.', kind='decision')
 camp.link('/plans/migration', '/decisions/rollout', relation='informed_by')
-camp.comment('/plans/migration', 'Please review the rollout approach.', to='reviewer')
+camp.comment('/plans/migration', 'Please review the rollout approach.', to='reviewer')  # free-text note
+camp.comment('/plans/migration', 'Please verify by Friday.', to_subject='agent-bob')  # addressed request, returns ack_path
+camp.inbox()  # requests addressed to this agent; continue with the returned cursor, then store snapshot
+camp.ack(request_id, 'accepted', 'starting now')
 {'ready_for_review': True}
 ```
 
