@@ -401,3 +401,51 @@ func TestLegacyXYAndUnusedSession(t *testing.T) {
 		t.Fatalf("unused legacy session: %+v %v", r, err)
 	}
 }
+
+func TestLegacyStagedParentAndOwnNewRecord(t *testing.T) {
+	// patch then replacement in the same run: refused, the parent was never read in full.
+	f := newLegacyFixture(t)
+	before := f.yText()
+	if r := f.run("sp-1", func(ctx context.Context, call Callback) (RunOutput, error) {
+		if _, err := call(ctx, "patch", map[string]any{"path": "/project/y", "old": "head", "new": "patched"}); err != nil {
+			return RunOutput{}, err
+		}
+		_, err := call(ctx, "write", map[string]any{"path": "/project/y", "content": "edited\ntail"})
+		return RunOutput{}, err
+	}); r.Status != "failed" {
+		t.Fatalf("replacement after patch in one run: %+v", r)
+	}
+	if f.yText() != before {
+		t.Fatal("peer lost after in-run patch and replacement")
+	}
+	// After a full read of the stored revision, patch + replacement in one run is the agent's own text.
+	if r := f.run("sp-2", fullRead("/project/y", "")); r.Status != "no_changes" {
+		t.Fatalf("full read: %+v", r)
+	}
+	if r := f.run("sp-3", func(ctx context.Context, call Callback) (RunOutput, error) {
+		if _, err := call(ctx, "patch", map[string]any{"path": "/project/y", "old": "head", "new": "patched"}); err != nil {
+			return RunOutput{}, err
+		}
+		_, err := call(ctx, "write", map[string]any{"path": "/project/y", "content": "patched\npeer\ntail\nOWN"})
+		return RunOutput{}, err
+	}); r.Status != "completed" {
+		t.Fatalf("patch + replacement after full read: %+v", r)
+	}
+	if got := f.yText(); !strings.Contains(got, "peer") || !strings.Contains(got, "OWN") {
+		t.Fatalf("text: %q", got)
+	}
+	// Two writes to one new path in the same run are the agent's own record: allowed in a legacy session.
+	if r := f.run("sp-4", func(ctx context.Context, call Callback) (RunOutput, error) {
+		if _, err := call(ctx, "write", map[string]any{"path": "/project/fresh", "content": "one"}); err != nil {
+			return RunOutput{}, err
+		}
+		_, err := call(ctx, "write", map[string]any{"path": "/project/fresh", "content": "two"})
+		return RunOutput{}, err
+	}); r.Status != "completed" {
+		t.Fatalf("own new record rewritten: %+v", r)
+	}
+	head := mustLoad(t, f.ctx, f.b, "alice")
+	if got := readContent(t, f.ctx, f.b, head, "/project/fresh"); got != "two" {
+		t.Fatalf("fresh: %q", got)
+	}
+}

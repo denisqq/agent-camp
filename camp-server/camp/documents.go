@@ -503,6 +503,15 @@ func (e *Execution) legacyReplace(rec Record, old Revision, content string) erro
 	if !e.legacy || content == old.Content {
 		return nil
 	}
+	// A record edited earlier in this run: the stored revision the edit was
+	// built from (its parent) must have been read in full. A record created
+	// in this run has no parent and is the agent's own text.
+	if staged, ok := e.Staged[rec.ID]; ok {
+		if staged.Parent == "" || e.fullReads[rec.ID] == staged.Parent {
+			return nil
+		}
+		return ErrLegacyCoverage
+	}
 	if e.fullReads[rec.ID] == rec.Revision {
 		return nil
 	}
