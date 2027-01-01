@@ -33,6 +33,7 @@ type Execution struct {
 	probe          *doctorGuard
 	reads          sessionReads
 	stagedReads    sessionReads
+	partialReads   map[string]readCursor
 	mapSessionless bool
 	reviewCreates  map[string]bool
 }
@@ -454,8 +455,9 @@ func (b *Broker) Call(ctx context.Context, e *Execution, method string, a map[st
 	switch method {
 	case "read":
 		result, err := readDocument(rec, rev, e.Snapshots[space].Commit, number(a, "start_line", 1), number(a, "limit", 200), number(a, "line_offset", 0))
-		if err == nil && e.reads != nil && space == e.Primary {
+		if err == nil && space == e.Primary {
 			e.rememberRead(rec, rev)
+			e.trackPage(rec, rev, result)
 		}
 		return result, err
 	case "stat":
