@@ -3,6 +3,7 @@ package camp
 import (
 	"context"
 	"errors"
+	"github.com/denisqq/agent-camp/camp-server/objectstore"
 	"strings"
 	"testing"
 	"time"
@@ -831,5 +832,39 @@ func TestInboxWindowClosingWithoutEmptyPage(t *testing.T) {
 	}
 	if _, err := g.b.Call(g.ctx, e, "inbox", map[string]any{"cursor": page["cursor"], "limit": 50}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("unreachable lower bound: %v", err)
+	}
+}
+
+type countingObjects struct {
+	objectstore.Store
+	commitGets map[string]int
+}
+
+func (c *countingObjects) Get(ctx context.Context, key string) ([]byte, string, error) {
+	if strings.Contains(key, "/commits/") {
+		c.commitGets[key]++
+	}
+	return c.Store.Get(ctx, key)
+}
+
+func TestInboxPageReadsAtMostInboxPageCommits(t *testing.T) {
+	f := newInboxFixture(t)
+	counter := &countingObjects{Store: f.b.Store.Objects, commitGets: map[string]int{}}
+	store := *f.b.Store
+	store.Objects = counter
+	cached := NewBroker(&store, f.b.Auth).withReadCache()
+	// 401 commits without revisions on top of the fixture.
+	for i := 0; i < 401; i++ {
+		g := &inboxFixture{f.ctx, &Broker{Store: f.b.Store, Auth: f.b.Auth}, f.alice, f.bob, f.carol, f.state, f.docPath}
+		g.commit(t, func(e *Execution) {})
+	}
+	e, _ := cached.Begin(f.ctx, f.bob, "alice")
+	out, err := cached.Call(f.ctx, e, "inbox", map[string]any{"cursor": "initial", "limit": 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := out.(map[string]any)
+	if n := len(counter.commitGets); n > inboxPageCommits || n != page["scanned"].(map[string]int)["commits"] {
+		t.Fatalf("page read %d commit objects, reported %v", n, page["scanned"])
 	}
 }
