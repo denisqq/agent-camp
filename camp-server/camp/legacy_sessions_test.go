@@ -449,3 +449,40 @@ func TestLegacyStagedParentAndOwnNewRecord(t *testing.T) {
 		t.Fatalf("fresh: %q", got)
 	}
 }
+
+func TestLegacyStagedReadDoesNotProveParent(t *testing.T) {
+	// Sequence from the P1 review: an old stat, then a run with patch and a
+	// full read of the staged text, then a new run with patch + replacement.
+	// The read of staging proves nothing about the stored parent.
+	f := newLegacyFixture(t)
+	if r := f.run("pr-0", func(ctx context.Context, call Callback) (RunOutput, error) {
+		_, err := call(ctx, "stat", map[string]any{"path": "/project/y"})
+		return RunOutput{}, err
+	}); r.Status != "no_changes" {
+		t.Fatalf("stat: %+v", r)
+	}
+	if r := f.run("pr-1", func(ctx context.Context, call Callback) (RunOutput, error) {
+		if _, err := call(ctx, "patch", map[string]any{"path": "/project/y", "old": "head", "new": "edited"}); err != nil {
+			return RunOutput{}, err
+		}
+		out, err := call(ctx, "read", map[string]any{"path": "/project/y"})
+		if err != nil {
+			return RunOutput{}, err
+		}
+		return RunOutput{Value: out.(map[string]any)["truncated"]}, err
+	}); r.Status != "completed" {
+		t.Fatalf("patch + read staged: %+v", r)
+	}
+	if r := f.run("pr-2", func(ctx context.Context, call Callback) (RunOutput, error) {
+		if _, err := call(ctx, "patch", map[string]any{"path": "/project/y", "old": "tail", "new": "end"}); err != nil {
+			return RunOutput{}, err
+		}
+		_, err := call(ctx, "write", map[string]any{"path": "/project/y", "content": "head\nnew"})
+		return RunOutput{}, err
+	}); r.Status != "failed" {
+		t.Fatalf("replacement after a read of staging: %+v", r)
+	}
+	if got := f.yText(); !strings.Contains(got, "peer") || !strings.Contains(got, "edited") {
+		t.Fatalf("peer lost: %q", got)
+	}
+}
