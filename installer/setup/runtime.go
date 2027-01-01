@@ -13,12 +13,23 @@ import (
 	"github.com/denisqq/agent-camp/internal/config"
 )
 
+func runtimeConfig(path string) (config.Config, error) {
+	cfg, err := config.Load(path, config.Overrides{})
+	if err != nil {
+		return config.Config{}, err
+	}
+	return cfg, cfg.CheckSQLitePaths(false)
+}
+
 // PrepareLocalRuntime is shared by server-only setup and the combined wizard.
 func PrepareLocalRuntime(ctx context.Context, path string) error {
+	if _, err := runtimeConfig(path); err != nil {
+		return err
+	}
 	if err := ensureLocalConfig(path); err != nil {
 		return err
 	}
-	cfg, err := config.Load(path, config.Overrides{})
+	cfg, err := runtimeConfig(path)
 	if err != nil {
 		return err
 	}

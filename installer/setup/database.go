@@ -48,25 +48,39 @@ func ConfigureMigratedDatabase(path, driver, source string) error {
 	return configureDatabase(path, driver, source, true)
 }
 
-func configureDatabase(path, driver, source string, migrated bool) error {
+// CheckDatabasePaths checks local setup before integrations or runtime
+// preparation. hasURL conveys a driver hint without consuming credential input.
+func CheckDatabasePaths(path, driver string, hasURL bool) error {
+	_, _, err := databaseSelection(path, driver, hasURL)
+	return err
+}
+
+func databaseSelection(path, driver string, hasURL bool) (config.Config, string, error) {
 	if driver == "" {
 		driver = os.Getenv("CAMP_DATABASE_DRIVER")
-		if driver == "" && source != "" {
+		if driver == "" && hasURL {
 			driver = "postgres"
 		}
 	}
 	cfg, err := config.Load(path, config.Overrides{DatabaseDriver: driver})
 	if err != nil {
+		return config.Config{}, "", err
+	}
+	previous, err := savedDatabaseDriver(path)
+	if err != nil {
+		return config.Config{}, "", err
+	}
+	return cfg, previous, cfg.CheckSQLitePaths(previous == "sqlite")
+}
+
+func configureDatabase(path, driver, source string, migrated bool) error {
+	cfg, previous, err := databaseSelection(path, driver, source != "")
+	if err != nil {
 		return err
 	}
-	if driver == "" {
-		driver = cfg.Database.Driver
-	}
-	if driver != "sqlite" && driver != "postgres" {
-		return errors.New("database driver must be sqlite or postgres")
-	}
+	driver = cfg.Database.Driver
 	if !migrated {
-		if err := checkDatabaseSwitch(path, cfg.ControlPath, driver); err != nil {
+		if err := checkDatabaseSwitch(previous, cfg.ControlPath, driver); err != nil {
 			return err
 		}
 	}
@@ -115,10 +129,9 @@ func configureDatabase(path, driver, source string, migrated bool) error {
 
 // checkDatabaseSwitch prevents setup from bootstrapping a replacement for
 // existing control state before an offline migration has completed.
-func checkDatabaseSwitch(path, controlPath, driver string) error {
-	previous, err := savedDatabaseDriver(path)
-	if err != nil || previous == driver {
-		return err
+func checkDatabaseSwitch(previous, controlPath, driver string) error {
+	if previous == driver {
+		return nil
 	}
 	initialized := previous == "postgres"
 	if previous == "sqlite" {
