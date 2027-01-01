@@ -12,6 +12,9 @@ import (
 // printConfig reports the resolved configuration without secrets: S3 keys
 // are never part of the file, only referenced by name.
 func printConfig(cfg config.Config) error {
+	if err := cfg.CheckSQLitePaths(false); err != nil {
+		fmt.Fprintln(os.Stderr, "camp:", err)
+	}
 	out := struct {
 		SchemaVersion int                 `json:"schema_version"`
 		Path          string              `json:"path"`

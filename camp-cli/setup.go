@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,12 +68,17 @@ func setupCmd() *cobra.Command {
 			if err := preflightSetupClients(clientList, serverAddr, profileName); err != nil {
 				return err
 			}
+			if serverAddr == "" {
+				if err := setup.CheckDatabasePaths(config.DiscoverPath(), database, databaseStdin || os.Getenv("CAMP_DATABASE_URL") != ""); err != nil {
+					return reportSQLitePathError(cmd, err)
+				}
+			}
 			integrations, _ := cmd.Flags().GetString("integrations")
 			if err := installSetupIntegrations(cmd.Context(), integrations, clientList); err != nil {
 				return err
 			}
 			if err := configureSetupDatabase(cmd, serverAddr); err != nil {
-				return err
+				return reportSQLitePathError(cmd, err)
 			}
 			bindProfile := "local"
 			if serverAddr != "" {
@@ -80,7 +86,7 @@ func setupCmd() *cobra.Command {
 					return inviteRetryError(err, true)
 				}
 			} else if err := setupRun(cmd.Context(), "", name, clientList, jsonOut, startService); err != nil {
-				return err
+				return reportSQLitePathError(cmd, err)
 			}
 			bind, _ := cmd.Flags().GetString("bind")
 			if bind == "" && !hasIntegration(integrations, "herdr") {
@@ -123,6 +129,18 @@ func setupCmd() *cobra.Command {
 	c.Flags().BoolVar(&databaseStdin, "database-url-stdin", false, "read PostgreSQL URL from stdin and store it privately")
 	c.AddCommand(setupStorageCmd(), setupAgentsCmd(), setupDatabaseCmd())
 	return c
+}
+
+// Only path conflicts have a structured preflight error. Execute still
+// reports the error on stderr and supplies the normal nonzero exit code.
+func reportSQLitePathError(cmd *cobra.Command, err error) error {
+	var conflict *config.SQLitePathError
+	if enabled, _ := cmd.Flags().GetBool("json"); enabled && errors.As(err, &conflict) {
+		if encErr := json.NewEncoder(cmd.OutOrStdout()).Encode(conflict); encErr != nil {
+			return errors.Join(err, encErr)
+		}
+	}
+	return err
 }
 
 // Setup can configure the database or install integrations before it reaches
@@ -232,6 +250,9 @@ func startLocalService() error {
 	if err != nil {
 		return err
 	}
+	if err := cfg.CheckSQLitePaths(false); err != nil {
+		return err
+	}
 	binary, err := serverBinary()
 	if err != nil {
 		return err
@@ -304,7 +325,7 @@ func setupStorageCmd() *cobra.Command {
 		Short: "Configure workspace storage (local directory or S3)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := config.DiscoverPath()
-			cfg, err := config.Load(path, config.Overrides{})
+			cfg, err := setup.LoadForLocalSave(path)
 			if err != nil {
 				return err
 			}
@@ -351,6 +372,9 @@ func setupAgentsCmd() *cobra.Command {
 				}
 			}
 			if err := preflightSetupClients(clientList, "", ""); err != nil {
+				return err
+			}
+			if err := setup.CheckDatabasePaths(config.DiscoverPath(), "", os.Getenv("CAMP_DATABASE_URL") != ""); err != nil {
 				return err
 			}
 			if os.Getenv("CAMP_DATABASE_DRIVER") != "" || os.Getenv("CAMP_DATABASE_URL") != "" {
@@ -405,6 +429,9 @@ func statusCommand(args []string) error {
 func upCommand(args []string) error {
 	cfg, err := loadConfig(config.Overrides{})
 	if err != nil {
+		return err
+	}
+	if err := cfg.CheckSQLitePaths(false); err != nil {
 		return err
 	}
 	binary, err := serverBinary()

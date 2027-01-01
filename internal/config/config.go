@@ -85,6 +85,10 @@ type Config struct {
 	DataRoot    string
 	ControlPath string
 	IndexPath   string
+
+	// Keep the winning explicit values separate from the legacy resolved
+	// paths. These are inputs to diagnostics, never persisted settings.
+	explicitControl, explicitIndex string
 	// Runner python/script/monty paths (absolute once resolved).
 	RunnerPython string
 	RunnerScript string
@@ -224,9 +228,11 @@ func Load(path string, o Overrides) (Config, error) {
 	}
 	if v := env("CAMP_CONTROL_PATH"); v != "" {
 		cfg.ControlPath = v
+		cfg.explicitControl = v
 	}
 	if v := env("CAMP_INDEX_PATH"); v != "" {
 		cfg.IndexPath = v
+		cfg.explicitIndex = v
 	}
 	if v := env("CAMP_RUNNER_PYTHON"); v != "" {
 		cfg.RunnerPython = v
@@ -256,9 +262,11 @@ func Load(path string, o Overrides) (Config, error) {
 	}
 	if o.ControlPath != "" {
 		cfg.ControlPath = o.ControlPath
+		cfg.explicitControl = o.ControlPath
 	}
 	if o.IndexPath != "" {
 		cfg.IndexPath = o.IndexPath
+		cfg.explicitIndex = o.IndexPath
 	}
 	if o.RunnerPython != "" {
 		cfg.RunnerPython = o.RunnerPython
@@ -271,7 +279,8 @@ func Load(path string, o Overrides) (Config, error) {
 	}
 
 	// When the storage root moved (file/env/CLI), the control and index
-	// defaults follow it unless they were set explicitly.
+	// defaults follow it. Keep the v0.4.3 exact match here even for an
+	// explicit value. CheckSQLitePaths guards changes in interpretation.
 	if cfg.Storage.Root != defaults.Storage.Root && cfg.ControlPath == defaults.ControlPath {
 		cfg.ControlPath = filepath.Join(filepath.Dir(cfg.Storage.Root), "control.sqlite")
 	}

@@ -19,6 +19,14 @@ defaults. The npm package installs both executables.
 
 Commands under `camp server` operate on the current host. The server runtime also supports direct invocation as `camp-server`.
 
+If a local SQLite path is ambiguous, `camp setup --json` exits with status 1,
+prints a diagnostic to stderr and writes one JSON object to stdout. Its
+`code` is `sqlite_path_conflict`. The `conflicts` array lists each affected
+database (control first, then index) with `variable`, `config`, `previous`
+and `explicit` paths. Use [the SQLite recovery steps](SQLITE.md#resolve-a-path-conflict)
+before retrying. For this conflict, `camp config` prints the previous selection
+to stdout, warns on stderr and exits with status 0.
+
 ### Work with a workspace
 
 ```bash

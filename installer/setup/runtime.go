@@ -15,10 +15,13 @@ import (
 
 // PrepareLocalRuntime is shared by server-only setup and the combined wizard.
 func PrepareLocalRuntime(ctx context.Context, path string) error {
+	if _, err := LoadForLocalSave(path); err != nil {
+		return err
+	}
 	if err := ensureLocalConfig(path); err != nil {
 		return err
 	}
-	cfg, err := config.Load(path, config.Overrides{})
+	cfg, err := LoadForLocalSave(path)
 	if err != nil {
 		return err
 	}

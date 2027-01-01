@@ -143,7 +143,10 @@ See [development](docs/internal/DEVELOPMENT.md) for checks and runtime tests.
 
 ### Choose the control and search database
 
-SQLite is the default and needs no database server. For PostgreSQL, supply
+SQLite is the default and needs no database server.
+If startup reports `sqlite_path_conflict`, [verify both database paths](docs/SQLITE.md) before restarting.
+
+For PostgreSQL, supply
 [separate connection variables](docs/POSTGRESQL.md#connect-to-an-existing-postgresql-server)
 or a private connection URL, then select PostgreSQL during installation:
 

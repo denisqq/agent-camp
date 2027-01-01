@@ -34,6 +34,11 @@ func executeWizardChoices(ctx context.Context, c setupChoices, p *sp.Plan, ops w
 	if err := preflightSetupClients(c.Clients, c.Server, c.Profile); err != nil {
 		return err
 	}
+	if (c.Action == "setup" || c.Action == "agents") && !c.UseProfile && c.Server == "" {
+		if err := setup.CheckDatabasePaths(config.DiscoverPath(), c.Database, os.Getenv("CAMP_DATABASE_URL") != ""); err != nil {
+			return err
+		}
+	}
 	if c.Superpowers {
 		if p == nil {
 			return fmt.Errorf("Superpowers preview is required")

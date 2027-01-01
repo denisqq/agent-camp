@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,5 +109,75 @@ func TestDatabaseSetupReusesUnchangedPrivateURL(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(before) != string(after) {
 		t.Fatal("rerun replaced unchanged credential reference")
+	}
+}
+
+func TestSQLitePathSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name, saved, driver, env string
+		migrated, blocked        bool
+	}{
+		{"first", "", "postgres", "", false, true},
+		{"first sqlite", "", "sqlite", "", false, true},
+		{"switch", "sqlite", "postgres", "", false, true},
+		{"environment", "sqlite", "", "postgres", false, true},
+		{"url", "sqlite", "", "", false, true},
+		{"migrated", "sqlite", "postgres", "", true, true},
+		{"target", "postgres", "sqlite", "", true, true},
+		{"unused", "postgres", "postgres", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "camp.json")
+			t.Setenv("CAMP_CLIENT_CONFIG_DIR", filepath.Join(dir, "private"))
+			t.Setenv("CAMP_ROOT", filepath.Join(dir, "data"))
+			t.Setenv("CAMP_CONTROL_PATH", filepath.Join(dir, "camp-data", "control.sqlite"))
+			t.Setenv("CAMP_INDEX_PATH", "")
+			t.Setenv("CAMP_DATABASE_DRIVER", tc.env)
+			t.Setenv("CAMP_DATABASE_URL", "")
+			var before string
+			if tc.saved != "" {
+				before = `{"database":{"driver":"` + tc.saved + `"}}`
+				if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			configure := ConfigureDatabase
+			if tc.migrated {
+				configure = ConfigureMigratedDatabase
+			}
+			const source = "postgres://example.invalid/test"
+			var conflict *config.SQLitePathError
+			if err := CheckDatabasePaths(path, tc.driver, true); errors.As(err, &conflict) != tc.blocked || (!tc.blocked && err != nil) {
+				t.Errorf("preflight: %v", err)
+			}
+			err := configure(path, tc.driver, source)
+			if !tc.blocked {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.As(err, &conflict) {
+				t.Fatalf("expected path conflict, got %v", err)
+			}
+			if data, err := os.ReadFile(path); string(data) != before || ((before == "") != os.IsNotExist(err)) {
+				t.Fatalf("config changed, err=%v", err)
+			}
+			if _, err := os.Stat(credstore.DefaultDir()); !os.IsNotExist(err) {
+				t.Fatal("credential storage touched")
+			}
+			if tc.name == "first sqlite" {
+				t.Setenv("CAMP_CONTROL_PATH", "camp-data/custom.sqlite")
+				for range 2 {
+					if err := CheckDatabasePaths(path, "sqlite", false); err != nil {
+						t.Fatal(err)
+					}
+					if err := ConfigureDatabase(path, "sqlite", ""); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
 	}
 }

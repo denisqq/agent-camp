@@ -268,6 +268,9 @@ func setupCmd() *cobra.Command {
 		Short: "Prepare a server instance (config, admin credential, starter workspace)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := configPath()
+			if err := setup.CheckDatabasePaths(path, database, databaseStdin || os.Getenv("CAMP_DATABASE_URL") != ""); err != nil {
+				return err
+			}
 			if os.Args[0] == "camp server" {
 				if err := setup.PrepareLocalRuntime(cmd.Context(), path); err != nil {
 					return err
@@ -284,6 +287,9 @@ func setupCmd() *cobra.Command {
 			}
 			cfg, err := config.Load(path, config.Overrides{})
 			if err != nil {
+				return err
+			}
+			if err := cfg.CheckSQLitePaths(false); err != nil {
 				return err
 			}
 			if open {

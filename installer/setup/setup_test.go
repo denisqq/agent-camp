@@ -391,3 +391,48 @@ func TestNamedSetupDoesNotRetargetDefaultProfile(t *testing.T) {
 		t.Fatal("client progress was reused across different profiles")
 	}
 }
+
+func TestSQLitePathBeforeRuntime(t *testing.T) {
+	isolateHome(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "camp.json")
+	t.Setenv("CAMP_ROOT", filepath.Join(dir, "other"))
+	t.Setenv("CAMP_DATABASE_DRIVER", "sqlite")
+	t.Setenv("CAMP_INDEX_PATH", filepath.Join(dir, "camp-data", "index.sqlite"))
+	t.Setenv("CAMP_RUNTIME_VERSION", "dev")
+	for _, fn := range []func() error{
+		func() error { return AcquireRuntime(t.Context(), fakeRuntime{fail: true}, "dev", path) },
+		func() error { return PrepareLocalRuntime(t.Context(), path) },
+	} {
+		var conflict *config.SQLitePathError
+		if err := fn(); !errors.As(err, &conflict) {
+			t.Errorf("want conflict before acquiring runtime, got %v", err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("config created")
+		}
+	}
+}
+
+func TestSQLitePathRuntimeSave(t *testing.T) {
+	isolateHome(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "camp.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CAMP_DATABASE_DRIVER", "postgres")
+	t.Setenv("CAMP_ROOT", filepath.Join(dir, "other"))
+	t.Setenv("CAMP_INDEX_PATH", filepath.Join(dir, "camp-data", "index.sqlite"))
+	var conflict *config.SQLitePathError
+	if err := AcquireRuntime(t.Context(), fakeRuntime{fail: true}, "dev", path); !errors.As(err, &conflict) {
+		t.Error("expected conflict before runtime acquisition", err)
+	}
+	t.Setenv("CAMP_INDEX_PATH", "")
+	if err := AcquireRuntime(t.Context(), fakeRuntime{}, "dev", path); err != nil {
+		t.Fatal(err)
+	}
+	if driver, err := savedDatabaseDriver(path); err != nil || driver != "sqlite" {
+		t.Fatal("runtime switched driver", driver, err)
+	}
+}
