@@ -94,16 +94,24 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 	if err != nil {
 		return nil, err
 	}
+	// Visibility and dependencies follow the current snapshot, as activity
+	// does; the walk and the receipt state stay pinned to top.
+	current, err := b.Store.Load(ctx, st.Space)
+	if err != nil {
+		return nil, err
+	}
 	commit := st.Commit
 	if commit == "" {
 		commit = st.Top
 	}
-	items := []inboxItem{}
-	// Position of each collected item inside the walk, newest first.
+	// Position of each collected item inside the walk, newest first, with
+	// the window that was still open there.
 	type position struct {
 		commit string
 		index  int
+		window int
 	}
+	items := []inboxItem{}
 	collected := []position{}
 	scanned := struct{ commits, revisions, bytes int }{}
 	page := func(truncated bool) map[string]any {
@@ -119,36 +127,37 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 		res["snapshot"] = st.Top
 		return res, nil
 	}
-	// stopped closes a truncated page. The page must fit the result budget
-	// together with its token: items that do not fit are handed back to the
-	// next page by position, never dropped.
-	stopped := func(atCommit string, atIndex, window int) (any, error) {
-		next := position{atCommit, atIndex}
-		for len(items) > 1 && runnerJSONSize(mustJSON(page(true))) > readResultBudget {
-			items = items[:len(items)-1]
-			next = collected[len(items)]
-		}
-		if next.commit == "" {
-			return nil, errors.New("inbox page exceeds result budget")
-		}
-		state := inboxState{Space: st.Space, Subject: st.Subject, Lower: st.Lower, Top: st.Top, Commit: next.commit, Index: next.index, Window: window}
-		token, err := cursor(e, state.encode(), false)
-		if err != nil {
-			return nil, err
-		}
-		res := page(true)
-		res["cursor"] = token
-		if runnerJSONSize(mustJSON(res)) > readResultBudget {
+	// stopped closes a truncated page. The whole response, token included,
+	// must fit the result budget: items that do not fit are handed back to
+	// the next page by position, never dropped, and the window is restored
+	// to the position of the first unprocessed change.
+	stopped := func(at position) (any, error) {
+		all := append([]position(nil), collected...)
+		next := at
+		for {
+			state := inboxState{Space: st.Space, Subject: st.Subject, Lower: st.Lower, Top: st.Top, Commit: next.commit, Index: next.index, Window: next.window}
+			token, err := cursor(e, state.encode(), false)
+			if err != nil {
+				return nil, err
+			}
+			res := page(true)
+			res["cursor"] = token
+			if runnerJSONSize(mustJSON(res)) <= readResultBudget {
+				return res, nil
+			}
 			if len(items) == 1 {
 				items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
 				res = page(true)
 				res["cursor"] = token
-			}
-			if runnerJSONSize(mustJSON(res)) > readResultBudget {
+				if runnerJSONSize(mustJSON(res)) <= readResultBudget {
+					return res, nil
+				}
 				return nil, errors.New("inbox page exceeds result budget")
 			}
+			items = items[:len(items)-1]
+			// The first excluded item goes back to the next page at its position.
+			next = all[len(items)]
 		}
-		return res, nil
 	}
 	for {
 		snap, err := b.Store.At(ctx, st.Space, commit)
@@ -157,28 +166,28 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 		}
 		scanned.commits++
 		for i := st.Index; i < len(snap.Changes); i++ {
-			if len(items) == limit || scanned.revisions >= inboxPageRevisions || scanned.bytes >= inboxPageBytes {
-				return stopped(commit, i, st.Window)
+			if len(items) == limit {
+				return stopped(position{commit, i, st.Window})
 			}
 			scanned.revisions++
 			rev, err := b.Store.ReadRevision(ctx, st.Space, snap.Changes[i])
 			if err != nil {
 				return nil, err
 			}
-			scanned.bytes += len(rev.Content) + len(rev.Path)
-			item, ok, err := b.inboxItem(ctx, e, st, top, commit, rev)
+			meta, _ := encode(rev.Metadata)
+			scanned.bytes += len(rev.Content) + len(rev.Path) + len(meta)
+			item, ok, err := b.inboxItem(ctx, e, st, top, current, commit, rev)
 			if err != nil {
 				return nil, err
 			}
-			if !ok {
-				continue
+			if ok {
+				items = append(items, item)
+				collected = append(collected, position{commit, i, st.Window})
 			}
-			items = append(items, item)
-			collected = append(collected, position{commit, i})
-			if len(items) > 1 && runnerJSONSize(mustJSON(page(true))) > readResultBudget {
-				// This change does not fit: leave it unprocessed for the next page.
-				items, collected = items[:len(items)-1], collected[:len(collected)-1]
-				return stopped(commit, i, st.Window)
+			// Thresholds are checked after each object: the page never reads
+			// past them, and the continuation resumes at the next change.
+			if scanned.revisions >= inboxPageRevisions || scanned.bytes >= inboxPageBytes || len(items) == limit {
+				return stopped(position{commit, i + 1, st.Window})
 			}
 		}
 		if st.Window > 0 {
@@ -193,22 +202,22 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 		if snap.Parent == st.Lower || st.Window == 0 {
 			break
 		}
+		if scanned.commits >= inboxPageCommits {
+			return stopped(position{snap.Parent, 0, st.Window})
+		}
 		commit, st.Index = snap.Parent, 0
 	}
 	if len(items) > 1 && runnerJSONSize(mustJSON(page(false))) > readResultBudget {
-		// The range is complete but the page is too large: split it like any
-		// other page; the remainder is re-walked from the first excluded item.
-		return stopped("", 0, st.Window)
+		return stopped(position{})
 	}
 	if len(items) == 1 && runnerJSONSize(mustJSON(page(false))) > readResultBudget {
-		// One element larger than the page: shorten the text and flag it.
 		items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
 	}
 	res := page(false)
+	res["snapshot"] = st.Top
 	if runnerJSONSize(mustJSON(res)) > readResultBudget {
 		return nil, errors.New("inbox page exceeds result budget")
 	}
-	res["snapshot"] = st.Top
 	return res, nil
 }
 
@@ -228,11 +237,11 @@ func mustJSON(v any) []byte {
 	return raw
 }
 
-func (b *Broker) inboxItem(ctx context.Context, e *Execution, st inboxState, top Snapshot, commit string, rev Revision) (inboxItem, bool, error) {
+func (b *Broker) inboxItem(ctx context.Context, e *Execution, st inboxState, top, current Snapshot, commit string, rev Revision) (inboxItem, bool, error) {
 	if rev.Kind != "message" || !strings.HasPrefix(rev.Path, reviewPrefix) || rev.Metadata["addressed"] != true || str(rev.Metadata, "to_subject") != e.Principal.Subject {
 		return inboxItem{}, false, nil
 	}
-	item, deps, err := b.activityEntry(ctx, e, top, commit, rev)
+	_, deps, err := b.activityEntry(ctx, e, current, commit, rev)
 	if errors.Is(err, ErrDenied) || errors.Is(err, ErrNotFound) {
 		return inboxItem{}, false, nil
 	}
@@ -240,14 +249,14 @@ func (b *Broker) inboxItem(ctx context.Context, e *Execution, st inboxState, top
 		return inboxItem{}, false, err
 	}
 	for _, dep := range deps {
-		b.depend(e, top, dep)
+		b.depend(e, current, dep)
 	}
-	rec, err := b.Store.Record(ctx, top, rev.RecordID)
+	rec, err := b.Store.Record(ctx, current, rev.RecordID)
 	if err != nil {
 		return inboxItem{}, false, err
 	}
 	text, trimmed := boundReviewText(rev.Content)
-	it := inboxItem{RequestID: rec.ID, Path: item.Path, About: str(rev.Metadata, "about"), AboutRecord: str(rev.Metadata, "about_record"),
+	it := inboxItem{RequestID: rec.ID, Path: rec.Path, About: str(rev.Metadata, "about"), AboutRecord: str(rev.Metadata, "about_record"),
 		AboutRevision: str(rev.Metadata, "about_revision"), ThreadRoot: str(rev.Metadata, "thread_root"),
 		StartLine: number(rev.Metadata, "start_line", 0), EndLine: number(rev.Metadata, "end_line", 0), Author: rev.Actor,
 		Created: rev.Time.UTC().Format(time.RFC3339Nano), Commit: commit, Text: text, Truncated: trimmed, AckPath: ackPath(rec.Path),

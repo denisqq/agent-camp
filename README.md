@@ -287,9 +287,19 @@ camp.write('/plans/migration', 'Add the index before switching reads.', kind='no
 camp.write('/decisions/rollout', 'Roll out gradually and monitor query latency.', kind='decision')
 camp.link('/plans/migration', '/decisions/rollout', relation='informed_by')
 camp.comment('/plans/migration', 'Please review the rollout approach.', to='reviewer')  # free-text note
-camp.comment('/plans/migration', 'Please verify by Friday.', to_subject='agent-bob')  # addressed request, returns ack_path
-camp.inbox()  # requests addressed to this agent; continue with the returned cursor, then store snapshot
-camp.ack(request_id, 'accepted', 'starting now')
+
+# Addressed request (the recipient must be registered and able to read the document):
+request = camp.comment('/plans/migration', 'Please verify by Friday.', to_subject='agent-bob')  # returns id and ack_path
+state = camp.stat(request['ack_path'])['metadata'].get('ack_state', 'open')  # sender checks the receipt
+
+# Recipient (agent-bob), in a fresh session or after camp.refresh():
+page = camp.inbox()  # requests addressed to this agent within the last 400 commits; 'initial' covers the whole history
+while page['truncated']:  # continue with the returned cursor; only a completed range yields snapshot
+    page = camp.inbox(page['cursor'])
+    handle(page['items'])  # each item carries request_id, text, state and ack_path
+store(page['snapshot'])  # next poll: camp.inbox(snapshot) returns only what changed since
+if items:
+    camp.ack(items[0]['request_id'], 'accepted', 'starting now')
 {'ready_for_review': True}
 ```
 
