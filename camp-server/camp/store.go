@@ -108,16 +108,23 @@ func (s *Store) At(ctx context.Context, space, commit string) (Snapshot, error) 
 	return snap, err
 }
 func (s *Store) ReadRevision(ctx context.Context, space, id string) (Revision, error) {
+	rev, _, err := s.ReadRevisionSized(ctx, space, id)
+	return rev, err
+}
+
+// ReadRevisionSized also reports the size of the stored object before
+// decoding, so bounded walks can count what the store actually returned.
+func (s *Store) ReadRevisionSized(ctx context.Context, space, id string) (Revision, int, error) {
 	var rev Revision
 	if !safeID.MatchString(space) || !safeID.MatchString(id) {
-		return rev, ErrInvalid
+		return rev, 0, ErrInvalid
 	}
 	b, _, err := s.Objects.Get(ctx, prefix(space)+"revisions/"+id)
 	if err != nil {
-		return rev, err
+		return rev, 0, err
 	}
 	err = json.Unmarshal(b, &rev)
-	return rev, err
+	return rev, len(b), err
 }
 func (s *Store) Record(ctx context.Context, snap Snapshot, id string) (Record, error) {
 	var rec Record

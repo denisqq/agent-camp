@@ -170,12 +170,14 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 				return stopped(position{commit, i, st.Window})
 			}
 			scanned.revisions++
-			rev, err := b.Store.ReadRevision(ctx, st.Space, snap.Changes[i])
+			rev, raw, err := b.Store.ReadRevisionSized(ctx, st.Space, snap.Changes[i])
 			if err != nil {
 				return nil, err
 			}
-			meta, _ := encode(rev.Metadata)
-			scanned.bytes += len(rev.Content) + len(rev.Path) + len(meta)
+			// Raw bytes of the stored object: the page stops after the first
+			// object that crosses the threshold, so it may exceed it by at
+			// most one revision.
+			scanned.bytes += raw
 			item, ok, err := b.inboxItem(ctx, e, st, top, current, commit, rev)
 			if err != nil {
 				return nil, err
@@ -207,14 +209,17 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 		}
 		commit, st.Index = snap.Parent, 0
 	}
-	if len(items) > 1 && runnerJSONSize(mustJSON(page(false))) > readResultBudget {
-		return stopped(position{})
-	}
-	if len(items) == 1 && runnerJSONSize(mustJSON(page(false))) > readResultBudget {
-		items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
-	}
+	// The closing page is measured with its snapshot before any split.
 	res := page(false)
 	res["snapshot"] = st.Top
+	if runnerJSONSize(mustJSON(res)) > readResultBudget && len(items) > 1 {
+		return stopped(position{})
+	}
+	if runnerJSONSize(mustJSON(res)) > readResultBudget {
+		items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
+		res = page(false)
+		res["snapshot"] = st.Top
+	}
 	if runnerJSONSize(mustJSON(res)) > readResultBudget {
 		return nil, errors.New("inbox page exceeds result budget")
 	}

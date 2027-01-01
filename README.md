@@ -287,23 +287,63 @@ camp.write('/plans/migration', 'Add the index before switching reads.', kind='no
 camp.write('/decisions/rollout', 'Roll out gradually and monitor query latency.', kind='decision')
 camp.link('/plans/migration', '/decisions/rollout', relation='informed_by')
 camp.comment('/plans/migration', 'Please review the rollout approach.', to='reviewer')  # free-text note
-
-# Addressed request (the recipient must be registered and able to read the document):
-request = camp.comment('/plans/migration', 'Please verify by Friday.', to_subject='agent-bob')  # returns id and ack_path
-state = camp.stat(request['ack_path'])['metadata'].get('ack_state', 'open')  # sender checks the receipt
-
-# Recipient (agent-bob), in a fresh session or after camp.refresh():
-page = camp.inbox()  # requests addressed to this agent within the last 400 commits; 'initial' covers the whole history
-while page['truncated']:  # continue with the returned cursor; only a completed range yields snapshot
-    page = camp.inbox(page['cursor'])
-    handle(page['items'])  # each item carries request_id, text, state and ack_path
-store(page['snapshot'])  # next poll: camp.inbox(snapshot) returns only what changed since
-if items:
-    camp.ack(items[0]['request_id'], 'accepted', 'starting now')
 {'ready_for_review': True}
 ```
 
 Those writes commit together. If the run fails, its staged changes are discarded.
+
+### Addressed requests
+
+A request addressed to a registered agent becomes a managed message with a
+receipt. The recipient must be registered on this server and be able to read
+the target document; the server refuses unknown or inadmissible recipients
+before writing anything. Four separate runs, each executable as written:
+
+```python
+# 1. Sender: address a request to an already published document.
+from camp_sdk import camp
+request = camp.comment('/plans/migration', 'Please verify by Friday.', to_subject='agent-bob')
+{'request_id': request['id'], 'ack_path': request['ack_path']}
+```
+
+```python
+# 2. Recipient (agent-bob), in a fresh session or after camp.refresh(): read
+#    every page, then keep the closing snapshot as the next cursor.
+from camp_sdk import camp
+page = camp.inbox()  # last 400 commits; camp.inbox('initial') covers the whole history
+items = []
+while True:
+    items += page['items']  # each item: request_id, text, state ('open' until the first ack), ack_path
+    if not page['truncated']:
+        break
+    page = camp.inbox(page['cursor'])  # the token pins the range; never build it yourself
+next_cursor = page['snapshot']  # camp.inbox(next_cursor) next time returns only what changed since
+{'count': len(items), 'next_cursor': next_cursor}
+```
+
+```python
+# 3. Recipient: record the receipt for one request (seen, accepted, done or declined).
+from camp_sdk import camp
+camp.ack(items[0]['request_id'], 'accepted', 'starting now')
+```
+
+```python
+# 4. Sender, later (fresh session or after camp.refresh()): verify the
+#    request first, then read its receipt; absence means open only then.
+from camp_sdk import camp
+r = camp.read('/plans/migration')
+req = camp.stat('/discussions/review-v1/%s/%s' % (r['record']['id'], request['id']))
+assert req['kind'] == 'message' and req['metadata'].get('addressed') is True
+assert req['metadata'].get('to_subject') == 'agent-bob'
+assert request['ack_path'] == req['path'] + '/ack'
+receipt = camp.stat(request['ack_path'])  # not found until the recipient acks
+{'state': receipt['metadata'].get('ack_state')}
+```
+
+In a session whose snapshot predates the request, `camp.ack()` is refused as
+invalid and `camp.inbox()` does not see the new commit; call `camp.refresh()`
+or start a new session first.
+
 Space maps identify applicable `ABOUT.md`, `RULES.md`, and `WORKFLOW.md`
 documents from the root to the requested branch in a `guidance` block. Follow
 the cursor and collect guidance items until `guidance.complete` is true; read

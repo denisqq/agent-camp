@@ -475,12 +475,14 @@ func TestInboxPageBudgetAndRestart(t *testing.T) {
 func TestInboxReviewBudgetCases(t *testing.T) {
 	f := newInboxFixture(t)
 	// One early request, then twenty of 151 x in one Finish; limit 20 and 50.
+	var ids []string
 	f.commit(t, func(e *Execution) {
-		if _, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": "x", "to_subject": "bob"}); err != nil {
+		out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": "x", "to_subject": "bob"})
+		if err != nil {
 			t.Fatal(err)
 		}
+		ids = append(ids, out.(map[string]any)["id"].(string))
 	})
-	var ids []string
 	f.commit(t, func(e *Execution) {
 		for i := 0; i < 20; i++ {
 			out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": strings.Repeat("x", 151), "to_subject": "bob"})
@@ -490,10 +492,10 @@ func TestInboxReviewBudgetCases(t *testing.T) {
 			ids = append(ids, out.(map[string]any)["id"].(string))
 		}
 	})
-	all := append([]string{}, ids...)
+	all := ids
 	for _, limit := range []int{20, 50} {
 		got, _, pages := f.inboxPages(t, f.bob, "initial", limit)
-		if len(unique(got)) != 21 || !sameSet(got, all) && len(got) != 21 {
+		if len(unique(got)) != 21 || !sameSet(got, all) {
 			t.Fatalf("limit %d: got %d unique %d", limit, len(got), len(unique(got)))
 		}
 		for _, p := range pages {
@@ -669,5 +671,58 @@ func TestActivityKeepsUserAckRecords(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("user ack-kind record hidden from activity")
+	}
+}
+
+func TestInboxClosingPageWithSnapshotAndRawBytes(t *testing.T) {
+	// 19 requests of 109 x in one Finish from a base; limit 20: the closing
+	// page must fit together with its snapshot, or hand the last item back.
+	for _, tc := range []struct {
+		n, size, limit int
+	}{{19, 109, 20}, {20, 72, 50}} {
+		f := newInboxFixture(t)
+		base := mustLoad(t, f.ctx, f.b, "alice").Commit
+		var ids []string
+		f.commit(t, func(e *Execution) {
+			for i := 0; i < tc.n; i++ {
+				out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": strings.Repeat("x", tc.size), "to_subject": "bob"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, out.(map[string]any)["id"].(string))
+			}
+		})
+		got, _, pages := f.inboxPages(t, f.bob, base, tc.limit)
+		if len(unique(got)) != tc.n || !sameSet(got, ids) {
+			t.Fatalf("%dx%d limit %d: got %d unique %d", tc.n, tc.size, tc.limit, len(got), len(unique(got)))
+		}
+		for i, p := range pages {
+			if n := runnerJSONSize(mustJSON(p)); n > readResultBudget {
+				t.Fatalf("%dx%d limit %d: page %d is %d bytes", tc.n, tc.size, tc.limit, i, n)
+			}
+		}
+		if pages[len(pages)-1]["snapshot"] != mustLoad(t, f.ctx, f.b, "alice").Commit {
+			t.Fatalf("%dx%d limit %d: closing page has no snapshot", tc.n, tc.size, tc.limit)
+		}
+	}
+	// Raw bytes: three 800k '&' revisions are 4.8 MB each as stored JSON; the
+	// page stops after the second one and the walk still completes.
+	f := newInboxFixture(t)
+	base := mustLoad(t, f.ctx, f.b, "alice").Commit
+	for i := 0; i < 3; i++ {
+		f.commit(t, func(e *Execution) {
+			if _, err := f.b.Call(f.ctx, e, "write", map[string]any{"path": "/project/long", "content": strings.Repeat("&", 800000)}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	e, _ := f.b.Begin(f.ctx, f.bob, "alice")
+	out, err := f.b.Call(f.ctx, e, "inbox", map[string]any{"cursor": base, "limit": 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := out.(map[string]any)
+	if s := page["scanned"].(map[string]int); s["revisions"] > 2 || s["bytes"] <= inboxPageBytes {
+		t.Fatalf("raw bytes: scanned %v want stop after the second object", s)
 	}
 }
