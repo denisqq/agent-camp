@@ -23,6 +23,11 @@ func migrateControlCmd() *cobra.Command {
 		if cfg.Database.Driver != "postgres" {
 			return errors.New("select the destination with CAMP_DATABASE_DRIVER=postgres and CAMP_DATABASE_URL")
 		}
+		// The destination override must not hide a SQLite ambiguity.
+		// The import itself still reads only the explicit --from-sqlite file.
+		if err := cfg.CheckSQLitePaths(true); err != nil {
+			return err
+		}
 		dsn, err := credstore.DatabaseURL(cfg.Database)
 		if err != nil {
 			return err

@@ -65,6 +65,9 @@ func OpenStore(ctx context.Context, cfg config.Config) (objectstore.Store, error
 
 // Open brings up the full engine. Callers must Close.
 func Open(ctx context.Context, cfg config.Config) (*Engine, error) {
+	if err := cfg.CheckSQLitePaths(false); err != nil {
+		return nil, err
+	}
 	objects, err := OpenStore(ctx, cfg)
 	if err != nil {
 		return nil, err

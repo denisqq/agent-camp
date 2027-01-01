@@ -370,6 +370,10 @@ Control state and the rebuildable search projection use either SQLite or
 PostgreSQL, selected at installation. Documents, immutable revisions, and the
 conditional HEAD acceptance point remain in file/S3 object storage.
 
+Before opening object storage, Camp checks explicit SQLite paths against
+the paths the previous loader would select. A conflict in either path
+stops startup before Camp can create a replacement database.
+
 `search` matches a phrase of words using SQLite FTS5 or PostgreSQL full-text
 search (`simple` configuration with a GIN index). PostgreSQL's configuration
 preserves short words and does not apply language-specific stemming. Tokenization,
