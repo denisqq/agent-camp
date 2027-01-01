@@ -771,7 +771,9 @@ func TestInboxWindowClosingWithoutEmptyPage(t *testing.T) {
 			t.Fatalf("%d commits: closing page %#v", tc.commits, last)
 		}
 	}
-	// Mid-commit threshold: the continuation is mandatory and reaches every id.
+	// Mid-commit threshold, deterministic: five requests in one Finish with
+	// limit=2 split into pages; every id exactly once and the closing page
+	// carries the top commit as snapshot.
 	f := newInboxFixture(t)
 	var ids []string
 	f.commit(t, func(e *Execution) {
@@ -783,8 +785,51 @@ func TestInboxWindowClosingWithoutEmptyPage(t *testing.T) {
 			ids = append(ids, out.(map[string]any)["id"].(string))
 		}
 	})
-	got, _, _ := f.inboxPages(t, f.bob, "initial", 50)
-	if len(unique(got)) != 5 || !sameSet(got, ids) {
-		t.Fatalf("mid-commit: %d", len(unique(got)))
+	top := mustLoad(t, f.ctx, f.b, "alice").Commit
+	got, pages, all := f.inboxPages(t, f.bob, "initial", 2)
+	if pages != 3 || len(got) != 5 || len(unique(got)) != 5 || !sameSet(got, ids) {
+		t.Fatalf("mid-commit: pages=%d got=%d unique=%d", pages, len(got), len(unique(got)))
+	}
+	for i, pg := range all {
+		if i < len(all)-1 && (pg["truncated"] != true || pg["snapshot"] != nil) {
+			t.Fatalf("page %d: truncated=%v snapshot=%v", i, pg["truncated"], pg["snapshot"])
+		}
+		if n := runnerJSONSize(mustJSON(pg)); n > readResultBudget {
+			t.Fatalf("page %d over budget: %d", i, n)
+		}
+	}
+	if last := all[len(all)-1]; last["snapshot"] != top {
+		t.Fatalf("closing snapshot %v want %s", last["snapshot"], top)
+	}
+	// Unreachable lower bound: exactly 400 parent transitions from HEAD to an
+	// empty root; the cap hands over the root, which must not close the range.
+	g := newInboxFixture(t)
+	snap := mustLoad(t, g.ctx, g.b, "alice")
+	transitions := 0
+	for c := snap; ; {
+		if c.Parent == "" {
+			break
+		}
+		transitions++
+		c, _ = g.b.Store.At(g.ctx, "alice", c.Parent)
+	}
+	for ; transitions < 400; transitions++ {
+		out, err := g.b.Store.Commit(g.ctx, snap, nil, ID(), Receipt{}, &snap.Space)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap = out
+	}
+	e, _ := g.b.Begin(g.ctx, g.bob, "alice")
+	first, err := g.b.Call(g.ctx, e, "inbox", map[string]any{"cursor": "deadbeef-0000-4000-8000-000000000000", "limit": 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := first.(map[string]any)
+	if page["truncated"] != true || page["snapshot"] != nil {
+		t.Fatalf("first page must not close an unreachable range: %#v", page)
+	}
+	if _, err := g.b.Call(g.ctx, e, "inbox", map[string]any{"cursor": page["cursor"], "limit": 50}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unreachable lower bound: %v", err)
 	}
 }

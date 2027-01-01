@@ -141,7 +141,10 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 	// root, or the window closes. Then the page closes with snapshot instead
 	// of asking for one more, empty call.
 	rangeEndsAt := func(at position) bool {
-		if at.commit == "" {
+		if at.commit == "" || at.index == 0 {
+			// A position at the start of a commit names an unprocessed commit
+			// (the commits cap hands over the parent); only a commit whose
+			// changes were exhausted can end the range here.
 			return false
 		}
 		snap, err := b.Store.At(ctx, st.Space, at.commit)
