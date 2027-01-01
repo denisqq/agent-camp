@@ -726,3 +726,65 @@ func TestInboxClosingPageWithSnapshotAndRawBytes(t *testing.T) {
 		t.Fatalf("raw bytes: scanned %v want stop after the second object", s)
 	}
 }
+
+func TestInboxWindowClosingWithoutEmptyPage(t *testing.T) {
+	// 400 commits with one small revision each, a few addressed to bob: the
+	// window completes in one page; the explicit bound before 401 commits
+	// needs a second call because the range exceeds the per-page commit cap.
+	for _, tc := range []struct {
+		commits, requests int
+		cursor            string
+		wantPages         int
+	}{
+		{400, 3, "", 1},      // window of the last 400 commits
+		{401, 3, "bound", 2}, // explicit lower bound before 401 commits
+	} {
+		f := newInboxFixture(t)
+		base := mustLoad(t, f.ctx, f.b, "alice").Commit
+		var ids []string
+		for i := 0; i < tc.commits; i++ {
+			f.commit(t, func(e *Execution) { // one revision per commit
+				if i%137 == 0 && len(ids) < tc.requests {
+					out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": "r", "to_subject": "bob"})
+					if err != nil {
+						t.Fatal(err)
+					}
+					ids = append(ids, out.(map[string]any)["id"].(string))
+				} else if _, err := f.b.Call(f.ctx, e, "write", map[string]any{"path": "/project/noise", "content": "n"}); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+		cursor := tc.cursor
+		if tc.cursor == "bound" {
+			cursor = base
+		}
+		got, pages, all := f.inboxPages(t, f.bob, cursor, 50)
+		if len(unique(got)) != len(ids) || !sameSet(got, ids) {
+			t.Fatalf("%d commits: got %d unique %d want %d", tc.commits, len(got), len(unique(got)), len(ids))
+		}
+		if pages != tc.wantPages {
+			t.Fatalf("%d commits cursor=%q: %d pages, want %d", tc.commits, tc.cursor, pages, tc.wantPages)
+		}
+		last := all[len(all)-1]
+		if last["snapshot"] == "" || last["truncated"] != false {
+			t.Fatalf("%d commits: closing page %#v", tc.commits, last)
+		}
+	}
+	// Mid-commit threshold: the continuation is mandatory and reaches every id.
+	f := newInboxFixture(t)
+	var ids []string
+	f.commit(t, func(e *Execution) {
+		for i := 0; i < 5; i++ {
+			out, err := f.b.Call(f.ctx, e, "comment", map[string]any{"path": f.docPath, "text": strings.Repeat("x", 1500), "to_subject": "bob"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, out.(map[string]any)["id"].(string))
+		}
+	})
+	got, _, _ := f.inboxPages(t, f.bob, "initial", 50)
+	if len(unique(got)) != 5 || !sameSet(got, ids) {
+		t.Fatalf("mid-commit: %d", len(unique(got)))
+	}
+}

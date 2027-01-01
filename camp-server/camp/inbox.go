@@ -131,7 +131,32 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 	// must fit the result budget: items that do not fit are handed back to
 	// the next page by position, never dropped, and the window is restored
 	// to the position of the first unprocessed change.
+	closingPage := func() map[string]any {
+		res := page(false)
+		res["snapshot"] = st.Top
+		return res
+	}
+	// rangeEndsAt reports whether nothing remains after position at: the
+	// commit's changes are exhausted and its parent is the lower bound, the
+	// root, or the window closes. Then the page closes with snapshot instead
+	// of asking for one more, empty call.
+	rangeEndsAt := func(at position) bool {
+		if at.commit == "" {
+			return false
+		}
+		snap, err := b.Store.At(ctx, st.Space, at.commit)
+		if err != nil || at.index < len(snap.Changes) {
+			return false
+		}
+		if at.window == 0 || (at.window > 0 && at.window-1 == 0) {
+			return true
+		}
+		return snap.Parent == "" || snap.Parent == st.Lower
+	}
 	stopped := func(at position) (any, error) {
+		if rangeEndsAt(at) && runnerJSONSize(mustJSON(closingPage())) <= readResultBudget {
+			return closingPage(), nil
+		}
 		all := append([]position(nil), collected...)
 		next := at
 		for {
@@ -158,6 +183,21 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 			// The first excluded item goes back to the next page at its position.
 			next = all[len(items)]
 		}
+	}
+	// The closing page is measured with its snapshot before any split.
+	finish := func() (any, error) {
+		res := closingPage()
+		if runnerJSONSize(mustJSON(res)) > readResultBudget && len(items) > 1 {
+			return stopped(position{})
+		}
+		if runnerJSONSize(mustJSON(res)) > readResultBudget {
+			items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
+			res = closingPage()
+		}
+		if runnerJSONSize(mustJSON(res)) > readResultBudget {
+			return nil, errors.New("inbox page exceeds result budget")
+		}
+		return res, nil
 	}
 	for {
 		snap, err := b.Store.At(ctx, st.Space, commit)
@@ -209,23 +249,8 @@ func (b *Broker) inboxWalk(ctx context.Context, e *Execution, st inboxState, lim
 		}
 		commit, st.Index = snap.Parent, 0
 	}
-	// The closing page is measured with its snapshot before any split.
-	res := page(false)
-	res["snapshot"] = st.Top
-	if runnerJSONSize(mustJSON(res)) > readResultBudget && len(items) > 1 {
-		return stopped(position{})
-	}
-	if runnerJSONSize(mustJSON(res)) > readResultBudget {
-		items[0].Text, items[0].Truncated, items[0].Oversize = shorten(items[0].Text, 120), true, true
-		res = page(false)
-		res["snapshot"] = st.Top
-	}
-	if runnerJSONSize(mustJSON(res)) > readResultBudget {
-		return nil, errors.New("inbox page exceeds result budget")
-	}
-	return res, nil
+	return finish()
 }
-
 func (st inboxState) coverage() string {
 	switch {
 	case st.Window >= 0:
